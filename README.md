@@ -30,8 +30,8 @@ Tonina runs wherever Hermes runs, making it ideal for both local development and
 
 ## Available Skills
 
-Tonina includes 27 skills for bioinformatics analysis. The links below point at the Hermes
-format; the OpenClaw variants live in `skills/openclaw/<skill-name>/SKILL.md` (20 of the 27
+Tonina includes 28 skills for bioinformatics analysis. The links below point at the Hermes
+format; the OpenClaw variants live in `skills/openclaw/<skill-name>/SKILL.md` (21 of the 28
 are available there — the scRNA-seq and GEO skills are Hermes-only, and Linux-only).
 
 ### Sequence Quality & Processing
@@ -73,6 +73,10 @@ are available there — the scRNA-seq and GEO skills are Hermes-only, and Linux-
 - **[NCBI Datasets](skills/hermes/ncbidatasets/SKILL.md)** — Download genomic data and metadata from NCBI databases
 - **[SRA Toolkit](skills/hermes/sra-toolkit/SKILL.md)** — Retrieve, convert, and analyze sequencing data from the NCBI Sequence Read Archive
 - **[GEO Sample Download](skills/hermes/geo_download/SKILL.md)** — Download the processed supplementary files of any GEO sample (GSM accession), such as 10x count matrices *(Linux only, Hermes only)*
+
+### Protein & Annotation Databases
+
+- **[UniProt](skills/hermes/uniprot_database/SKILL.md)** — Search and retrieve protein metadata, function, taxonomy and sequences from UniProtKB, UniParc and UniRef
 
 ### File Manipulation & Coordinate Operations
 

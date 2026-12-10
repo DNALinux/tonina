@@ -28,9 +28,7 @@ The container `dnalinux/science-api:1.0.0` carries the upstream `uniprot_tools.p
 
 Do not use this skill for sequence alignment, protein folding, or sequence similarity search — those belong to the dedicated MSA and similarity-search skills.
 
-## Prerequisites
-
-**Notify the user about UniProt's terms before the first use.** If `.licenses/uniprot_database_LICENSE.txt` does not already exist in the workspace root, tell the user to check https://www.uniprot.org/help/license and https://www.uniprot.org/help/api_queries, then create that file recording the notification text and a timestamp. The UniProt REST API has no key requirement, so there is nothing else to configure before the first call.
+The UniProt REST API needs no key, so there is nothing to configure before the first call. Terms of use are at https://www.uniprot.org/help/license.
 
 ## Choosing the Mode
 

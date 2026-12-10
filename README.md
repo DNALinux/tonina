@@ -30,8 +30,8 @@ Tonina runs wherever Hermes runs, making it ideal for both local development and
 
 ## Available Skills
 
-Tonina includes 28 skills for bioinformatics analysis. The links below point at the Hermes
-format; the OpenClaw variants live in `skills/openclaw/<skill-name>/SKILL.md` (21 of the 28
+Tonina includes 39 skills for bioinformatics analysis. The links below point at the Hermes
+format; the OpenClaw variants live in `skills/openclaw/<skill-name>/SKILL.md` (21 of the 39
 are available there — the scRNA-seq and GEO skills are Hermes-only, and Linux-only).
 
 ### Sequence Quality & Processing
@@ -76,7 +76,26 @@ are available there — the scRNA-seq and GEO skills are Hermes-only, and Linux-
 
 ### Protein & Annotation Databases
 
+All of the skills below run in the `dnalinux/science-api:1.0.0` container, which carries the API clients from the [Google DeepMind science-skills](https://github.com/google-deepmind/science-skills) collection.
+
 - **[UniProt](skills/hermes/uniprot_database/SKILL.md)** — Search and retrieve protein metadata, function, taxonomy and sequences from UniProtKB, UniParc and UniRef
+- **[Ontology & Protein Function](skills/hermes/ontology_protein_function/SKILL.md)** — Gene Ontology annotations, protein domains and families, and ontology term lookup via QuickGO, InterPro and EMBL-EBI OLS
+- **[Pathway & Network](skills/hermes/pathway_network/SKILL.md)** — Curated pathways from Reactome and protein interaction networks and functional enrichment from STRING
+- **[Gene Expression](skills/hermes/gene_expression/SKILL.md)** — Tissue expression, eQTLs and subcellular location from GTEx and the Human Protein Atlas
+
+### Genomic & Structural Databases
+
+- **[Genome Annotation](skills/hermes/genome_annotation/SKILL.md)** — Gene models, transcripts, sequences and variant effects from Ensembl, plus sequences and cross-database links from NCBI E-utilities
+- **[Variant Databases](skills/hermes/variant_databases/SKILL.md)** — Allele frequencies and gene constraint from gnomAD, clinical significance from ClinVar, and reference SNP records from dbSNP
+- **[Regulatory Elements](skills/hermes/regulatory_elements/SKILL.md)** — Transcription factor binding motifs and sites from JASPAR, UCSC, UniBind and ENCODE SCREEN
+- **[Protein Structure](skills/hermes/protein_structure/SKILL.md)** — Experimental structures from PDB, predicted models with confidence metrics from AlphaFold DB, and structural similarity search via Foldseek
+
+### Sequence & Chemical Search
+
+- **[Protein Sequence Search](skills/hermes/protein_sequence_search/SKILL.md)** — Homology search with MMseqs2 and BLAST, and multiple sequence alignment with Clustal Omega
+- **[Chemical Database](skills/hermes/chemical_database/SKILL.md)** — Compound identifiers, properties and safety from PubChem, and bioactivity, mechanisms and indications from ChEMBL
+- **[Drug & Clinical](skills/hermes/drug_clinical/SKILL.md)** — Adverse events and labels from openFDA, trial records from ClinicalTrials.gov, and target-disease associations from Open Targets
+- **[Literature Search](skills/hermes/literature_search/SKILL.md)** — Scholarly literature from PubMed, Europe PMC, arXiv, bioRxiv/medRxiv and OpenAlex
 
 ### File Manipulation & Coordinate Operations
 

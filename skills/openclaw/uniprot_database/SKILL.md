@@ -20,9 +20,7 @@ Programmatic access to UniProtKB (the curated knowledgebase), UniParc (the non-r
 
 Not for sequence alignment, protein folding, or similarity search — use the dedicated MSA and similarity-search skills for those.
 
-The `dnalinux/science-api:1.0.0` container carries the upstream `uniprot_tools.py` script. It calls the public UniProt REST API, so the container needs internet access. Do not pass `--network=none`. The API needs no key.
-
-**Before the first use**, notify the user to check https://www.uniprot.org/help/license and https://www.uniprot.org/help/api_queries, and record the notification in `.licenses/uniprot_database_LICENSE.txt` in the workspace root if that file does not already exist.
+The `dnalinux/science-api:1.0.0` container carries the upstream `uniprot_tools.py` script. It calls the public UniProt REST API, so the container needs internet access. Do not pass `--network=none`. The API needs no key. Terms of use are at https://www.uniprot.org/help/license.
 
 ## When to use it
 

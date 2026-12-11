@@ -76,7 +76,7 @@ are available there — the scRNA-seq and GEO skills are Hermes-only, and Linux-
 
 ### Protein & Annotation Databases
 
-All of the skills below run in the `dnalinux/science-api:1.0.0` container, which carries the API clients from the [Google DeepMind science-skills](https://github.com/google-deepmind/science-skills) collection.
+All of the skills below run in the `dnalinux/science-api:1.4.0` container, which carries the API clients from the [Google DeepMind science-skills](https://github.com/google-deepmind/science-skills) collection.
 
 - **[UniProt](skills/hermes/uniprot_database/SKILL.md)** — Search and retrieve protein metadata, function, taxonomy and sequences from UniProtKB, UniParc and UniRef
 - **[Ontology & Protein Function](skills/hermes/ontology_protein_function/SKILL.md)** — Gene Ontology annotations, protein domains and families, and ontology term lookup via QuickGO, InterPro and EMBL-EBI OLS

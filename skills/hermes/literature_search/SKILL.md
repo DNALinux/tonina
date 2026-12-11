@@ -27,7 +27,7 @@ metadata:
 
 Searches five scholarly literature services and returns structured JSON. Covers indexed journal literature (PubMed, Europe PMC) and preprints (arXiv, bioRxiv, medRxiv), plus OpenAlex for citation-graph and bibliographic queries spanning both.
 
-The container `dnalinux/science-api:1.0.0` carries the client script for each service. All of them call public APIs, so the container needs internet access — default Docker networking is fine, do **not** pass `--network=none`.
+The container `dnalinux/science-api:1.4.0` carries the client script for each service. All of them call public APIs, so the container needs internet access — default Docker networking is fine, do **not** pass `--network=none`.
 
 ## When to Use
 
@@ -60,7 +60,7 @@ Prefer **PubMed** for biomedical topics and **Europe PMC** when you need full te
 `pubmed_api.py` takes the output file first, then the function name, then the arguments:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/pubmed_database/scripts/pubmed_api.py \
   /ftmp/search_results.json search_pubmed "BRCA1" --max_results 5
 ```
@@ -76,7 +76,7 @@ Available functions: `search_pubmed`, `fetch_article_abstracts`, `find_linked_bi
 Fetch abstracts for specific PMIDs:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/pubmed_database/scripts/pubmed_api.py \
   /ftmp/abstracts.json fetch_article_abstracts "43161670"
 ```
@@ -86,7 +86,7 @@ Some PMIDs have no abstract record and return an empty array.
 ### 2. Europe PMC — search, full text, citations
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/literature_search_europepmc/scripts/europepmc_api.py \
   search "CRISPR base editing" --max_results 10 --output /ftmp/epmc.json
 ```
@@ -96,7 +96,7 @@ Sort with the Europe PMC syntax, e.g. `--sort "CITED desc"` or `--sort "P_PDATE_
 Full text by PMCID — the PMCID is positional and `--format` selects plain text or raw XML:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/literature_search_europepmc/scripts/europepmc_api.py \
   get_fulltext PMC8371605 --format text --output /ftmp/fulltext.txt
 ```
@@ -104,11 +104,11 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 The citation trail needs the source database as well as the article ID — `MED` for PubMed, `PMC` for PubMed Central, `PPR` for preprints:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/literature_search_europepmc/scripts/europepmc_api.py \
   get_citations MED 35113657 --output /ftmp/citations.json
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/literature_search_europepmc/scripts/europepmc_api.py \
   get_references MED 35113657 --output /ftmp/references.json
 ```
@@ -118,7 +118,7 @@ Both return a `citations` array alongside a `hitCount`.
 ### 3. arXiv — search and download
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/literature_search_arxiv/scripts/search_arxiv.py \
   --query "au:einstein AND cat:quant-ph" --max_results 5
 ```
@@ -128,11 +128,11 @@ Sort with `--sort_by {relevance,lastUpdatedDate,submittedDate}` and `--sort_orde
 Download the PDF or the LaTeX source:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/literature_search_arxiv/scripts/download_paper.py \
   --id 2305.10601 --format pdf --output /ftmp/paper.pdf
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/literature_search_arxiv/scripts/download_paper_source.py \
   --id 2010.11645 --output /ftmp/source.tar.gz
 ```
@@ -140,7 +140,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 ### 4. bioRxiv / medRxiv — by date range or DOI
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/literature_search_biorxiv/scripts/search_by_dates.py \
   --server biorxiv --start_date 2026-01-01 --end_date 2026-03-31 \
   --category neuroscience --include_abstracts
@@ -151,7 +151,7 @@ Filter by author or keywords with `--author` and `--keywords`, and combine with 
 By DOI:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/literature_search_biorxiv/scripts/search_by_doi.py \
   --doi 10.1101/2025.04.03.646846
 ```
@@ -163,7 +163,7 @@ Use `--server medrxiv` for clinical preprints.
 OpenAlex writes to **stdout**, not to a file, so redirect the output:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/literature_search_openalex/scripts/openalex_cli.py \
   filter works --search "base editing" --filter "is_oa:true" \
   --sort cited_by_count:desc --per-page 25 > works.json
@@ -172,7 +172,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 Resolve a name to an OpenAlex ID — the entity type comes first:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/literature_search_openalex/scripts/openalex_cli.py \
   resolve works "CRISPR" --per-page 5 > resolved.json
 ```
@@ -216,7 +216,7 @@ Fetch one entity by its ID with `get`, and check the current rate limit with `ra
 A PubMed search that reached the API returns a JSON array of PMIDs whose length matches `--max_results`:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/pubmed_database/scripts/pubmed_api.py \
   /ftmp/search_results.json search_pubmed "crispr" --max_results 3 \
   && jq 'length' /ftmp/search_results.json
@@ -225,7 +225,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 An Europe PMC search returns a `hitCount` alongside the results:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/literature_search_europepmc/scripts/europepmc_api.py \
   search "CRISPR" --max_results 5 --output /ftmp/epmc.json \
   && jq '.hitCount' /ftmp/epmc.json
@@ -234,7 +234,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 An OpenAlex filter returns a `meta` block with a `count`:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/literature_search_openalex/scripts/openalex_cli.py \
   filter works --search "crispr" --per-page 3 > oa.json \
   && jq '.meta.count' oa.json

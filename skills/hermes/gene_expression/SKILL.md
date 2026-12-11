@@ -47,7 +47,7 @@ GTEx needs a **versioned GENCODE ID** (`ENSG00000141510.18`); HPA needs a plain 
 GTEx:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/gtex_database/scripts/gtex_cli.py \
   resolve-gencode-id TP53 --output /ftmp/gencode.json
 ```
@@ -57,7 +57,7 @@ Returns the versioned GENCODE ID along with the coordinates and gene type.
 HPA:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/human_protein_atlas_database/scripts/hpa_cli.py \
   resolve-ensembl-id TP53 --output /ftmp/ensembl.json
 ```
@@ -67,7 +67,7 @@ Returns the Ensembl ID with synonyms and a description.
 ### 2. GTEx — expression level in tissues
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/gtex_database/scripts/gtex_cli.py \
   get-median-expression ENSG00000141510.18 --output /ftmp/median.json
 ```
@@ -77,7 +77,7 @@ Returns one record per tissue with the median TPM. Restrict to specific tissues 
 ### 3. GTEx — most expressed tissues
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/gtex_database/scripts/gtex_cli.py \
   get-top-expressed-tissues ENSG00000141510.18 --n 5 --output /ftmp/top.json
 ```
@@ -87,7 +87,7 @@ Each record carries the tissue, its median TPM, the GTEx dataset version and the
 ### 4. GTEx — eQTLs
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/gtex_database/scripts/gtex_cli.py \
   get-gene-eqtls ENSG00000141510.18 --output /ftmp/eqtls.json
 ```
@@ -97,7 +97,7 @@ For a region rather than a gene, use `get-eqtls-in-region` with a chromosome, st
 ### 5. HPA — tissue expression
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/human_protein_atlas_database/scripts/hpa_cli.py \
   get-tissue-expression ENSG00000141510 --output /ftmp/hpa_tissues.json
 ```
@@ -107,11 +107,11 @@ Returns one record per tissue. Narrow with `--tissues`, comma-separated tissue n
 ### 6. HPA — subcellular location and full entry
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/human_protein_atlas_database/scripts/hpa_cli.py \
   get-subcellular-location ENSG00000141510 --output /ftmp/subcellular.json
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/human_protein_atlas_database/scripts/hpa_cli.py \
   get-atlas-entry ENSG00000141510 --output /ftmp/entry.json
 ```
@@ -139,7 +139,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 A GTEx expression query returns one record per tissue, each with a `median` value in TPM:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/gtex_database/scripts/gtex_cli.py \
   get-median-expression ENSG00000141510.18 --output /ftmp/median.json \
   && jq 'length' /ftmp/median.json
@@ -148,7 +148,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 A GTEx top-tissues query returns records carrying `tissueSiteDetailId` and `median`:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/gtex_database/scripts/gtex_cli.py \
   get-top-expressed-tissues ENSG00000141510.18 --n 5 --output /ftmp/top.json \
   && jq '.[0] | {tissueSiteDetailId, median, unit}' /ftmp/top.json
@@ -157,7 +157,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 An HPA tissue expression query returns one record per tissue:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/human_protein_atlas_database/scripts/hpa_cli.py \
   get-tissue-expression ENSG00000141510 --output /ftmp/hpa_tissues.json \
   && jq 'length' /ftmp/hpa_tissues.json

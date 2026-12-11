@@ -22,7 +22,7 @@ Three sources covering the drug pipeline:
 - **ClinicalTrials.gov** — the trial registry: study status, design, eligibility and results
 - **Open Targets** — target-disease associations from genetic evidence, and drugs in development for a disease
 
-The container `dnalinux/science-api:1.0.0` carries a client for each. All three call public APIs, so the container needs internet access.
+The container `dnalinux/science-api:1.4.0` carries a client for each. All three call public APIs, so the container needs internet access.
 
 ## When to Use
 
@@ -50,7 +50,7 @@ Do not use this skill for compound properties or bioactivity — the `chemical_d
 `--category` selects the data type and `--endpoint` the specific endpoint within it:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/openfda_database/scripts/openfda_query.py \
   search --category drug --endpoint event \
   --search 'patient.drug.medicinalproduct:aspirin' --limit 10 \
@@ -66,7 +66,7 @@ The response holds `results` alongside a `meta` block with the total match count
 Count unique values of a field:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/openfda_database/scripts/openfda_query.py \
   count --category drug --endpoint event \
   --search 'patient.drug.medicinalproduct:aspirin' \
@@ -77,7 +77,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 Download every page of a result set:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/openfda_database/scripts/openfda_query.py \
   download --category drug --endpoint event \
   --search 'patient.drug.medicinalproduct:aspirin' --limit 100 --all_results \
@@ -89,7 +89,7 @@ Use `--max_pages` to cap the download instead of `--all_results`.
 ### 3. ClinicalTrials.gov — search
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/clinical_trials_database/scripts/clinical_trials_api.py \
   search --condition "asthma" --limit 20 --output /ftmp/trials.json
 ```
@@ -101,7 +101,7 @@ The response holds `studies` and a `nextPageToken` for pagination.
 ### 4. ClinicalTrials.gov — a single study
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/clinical_trials_database/scripts/clinical_trials_api.py \
   get-study NCT04886804 --output /ftmp/study.json
 ```
@@ -115,7 +115,7 @@ The record nests under `protocolSection`. For eligibility criteria alone, use `g
 Search for a disease to get its EFO or MONDO identifier:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/opentargets_database/scripts/query_opentargets.py \
   --output /ftmp/disease.json search-disease "asthma"
 ```
@@ -123,7 +123,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 Then the associated targets, scored by genetic evidence:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/opentargets_database/scripts/query_opentargets.py \
   --output /ftmp/targets.json get-associated-targets MONDO_0005005
 ```
@@ -131,7 +131,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 And drugs in development for that disease:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/opentargets_database/scripts/query_opentargets.py \
   --output /ftmp/drugs.json get-disease-drugs MONDO_0006823 --min-stage PHASE_2
 ```
@@ -165,7 +165,7 @@ Other subcommands: `get-gwas-studies`, `get-qtl-credible-sets`, `get-l2g`, `get-
 An openFDA search returns a `meta` block carrying the total number of matching records:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/openfda_database/scripts/openfda_query.py \
   search --category drug --endpoint event \
   --search 'patient.drug.medicinalproduct:aspirin' --limit 3 \
@@ -176,7 +176,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 A ClinicalTrials.gov search returns a `studies` array:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/clinical_trials_database/scripts/clinical_trials_api.py \
   search --condition "asthma" --limit 3 --output /ftmp/trials.json \
   && jq '.studies | length' /ftmp/trials.json
@@ -185,7 +185,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 An Open Targets query returns a `disease` block carrying the resolved identifier:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/opentargets_database/scripts/query_opentargets.py \
   --output /ftmp/targets.json get-associated-targets MONDO_0005005 \
   && jq '.disease.id' /ftmp/targets.json

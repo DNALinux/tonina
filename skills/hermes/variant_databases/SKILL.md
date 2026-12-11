@@ -28,7 +28,7 @@ Three complementary sources of human variant data, in one skill:
 - **ClinVar** — clinical significance assertions, review status and associated conditions
 - **dbSNP** — reference SNP records, HGVS expressions and coordinate mappings
 
-The container `dnalinux/science-api:1.0.0` carries the client script for each. gnomAD and dbSNP talk to their own APIs; ClinVar goes through NCBI Entrez, so it needs the NCBI credentials and its rate limits.
+The container `dnalinux/science-api:1.4.0` carries the client script for each. gnomAD and dbSNP talk to their own APIs; ClinVar goes through NCBI Entrez, so it needs the NCBI credentials and its rate limits.
 
 ## When to Use
 
@@ -58,7 +58,7 @@ A single variant often needs more than one: ClinVar for what it means clinically
 By rsID:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/gnomad_database/scripts/get_variant_frequency.py \
   --rsid rs268 --output /ftmp/gnomad_freq.json
 ```
@@ -66,7 +66,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 Or by explicit variant ID in `chrom-pos-ref-alt` form:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/gnomad_database/scripts/get_variant_frequency.py \
   --variant_id "8-19956018-A-G" --output /ftmp/gnomad_freq.json
 ```
@@ -76,7 +76,7 @@ The response nests the record under `data.variant`, with per-cohort frequencies 
 ### 2. gnomAD — gene constraint
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/gnomad_database/scripts/get_gene_constraint.py \
   --gene PCSK9 --output /ftmp/constraint.json
 ```
@@ -86,7 +86,7 @@ Constraint metrics (pLI, LOEUF, o/e ratios) say how intolerant a gene is of loss
 ### 3. gnomAD — search variants in a gene or region
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/gnomad_database/scripts/search_variants.py \
   --gene PCSK9 --consequence pLoF --output /ftmp/pcsk9_variants.json
 ```
@@ -98,7 +98,7 @@ Or by region, with `--chrom`, `--start` and `--end`.
 `clinvar_api.py` takes an Entrez query:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/clinvar_database/scripts/clinvar_api.py \
   search --query "BRCA1[gene]" --retmax 20 --output /ftmp/clinvar_ids.json
 ```
@@ -108,7 +108,7 @@ The response holds `variant_ids` along with `fetched_count` and `total_count`.
 Then summarize those variant IDs for clinical significance, review status and phenotypes — the IDs are passed explicitly:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/clinvar_database/scripts/clinvar_api.py \
   summary --variant_ids 5042465 5042298 --output /ftmp/clinvar_summary.json
 ```
@@ -118,7 +118,7 @@ Other subcommands: `count` (how many variants match, without fetching records) a
 ### 5. dbSNP — variant record
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/dbsnp_database/scripts/dbsnp_cli.py \
   get-variant 268 --output /ftmp/rs268.json
 ```
@@ -132,7 +132,7 @@ The abbreviated output is the default because the full payload is large. Add `--
 The rsID is positional:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/dbsnp_database/scripts/dbsnp_cli.py \
   resolve-rsid rs268 --output /ftmp/coordinates.json
 ```
@@ -140,7 +140,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 As is the HGVS expression:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/dbsnp_database/scripts/dbsnp_cli.py \
   resolve-hgvs "NC_000008.11:g.19956018A>G" --output /ftmp/from_hgvs.json
 ```
@@ -174,7 +174,7 @@ Other subcommands, all positional: `resolve-variant <chrom> <pos> <ref> <alts>` 
 A gnomAD frequency lookup returns the variant under `data.variant`:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/gnomad_database/scripts/get_variant_frequency.py \
   --rsid rs268 --output /ftmp/freq.json \
   && jq -r '.data.variant.variant_id' /ftmp/freq.json
@@ -183,7 +183,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 A ClinVar search returns variant IDs, and `count` confirms the total before a large fetch:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/clinvar_database/scripts/clinvar_api.py \
   count --query "BRCA1[gene]" --output /ftmp/count.json \
   && jq '.total_count' /ftmp/count.json
@@ -192,7 +192,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 A dbSNP lookup returns the rsID it resolved:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/dbsnp_database/scripts/dbsnp_cli.py \
   get-variant 268 --output /ftmp/rs268.json \
   && jq -r '.refsnp_id' /ftmp/rs268.json
@@ -201,7 +201,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 A gnomAD gene constraint lookup returns the constraint metrics:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/gnomad_database/scripts/get_gene_constraint.py \
   --gene PCSK9 --output /ftmp/constraint.json \
   && jq '.data.gene.gnomad_constraint | {pli, oe_lof}' /ftmp/constraint.json

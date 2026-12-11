@@ -17,7 +17,7 @@ Two resources, with different output formats:
 - **Reactome** — curated biochemical pathways: which pathways a gene participates in, what happens in each, and which reactions and entities are involved
 - **STRING** — protein interaction networks and functional enrichment across many organisms
 
-The container `dnalinux/science-api:1.0.0` carries a client for each. Both call public APIs, so the container needs internet access.
+The container `dnalinux/science-api:1.4.0` carries a client for each. Both call public APIs, so the container needs internet access.
 
 ## When to Use
 
@@ -46,7 +46,7 @@ Reactome is small, expert-curated and biologically specific. STRING is large, co
 ### 1. Reactome — pathways for an identifier
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/reactome_database/scripts/reactome_analysis.py \
   identifier --id TP53 --output /ftmp/pathways.json
 ```
@@ -56,7 +56,7 @@ The response holds `pathways` (with `stId`, `name`, `entities`, `reactions`, `sp
 Several identifiers at once, with interactors:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/reactome_database/scripts/reactome_analysis.py \
   analyze --data TP53,BRCA1 --interactors --output /ftmp/analysis.json
 ```
@@ -64,11 +64,11 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 ### 2. Reactome — mapping and search
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/reactome_database/scripts/reactome_analysis.py \
   mapping --data TP53 --output /ftmp/mapping.json
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/reactome_database/scripts/reactome_analysis.py \
   search --query apoptosis --rows 10 --output /ftmp/search.json
 ```
@@ -78,7 +78,7 @@ Also `db-name` and `db-version` for the database release, and `report` for a PDF
 ### 3. STRING — map identifiers
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/string_database/scripts/string_cli.py \
   map --identifiers TP53 --species 9606 --output /ftmp/map.tsv
 ```
@@ -86,7 +86,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 ### 4. STRING — interaction network
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/string_database/scripts/string_cli.py \
   network --identifiers TP53 BRCA1 --species 9606 --required_score 400 \
   --output /ftmp/network.tsv
@@ -97,7 +97,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 ### 5. STRING — functional enrichment
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/string_database/scripts/string_cli.py \
   enrichment --identifiers TP53 BRCA1 MDH2 --species 9606 \
   --output /ftmp/enrichment.tsv
@@ -108,7 +108,7 @@ Returns categories (TISSUES, GO, DISEASES, pathways, keywords) with terms, p-val
 ### 6. STRING — PPI enrichment
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/string_database/scripts/string_cli.py \
   ppi-enrichment --identifiers TP53 BRCA1 MDH2 --species 9606 \
   --output /ftmp/ppi.tsv
@@ -145,7 +145,7 @@ Other subcommands: `partners`, `homology`, `homology-best`, `functional-annotati
 A Reactome identifier lookup reports how many pathways were found:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/reactome_database/scripts/reactome_analysis.py \
   identifier --id TP53 --output /ftmp/pathways.json \
   && jq '.pathwaysFound' /ftmp/pathways.json

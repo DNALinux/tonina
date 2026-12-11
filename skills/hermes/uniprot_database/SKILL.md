@@ -14,7 +14,7 @@ metadata:
 
 Provides direct programmatic access to the UniProt Knowledgebase (UniProtKB), the non-redundant sequence archive (UniParc), and clustered sequence sets (UniRef). Use this skill for protein discovery, cross-referencing, retrieval of curated biological data, and low-level database lookups.
 
-The container `dnalinux/science-api:1.0.0` carries the upstream `uniprot_tools.py` script and its dependencies. The script talks to the public UniProt REST API, so the container needs internet access — default Docker networking is fine, do **not** pass `--network=none`.
+The container `dnalinux/science-api:1.4.0` carries the upstream `uniprot_tools.py` script and its dependencies. The script talks to the public UniProt REST API, so the container needs internet access — default Docker networking is fine, do **not** pass `--network=none`.
 
 ## When to Use
 
@@ -48,14 +48,14 @@ Prefer `count`, then `stream` or `sparql` for bulk work. Use `search` for explor
 Always check the result count before running a `search` or `stream`:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py count "taxonomy_id:9606"
 ```
 
 ### 2. Search for entries
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py \
   search "gene:p53 AND reviewed:true" --limit 5
 ```
@@ -65,7 +65,7 @@ Useful flags: `--dataset` (`uniprotkb`, `uniparc`, `unipref`), `--format` (`json
 Results print to stdout, so redirect to a file in the mounted directory to keep them:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py \
   search "gene:p53 AND reviewed:true" --limit 5 > p53.json
 ```
@@ -73,21 +73,21 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 ### 3. Retrieve a single entry
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py get P04637
 ```
 
 For a historical or deleted entry, use UniSave:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py get P04637 --dataset unisave
 ```
 
 ### 4. Stream large result sets
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py \
   stream "taxonomy_id:9606 AND reviewed:true" --format tsv --fields accession,gene_names \
   > human_reviewed.tsv
@@ -96,7 +96,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 ### 5. Map identifiers
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py \
   map "P04637" --from_db UniProtKB_AC-ID --to_db Gene_Name
 ```
@@ -104,7 +104,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 ### 6. Run a SPARQL query
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py sparql \
   'PREFIX up: <http://purl.uniprot.org/core/> SELECT ?protein WHERE { ?protein a up:Protein ; up:reviewed true . } LIMIT 5'
 ```
@@ -154,7 +154,7 @@ SELECT (COUNT(?protein) AS ?count) WHERE {
 The container ships the `jp` JSON filter:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   sh -c 'python /skills/uniprot_database/scripts/uniprot_tools.py search "insulin" --limit 5 | jp "results[].primaryAccession"'
 ```
 
@@ -189,7 +189,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
 A result set that contains a `primaryAccession`, an `entryType` and an `organism` object confirms the call reached the API:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.0.0 \
+docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py \
   search "insulin" --limit 1 --format json | jq '.results[0] | {primaryAccession, entryType}'
 ```

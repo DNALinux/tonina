@@ -1,0 +1,225 @@
+import type {
+  ChatMessage,
+  Conversation,
+  DirectoryListing,
+  FileDetail,
+  FileEntry,
+  InferenceStatus,
+  PreviewResponse,
+  SendTurnResponse,
+  SystemStatus,
+  User,
+  Workspace,
+  WorkspaceSettings,
+} from "./types";
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function getCookie(name: string): string | null {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = init.method ?? "GET";
+  const headers = new Headers(init.headers);
+  if (init.body && !(init.body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (!["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase())) {
+    const token = getCookie("csrftoken");
+    if (token) headers.set("X-CSRFToken", token);
+  }
+
+  const response = await fetch(path, {
+    credentials: "include",
+    ...init,
+    method,
+    headers,
+  });
+
+  if (!response.ok) {
+    let payload: unknown = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+    const error = (payload as { error?: { code?: string; message?: unknown } })?.error;
+    const message = error?.message ?? response.statusText ?? "Request failed.";
+    throw new ApiError(
+      response.status,
+      error?.code ?? "http_error",
+      typeof message === "string" ? message : JSON.stringify(message),
+    );
+  }
+
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+function json(body: unknown): RequestInit {
+  return { method: "POST", body: JSON.stringify(body) };
+}
+
+export const api = {
+  csrf: () => request<{ csrfToken: string }>("/api/v1/auth/csrf/"),
+  me: () => request<{ user: User; csrfToken: string }>("/api/v1/auth/me/"),
+  login: (username: string, password: string) =>
+    request<{ user: User; csrfToken: string }>(
+      "/api/v1/auth/login/",
+      json({ username, password }),
+    ),
+  logout: () => request<void>("/api/v1/auth/logout/", { method: "POST" }),
+
+  listWorkspaces: () => request<Workspace[]>("/api/v1/workspaces/"),
+  createWorkspace: (name: string) =>
+    request<Workspace>("/api/v1/workspaces/", json({ name })),
+  updateWorkspace: (
+    id: string,
+    body: Partial<{ name: string; is_default: boolean }>,
+  ) =>
+    request<Workspace>(`/api/v1/workspaces/${id}/`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  deleteWorkspace: (id: string) =>
+    request<void>(`/api/v1/workspaces/${id}/`, { method: "DELETE" }),
+  updateSettings: (id: string, body: Partial<WorkspaceSettings>) =>
+    request<WorkspaceSettings>(`/api/v1/workspaces/${id}/settings/`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  listFiles: (workspaceId: string, path: string) =>
+    request<DirectoryListing>(
+      `/api/v1/workspaces/${workspaceId}/files/?path=${encodeURIComponent(path)}`,
+    ),
+  search: (workspaceId: string, query: string) =>
+    request<FileEntry[]>(
+      `/api/v1/workspaces/${workspaceId}/files/search/?q=${encodeURIComponent(query)}`,
+    ),
+  preview: (workspaceId: string, fileId: string) =>
+    request<PreviewResponse>(
+      `/api/v1/workspaces/${workspaceId}/files/${fileId}/content/`,
+    ),
+  renameFile: (workspaceId: string, fileId: string, name: string) =>
+    request<FileDetail>(`/api/v1/workspaces/${workspaceId}/files/${fileId}/`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
+  deleteFile: (workspaceId: string, fileId: string) =>
+    request<void>(`/api/v1/workspaces/${workspaceId}/files/${fileId}/`, {
+      method: "DELETE",
+    }),
+  mkdir: (workspaceId: string, path: string) =>
+    request<{ path: string }>(`/api/v1/workspaces/${workspaceId}/files/mkdir/`, {
+      method: "POST",
+      body: JSON.stringify({ path }),
+    }),
+  deleteDirectory: (workspaceId: string, path: string) =>
+    request<{ path: string }>(
+      `/api/v1/workspaces/${workspaceId}/files/delete-dir/`,
+      { method: "POST", body: JSON.stringify({ path }) },
+    ),
+
+  uploadFile: (
+    workspaceId: string,
+    path: string,
+    file: File,
+    onProgress?: (fraction: number) => void,
+  ) =>
+    new Promise<FileDetail>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `/api/v1/workspaces/${workspaceId}/files/upload/`);
+      xhr.withCredentials = true;
+      const token = getCookie("csrftoken");
+      if (token) xhr.setRequestHeader("X-CSRFToken", token);
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && onProgress) {
+          onProgress(event.loaded / event.total);
+        }
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve(JSON.parse(xhr.responseText) as FileDetail);
+          } catch {
+            reject(new ApiError(xhr.status, "invalid_response", "Invalid server response."));
+          }
+        } else {
+          let message = xhr.statusText || "Upload failed.";
+          let code = "http_error";
+          try {
+            const payload = JSON.parse(xhr.responseText) as {
+              error?: { code?: string; message?: unknown };
+            };
+            if (payload.error?.message) message = String(payload.error.message);
+            if (payload.error?.code) code = payload.error.code;
+          } catch {
+            /* keep defaults */
+          }
+          reject(new ApiError(xhr.status, code, message));
+        }
+      };
+      xhr.onerror = () => reject(new ApiError(0, "network_error", "Upload failed."));
+      const form = new FormData();
+      form.append("file", file);
+      form.append("path", path);
+      xhr.send(form);
+    }),
+
+  downloadUrl: (workspaceId: string, fileId: string) =>
+    `/api/v1/workspaces/${workspaceId}/files/${fileId}/download/`,
+
+  listConversations: (workspaceId: string, query = "") =>
+    request<Conversation[]>(
+      `/api/v1/workspaces/${workspaceId}/conversations/${
+        query ? `?q=${encodeURIComponent(query)}` : ""
+      }`,
+    ),
+  createConversation: (workspaceId: string, title = "") =>
+    request<Conversation>(
+      `/api/v1/workspaces/${workspaceId}/conversations/`,
+      json({ title }),
+    ),
+  updateConversation: (workspaceId: string, conversationId: string, title: string) =>
+    request<Conversation>(
+      `/api/v1/workspaces/${workspaceId}/conversations/${conversationId}/`,
+      { method: "PATCH", body: JSON.stringify({ title }) },
+    ),
+  deleteConversation: (workspaceId: string, conversationId: string) =>
+    request<void>(
+      `/api/v1/workspaces/${workspaceId}/conversations/${conversationId}/`,
+      { method: "DELETE" },
+    ),
+  listMessages: (workspaceId: string, conversationId: string, limit = 200) =>
+    request<ChatMessage[]>(
+      `/api/v1/workspaces/${workspaceId}/conversations/${conversationId}/messages/?limit=${limit}`,
+    ),
+  sendMessage: (workspaceId: string, conversationId: string, content: string) =>
+    request<SendTurnResponse>(
+      `/api/v1/workspaces/${workspaceId}/conversations/${conversationId}/messages/`,
+      json({ content }),
+    ),
+  regenerate: (workspaceId: string, conversationId: string) =>
+    request<SendTurnResponse>(
+      `/api/v1/workspaces/${workspaceId}/conversations/${conversationId}/regenerate/`,
+      { method: "POST" },
+    ),
+
+  inferenceStatus: () =>
+    request<InferenceStatus>("/api/v1/inference/status/"),
+
+  systemStatus: () => request<SystemStatus>("/api/v1/system/status/"),
+};

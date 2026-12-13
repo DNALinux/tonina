@@ -228,3 +228,8 @@ node_modules/
 backend/staticfiles/
 *.sqlite3-wal
 *.sqlite3-shm
+
+# The SPA has a source directory named lib/; Python's lib/ rule above must not
+# hide it from version control.
+!frontend/src/lib/
+!frontend/src/lib/**

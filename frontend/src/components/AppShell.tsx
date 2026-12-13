@@ -24,7 +24,8 @@ export function AppShell({ user }: { user: User }) {
   const [sidebarWidth, setSidebarWidth] = useState(300);
   const [collapsed, setCollapsed] = useState(false);
 
-  const isWorkspace = location.pathname === "/";
+  const isWorkspace =
+    location.pathname === "/" || location.pathname === "/overview";
 
   function startResize(event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
@@ -126,8 +127,8 @@ export function AppShell({ user }: { user: User }) {
       </div>
 
       <footer className="flex h-7 shrink-0 items-center justify-between border-t border-slate-200 bg-white px-3 text-[10px] text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500">
-        <span>Phase 1 foundation</span>
-        <span>Chat arrives in Phase 2 · Execution in Phase 3</span>
+        <span>Phase 2 · web chat</span>
+        <span>Analysis plans and execution arrive in Phase 3</span>
       </footer>
     </div>
   );

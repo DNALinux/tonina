@@ -11,4 +11,5 @@ urlpatterns = [
         name="workspace-settings",
     ),
     path("<uuid:workspace_id>/files/", include("apps.files.urls")),
+    path("<uuid:workspace_id>/conversations/", include("apps.chat.urls")),
 ]

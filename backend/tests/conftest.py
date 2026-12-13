@@ -48,3 +48,10 @@ def workspace(workspace_root, user):
 @pytest.fixture
 def workspace_url(workspace):
     return f"/api/v1/workspaces/{workspace.id}/"
+
+
+@pytest.fixture
+def conversation(workspace):
+    from apps.chat.models import Conversation
+
+    return Conversation.objects.create(workspace=workspace)

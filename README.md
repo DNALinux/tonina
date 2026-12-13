@@ -11,16 +11,18 @@ An AI-powered bioinformatics workspace: researchers manage workspace data, chat
 with an assistant that proposes reviewable plans, and run real containerized
 tools after approval.
 
-**Status:** Phase 0 (Hermes verification) is complete. **Phase 1 foundation** is
-implemented: Django + SQLite WAL, session auth, workspaces, stable file identity,
-a safe file API, and a React workspace shell with a file explorer, settings, and
-diagnostics. Chat, plans, and execution are deliberately not implemented yet.
+**Status:** Phase 0 (Hermes verification) and the **Phase 1 foundation** are
+complete. **Phase 2 (web chat)** is implemented: persisted conversations,
+messages and AgentRun records, Hermes streaming over WebSockets,
+stop/regenerate, Markdown rendering, and read-only provider/model diagnostics.
+Analysis plans, tool execution, and provenance are Phase 3/4.
 
 - Phase 0 evidence: [`phase0-verification.md`](phase0-verification.md)
-- Plan revision: [`plan-rev2.md`](plan-rev2.md)
 - Phase 1 status: [`phase1-status.md`](phase1-status.md)
+- Phase 2 status: [`phase2-status.md`](phase2-status.md)
+- Plan revision: [`plan-rev3.md`](plan-rev3.md)
 
-### Core guarantees in this phase
+### Core guarantees
 
 - A file's identity is a `file_id` (UUID), never its path. Renames preserve the ID.
 - Every path is resolved server-side and symlink-safe; workspace-root escapes are
@@ -29,13 +31,18 @@ diagnostics. Chat, plans, and execution are deliberately not implemented yet.
   `missing`; a new path gets a new ID.
 - SQLite runs in WAL mode with IMMEDIATE transactions and a busy timeout.
 - Uploads stream to disk and respect a configurable size limit.
+- Chat messages are persisted by Django; Hermes session IDs are references.
+  Token deltas are streamed but not persisted individually.
+- Hermes's built-in toolsets are disabled on the `api_server` platform. Phase 2
+  chat has no execution tools; the DNALinux MCP tool surface arrives in Phase 4.
 
 ### Stack
 
 - Python 3.12+ (verified on 3.14), Django 5.2 LTS, Django REST Framework,
-  drf-spectacular
+  drf-spectacular, Django Channels + Daphne, httpx
 - SQLite (WAL) only — no Redis, Celery, or PostgreSQL
-- React 19, TypeScript, Vite, Tailwind CSS, TanStack Query, Zustand, Lucide
+- React 19, TypeScript, Vite, Tailwind CSS, TanStack Query, Zustand, Lucide,
+  React Markdown with syntax highlighting
 
 ### Application layout
 
@@ -45,6 +52,9 @@ backend/
   apps/accounts/     session login/logout/me + CSRF
   apps/workspaces/   workspace models, settings, lifecycle
   apps/files/        WorkspaceFile identity, uploads, previews, search
+  apps/chat/         conversations, messages, ChatService, WebSocket consumer
+  apps/agent/        Hermes API-server adapter, AgentRun records
+  apps/inference/    read-only Hermes/Ollama status
   apps/system/       health + sanitized diagnostics
   services/          path safety + storage provider
   tests/             pytest suite
@@ -53,7 +63,8 @@ deploy/              deployment notes (units/script land in Phase 5)
 tool-catalog/        tool fixtures (Phase 3)
 phase0-verification.md
 phase1-status.md
-plan.md / plan-rev1.md / plan-rev2.md
+phase2-status.md
+plan.md / plan-rev1.md / plan-rev2.md / plan-rev3.md
 skills/              Tonina skills (Hermes and OpenClaw trees)
 ```
 
@@ -63,8 +74,12 @@ skills/              Tonina skills (Hermes and OpenClaw trees)
 # 1. Configuration
 cp .env.example .env
 # edit DJANGO_SECRET_KEY and DNALINUX_WORKSPACE_ROOT if desired
+# set HERMES_API_SERVER_KEY to the API_SERVER_KEY from ~/.hermes/.env
 
-# 2. Backend
+# 2. Hermes gateway (if not installed as a service)
+hermes gateway run          # or: hermes gateway start
+
+# 3. Backend
 python3 -m venv .venv
 .venv/bin/pip install -r backend/requirements-dev.txt
 cd backend
@@ -74,30 +89,32 @@ cd backend
 ```
 
 ```bash
-# 3. Frontend (second terminal)
+# 4. Frontend (second terminal)
 cd frontend
 npm install
 npm run dev
 # open http://localhost:5173
 ```
 
-The SPA talks to Django through the Vite proxy (`/api`, `/health`) so session
-cookies and CSRF stay same-origin in development.
+The SPA talks to Django through the Vite proxy (`/api`, `/health`, `/ws`) so
+session cookies, CSRF, and WebSockets stay same-origin in development. Django's
+`runserver` uses Daphne because `daphne` is installed, so ASGI/WebSockets work
+without a separate server.
 
 ### Tests (application)
 
 ```bash
-# Backend (34 tests)
+# Backend (49 tests)
 cd backend
 ../.venv/bin/python -m pytest
 
-# Frontend (4 tests)
+# Frontend (11 tests)
 cd frontend
 npm test
 npm run build
 ```
 
-### API surface (Phase 1)
+### API surface (Phases 1–2)
 
 ```
 POST /api/v1/auth/login/ | logout/
@@ -113,8 +130,17 @@ GET  /api/v1/workspaces/{id}/files/search/?q=
 GET/PATCH/DELETE /api/v1/workspaces/{id}/files/{file_id}/
 GET  /api/v1/workspaces/{id}/files/{file_id}/content/
 GET  /api/v1/workspaces/{id}/files/{file_id}/download/
+GET  /api/v1/workspaces/{id}/conversations/
+POST /api/v1/workspaces/{id}/conversations/          {title?}
+GET/PATCH/DELETE /api/v1/workspaces/{id}/conversations/{conversation_id}/
+GET  /api/v1/workspaces/{id}/conversations/{conversation_id}/messages/
+POST /api/v1/workspaces/{id}/conversations/{conversation_id}/messages/  {content}
+POST /api/v1/workspaces/{id}/conversations/{conversation_id}/regenerate/
+GET  /api/v1/inference/status/
 GET  /api/v1/system/status/
 GET  /health
+
+WS   /ws/chat/{conversation_id}/     # message.send, message.stop, message.regenerate
 ```
 
 OpenAPI schema: `/api/schema/`; Swagger UI: `/api/docs/`.
@@ -134,8 +160,15 @@ Only workspace-relative paths are exposed; canonical paths look like
 
 Per the plan: S3, AWS Batch, an integrated terminal, messaging platforms,
 biological previews/editing, sample registries, a workflow engine, NCBI/SRA
-retrieval, and multi-user roles. Chat and tool execution are Phase 2 and
-Phase 3. See `plan-rev2.md` §2.
+retrieval, and multi-user roles. Analysis plans, approvals, and tool execution
+are Phase 3/4; streaming chat is implemented. See `plan-rev3.md` §2.
+
+### Phase 2 (web chat) summary
+
+Conversations, messages, AgentRun records, `ChatService`, the WebSocket chat
+consumer, stop/regenerate, and read-only inference status are implemented.
+Hermes's `api_server` toolset is restricted to no tools in this phase; the
+DNALinux MCP surface arrives in Phase 4. See `phase2-status.md`.
 
 ### Phase 0 (Hermes) summary
 

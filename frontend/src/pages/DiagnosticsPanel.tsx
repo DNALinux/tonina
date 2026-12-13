@@ -16,6 +16,11 @@ function Row({ label, value }: { label: string; value: string | number }) {
 
 export function DiagnosticsPanel() {
   const status = useQuery({ queryKey: ["system-status"], queryFn: api.systemStatus });
+  const inference = useQuery({
+    queryKey: ["inference-status"],
+    queryFn: api.inferenceStatus,
+    refetchInterval: 60000,
+  });
 
   return (
     <div className="space-y-4">
@@ -62,6 +67,63 @@ export function DiagnosticsPanel() {
 
           <section className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Assistant runtime
+            </h3>
+            {inference.isPending ? (
+              <div className="flex h-16 items-center justify-center">
+                <Spinner />
+              </div>
+            ) : inference.isError ? (
+              <p className="text-xs text-red-600 dark:text-red-400">
+                {inference.error.message}
+              </p>
+            ) : (
+              <dl>
+                <Row
+                  label="Hermes reachable"
+                  value={inference.data.hermes.reachable ? "yes" : "no"}
+                />
+                <Row label="Hermes version" value={inference.data.hermes.version ?? "—"} />
+                <Row
+                  label="Provider"
+                  value={inference.data.hermes.provider ?? "—"}
+                />
+                <Row
+                  label="Model"
+                  value={inference.data.hermes.model ?? "—"}
+                />
+                <Row
+                  label="Ollama reachable"
+                  value={inference.data.ollama.reachable ? "yes" : "no"}
+                />
+                <Row
+                  label="Ollama model kind"
+                  value={inference.data.ollama.model_kind}
+                />
+                <Row
+                  label="Tool calling"
+                  value={
+                    inference.data.ollama.tool_calling === null
+                      ? "—"
+                      : inference.data.ollama.tool_calling
+                        ? "yes"
+                        : "no"
+                  }
+                />
+                <Row
+                  label="Chat ready"
+                  value={
+                    inference.data.chat.ready
+                      ? "yes"
+                      : inference.data.chat.reason ?? "no"
+                  }
+                />
+              </dl>
+            )}
+          </section>
+
+          <section className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               Storage
             </h3>
             <dl>
@@ -80,8 +142,9 @@ export function DiagnosticsPanel() {
               Deferred components
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Hermes, Podman, the tool catalog, and the run service are not wired into
-              this foundation yet (Phases 2–4).
+              Hermes chat and Ollama status are live. Podman, the tool catalog,
+              plans, runs, and the DNALinux MCP tool surface are not wired yet
+              (Phases 3–4).
             </p>
           </section>
         </div>

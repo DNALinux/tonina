@@ -17,7 +17,7 @@ import { Spinner } from "../components/ui/Spinner";
 
 const PROJECT_DIRS = ["data", "references", "results", "scripts", "runs"];
 
-function CreateWorkspaceCard() {
+export function CreateWorkspaceCard() {
   const queryClient = useQueryClient();
   const { setCurrentId } = useCurrentWorkspace();
   const [name, setName] = useState("");
@@ -162,11 +162,16 @@ export function WorkspacePage() {
               Assistant
             </h2>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Streaming chat and reviewable analysis plans arrive in Phase 2. This
-            foundation already stores conversations and files under one workspace
-            identity.
+          <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
+            Streaming chat is available in the main workspace view. Reviewable
+            analysis plans and execution arrive in Phase 3.
           </p>
+          <Link
+            to="/"
+            className="inline-flex h-8 items-center rounded-md bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-500"
+          >
+            Open chat
+          </Link>
         </section>
 
         <section className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-5 dark:border-slate-700 dark:bg-slate-900/40">

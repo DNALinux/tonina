@@ -28,6 +28,7 @@ DEBUG = env_bool("DJANGO_DEBUG", True)
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]")
 
 INSTALLED_APPS = [
+    "daphne",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -40,6 +41,9 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.workspaces",
     "apps.files",
+    "apps.chat",
+    "apps.agent",
+    "apps.inference",
     "apps.system",
 ]
 
@@ -119,13 +123,34 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # --- DNALinux -------------------------------------------------------------
 
-DNALINUX_APP_VERSION = os.environ.get("DNALINUX_APP_VERSION", "0.1.0")
+DNALINUX_APP_VERSION = os.environ.get("DNALINUX_APP_VERSION", "0.2.0")
 DNALINUX_WORKSPACE_ROOT = Path(
     os.environ.get("DNALINUX_WORKSPACE_ROOT", str(Path.home() / "DNALinuxWorkspaces"))
 ).expanduser()
 DNALINUX_MAX_UPLOAD_BYTES = int(os.environ.get("DNALINUX_MAX_UPLOAD_BYTES", 2 * 1024**3))
 DNALINUX_PREVIEW_BYTES = int(os.environ.get("DNALINUX_PREVIEW_BYTES", 64 * 1024))
 DNALINUX_SEARCH_LIMIT = int(os.environ.get("DNALINUX_SEARCH_LIMIT", 200))
+
+# --- Hermes / inference (Phase 2) -----------------------------------------
+# The API-server bearer key is a host secret. It is never stored in the DB,
+# returned to the browser, or written to logs.
+
+HERMES_API_URL = os.environ.get("HERMES_API_URL", "http://127.0.0.1:8642").rstrip("/")
+HERMES_API_SERVER_KEY = os.environ.get("HERMES_API_SERVER_KEY", "")
+HERMES_CHAT_MODEL = os.environ.get("HERMES_CHAT_MODEL", "hermes-agent")
+HERMES_REQUEST_TIMEOUT = float(os.environ.get("HERMES_REQUEST_TIMEOUT", "120"))
+OLLAMA_API_URL = os.environ.get("OLLAMA_API_URL", "http://127.0.0.1:11434").rstrip("/")
+
+DNALINUX_CHAT_HISTORY_LIMIT = int(os.environ.get("DNALINUX_CHAT_HISTORY_LIMIT", 40))
+DNALINUX_CHAT_MAX_INPUT_CHARS = int(
+    os.environ.get("DNALINUX_CHAT_MAX_INPUT_CHARS", 32000)
+)
+DNALINUX_TONINA_REVISION = os.environ.get("DNALINUX_TONINA_REVISION", "unknown")
+DNALINUX_PROMPT_REVISION = "phase2.v1"
+
+CHANNEL_LAYERS = {
+    "default": {"BACKEND": "channels.layers.InMemoryChannelLayer"},
+}
 
 # Large uploads spool to a temporary file instead of being buffered in memory.
 FILE_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024

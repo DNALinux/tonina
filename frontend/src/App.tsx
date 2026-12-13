@@ -8,6 +8,7 @@ import { useThemeStore } from "./store/theme";
 import { LoginPage } from "./components/LoginPage";
 import { AppShell } from "./components/AppShell";
 import { WorkspacePage } from "./pages/WorkspacePage";
+import { ChatPage } from "./pages/ChatPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { Button } from "./components/ui/Button";
 
@@ -57,7 +58,8 @@ function AuthenticatedApp({ user }: { user: User }) {
     <BrowserRouter>
       <Routes>
         <Route element={<AppShell user={user} />}>
-          <Route path="/" element={<WorkspacePage />} />
+          <Route path="/" element={<ChatPage />} />
+          <Route path="/overview" element={<WorkspacePage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

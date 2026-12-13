@@ -175,6 +175,23 @@ DNALINUX_VALIDATE_IN_CONTAINER = env_bool(
     "DNALINUX_VALIDATE_IN_CONTAINER", True
 )
 
+# --- MCP agent tools / skills (Phase 4) -----------------------------------
+
+DNALINUX_SKILLS_DIR = Path(
+    os.environ.get(
+        "DNALINUX_SKILLS_DIR", str(BASE_DIR.parent / "skills" / "hermes")
+    )
+).expanduser()
+DNALINUX_ENABLED_SKILLS = env_list(
+    "DNALINUX_ENABLED_SKILLS",
+    "fastqc,fastp,spades,bwa-mem,samtools,biopython",
+)
+# The MCP server acts as one DNALinux user (single-user MVP). Deployment
+# registers it with these values; tools still authorize every workspace/plan/run
+# against that user.
+DNALINUX_MCP_USER_ID = os.environ.get("DNALINUX_MCP_USER_ID", "")
+DNALINUX_MCP_WORKSPACE_ID = os.environ.get("DNALINUX_MCP_WORKSPACE_ID", "")
+
 # Large uploads spool to a temporary file instead of being buffered in memory.
 FILE_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = 8 * 1024 * 1024

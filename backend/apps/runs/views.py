@@ -43,6 +43,9 @@ class PlanListCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         plans = AnalysisPlan.objects.filter(workspace=workspace)
+        conversation_id = request.query_params.get("conversation_id")
+        if conversation_id:
+            plans = plans.filter(conversation_id=conversation_id)
         return Response(PlanSerializer(plans, many=True).data)
 
     def post(self, request):
@@ -56,8 +59,16 @@ class PlanListCreateView(APIView):
         payload = request.data.get("plan")
         if payload is None:
             payload = {key: value for key, value in request.data.items() if key != "workspace_id"}
+        conversation = None
+        conversation_id = request.data.get("conversation_id")
+        if conversation_id:
+            from apps.chat.models import Conversation
+
+            conversation = get_object_or_404(
+                Conversation, pk=conversation_id, workspace=workspace
+            )
         try:
-            plan = create_plan(workspace, request.user, payload)
+            plan = create_plan(workspace, request.user, payload, conversation=conversation)
         except PlanValidationError as exc:
             return Response(
                 {

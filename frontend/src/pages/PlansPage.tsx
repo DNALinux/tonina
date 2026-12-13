@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Check, ListChecks, X } from "lucide-react";
 import { ApiError, api } from "../lib/api";
 import type { AnalysisPlan, PlanStep } from "../lib/types";
@@ -93,6 +93,8 @@ function PlanStepCard({ step }: { step: PlanStep }) {
 export function PlansPage() {
   const queryClient = useQueryClient();
   const { current } = useCurrentWorkspace();
+  const [searchParams] = useSearchParams();
+  const requestedPlan = searchParams.get("plan");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [jsonText, setJsonText] = useState("");
@@ -120,10 +122,16 @@ export function PlansPage() {
       if (selectedId !== null) setSelectedId(null);
       return;
     }
-    if (!selectedId || !items.some((plan) => plan.id === selectedId)) {
-      setSelectedId(items[0].id);
+    let preferred =
+      selectedId && items.some((plan) => plan.id === selectedId)
+        ? selectedId
+        : null;
+    if (!preferred && requestedPlan && items.some((plan) => plan.id === requestedPlan)) {
+      preferred = requestedPlan;
     }
-  }, [plans.data, selectedId]);
+    if (!preferred) preferred = items[0].id;
+    if (preferred !== selectedId) setSelectedId(preferred);
+  }, [plans.data, selectedId, requestedPlan]);
 
   const selected = (plans.data ?? []).find((plan) => plan.id === selectedId) ?? null;
 

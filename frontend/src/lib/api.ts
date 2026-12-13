@@ -237,8 +237,12 @@ export const api = {
       json({ workspace_id: workspaceId }),
     ),
 
-  listPlans: (workspaceId: string) =>
-    request<AnalysisPlan[]>(`/api/v1/plans/?workspace_id=${workspaceId}`),
+  listPlans: (workspaceId: string, conversationId?: string) =>
+    request<AnalysisPlan[]>(
+      `/api/v1/plans/?workspace_id=${workspaceId}${
+        conversationId ? `&conversation_id=${conversationId}` : ""
+      }`,
+    ),
   getPlan: (planId: string) => request<AnalysisPlan>(`/api/v1/plans/${planId}/`),
   createPlan: (workspaceId: string, plan: unknown) =>
     request<AnalysisPlan>("/api/v1/plans/", json({ workspace_id: workspaceId, plan })),

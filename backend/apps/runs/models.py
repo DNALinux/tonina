@@ -20,6 +20,13 @@ class AnalysisPlan(models.Model):
     user = models.ForeignKey(
         django_settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="plans"
     )
+    conversation = models.ForeignKey(
+        "chat.Conversation",
+        on_delete=models.SET_NULL,
+        related_name="plans",
+        null=True,
+        blank=True,
+    )
     goal = models.TextField()
     status = models.CharField(
         max_length=16, choices=Status.choices, default=Status.PROPOSED

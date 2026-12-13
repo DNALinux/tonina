@@ -11,17 +11,19 @@ An AI-powered bioinformatics workspace: researchers manage workspace data, chat
 with an assistant that proposes reviewable plans, and run real containerized
 tools after approval.
 
-**Status:** Phases 0–3 are complete. The workspace has file management, streaming
-chat, a server-built/validated plan pipeline, and real rootless-Podman execution
-with output validation, artifacts, and provenance. SPAdes and Biopython are
-catalogued as **Not yet integrated**; the assistant's MCP plan proposals land in
-Phase 4.
+**Status:** Phases 0–4 are complete. The workspace has file management, streaming
+chat, a server-built/validated plan pipeline, real rootless-Podman execution
+with output validation/artifacts/provenance, and the DNALinux MCP agent tools.
+The assistant can inspect files and the catalog, propose conversation-linked
+plans for explicit approval, and report honest run state. Phase 5 (production
+packaging) remains.
 
 - Phase 0 evidence: [`phase0-verification.md`](phase0-verification.md)
 - Phase 1 status: [`phase1-status.md`](phase1-status.md)
 - Phase 2 status: [`phase2-status.md`](phase2-status.md)
 - Phase 3 status: [`phase3-status.md`](phase3-status.md)
-- Plan revision: [`plan-rev4.md`](plan-rev4.md)
+- Phase 4 status: [`phase4-status.md`](phase4-status.md)
+- Plan revision: [`plan-rev5.md`](plan-rev5.md)
 
 ### Core guarantees
 
@@ -60,7 +62,7 @@ backend/
   apps/workspaces/   workspace models, settings, lifecycle
   apps/files/        WorkspaceFile identity, uploads, previews, search
   apps/chat/         conversations, messages, ChatService, WebSocket consumer
-  apps/agent/        Hermes API-server adapter, AgentRun records
+  apps/agent/        Hermes adapter, MCP server + management command, AgentRun
   apps/inference/    read-only Hermes/Ollama status
   apps/tool_catalog/ catalog models + YAML loader
   apps/runs/         plans, plan builder, adapters, runs, artifacts
@@ -76,7 +78,7 @@ phase0-verification.md
 phase1-status.md
 phase2-status.md
 phase3-status.md
-plan.md / plan-rev1.md / plan-rev2.md / plan-rev3.md / plan-rev4.md
+plan.md / plan-rev1.md / plan-rev2.md / plan-rev3.md / plan-rev4.md / plan-rev5.md
 skills/              Tonina skills (Hermes and OpenClaw trees)
 ```
 
@@ -108,7 +110,18 @@ cd backend
 ```
 
 ```bash
-# 5. Frontend (second terminal)
+# 5. Register the DNALinux MCP tool server with Hermes
+#    (use the user id and a workspace UUID you created above)
+hermes mcp add dnalinux \
+  --command /home/ubuntu/tonina/.venv/bin/python \
+  --args /home/ubuntu/tonina/backend/manage.py run_mcp_server \
+         --user-id <user-id> --workspace-id <workspace-uuid>
+# then set platform_toolsets.api_server: [dnalinux] in ~/.hermes/config.yaml
+# and restart the gateway: hermes gateway restart
+```
+
+```bash
+# 6. Frontend (second terminal)
 cd frontend
 npm install
 npm run dev
@@ -120,10 +133,18 @@ session cookies, CSRF, and WebSockets stay same-origin in development. Django's
 `runserver` uses Daphne because `daphne` is installed, so ASGI/WebSockets work
 without a separate server.
 
+The MCP server runs as one configured DNALinux user over stdio and authorizes
+every workspace, plan, and run against that user. Hermes should expose only this
+server on the API-server platform (`platform_toolsets.api_server: [dnalinux]`);
+all built-in tool sets stay disabled. The reviewed skill subset
+(`DNALINUX_ENABLED_SKILLS`) is enforced by the prompt/MCP tool and by
+`skills.platform_disabled.api_server` in Hermes. See `phase4-status.md` and
+`plan-rev5.md`.
+
 ### Tests (application)
 
 ```bash
-# Backend (81 tests)
+# Backend (95 tests)
 cd backend
 ../.venv/bin/python -m pytest
 
@@ -199,9 +220,20 @@ the API or the Plans page's JSON panel.
 
 Per the plan: S3, AWS Batch, an integrated terminal, messaging platforms,
 biological previews/editing, sample registries, a workflow engine, NCBI/SRA
-retrieval, and multi-user roles. Chat, plan approval, and execution are
-implemented; the assistant's MCP plan proposals are Phase 4. See `plan-rev4.md`
+retrieval, and multi-user roles. Chat, plan approval, execution, and the MCP
+agent tools are implemented; production packaging is Phase 5. See `plan-rev5.md`
 §2.
+
+### Phase 4 (agent tools) summary
+
+`manage.py run_mcp_server` exposes the ten DNALinux tools over MCP stdio:
+file/catalog inspection, bounded text reads, server-validated plan proposals
+linked to the conversation, report-only `start_analysis`, run status/logs/
+artifacts, and enabled-skill guidance. Hermes runs with only this MCP toolset on
+the API-server platform; the unreviewed skills are disabled. See
+`phase4-status.md`. A live run verified the agent calling `list_tools`,
+proposing a linked FastQC plan, and accurately reporting the executed run's
+status and artifacts.
 
 ### Phase 3 (execution) summary
 

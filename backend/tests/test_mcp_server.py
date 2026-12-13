@@ -1,0 +1,299 @@
+import io
+import json
+import sys
+
+import pytest
+
+from apps.agent import mcp_server
+from apps.agent.mcp_server import handle_message, serve, tool_get_artifacts
+from apps.chat.models import Conversation
+from apps.files.models import WorkspaceFile
+from apps.runs.models import AnalysisPlan, RunArtifact
+from apps.runs.plan_builder import approve_plan, create_plan
+from apps.workspaces.services import create_workspace
+
+from .helpers import make_file, tool_version
+
+pytestmark = pytest.mark.django_db
+
+
+def _call(name, arguments, user):
+    response = handle_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        },
+        user,
+    )
+    payload = json.loads(response["result"]["content"][0]["text"])
+    return payload, response["result"]["isError"]
+
+
+def _fastqc_payload(workspace, f1, f2, conversation=None):
+    payload = {
+        "goal": "QC the reads",
+        "steps": [
+            {
+                "id": "qc",
+                "tool_version_id": str(tool_version("fastqc", "0.12.1").id),
+                "parameters": {"threads": 1},
+                "inputs": {
+                    "reads": [{"file_id": str(f1.id)}, {"file_id": str(f2.id)}]
+                },
+            }
+        ],
+    }
+    return payload
+
+
+def test_initialize_and_tools_list(user):
+    init = handle_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {"protocolVersion": "2025-06-18"},
+        },
+        user,
+    )
+    assert init["result"]["protocolVersion"] == "2025-06-18"
+    assert init["result"]["serverInfo"]["name"] == "dnalinux-mcp"
+
+    listing = handle_message(
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, user
+    )
+    names = {tool["name"] for tool in listing["result"]["tools"]}
+    assert names == {
+        "list_files",
+        "list_tools",
+        "get_tool",
+        "read_text_file",
+        "propose_analysis",
+        "start_analysis",
+        "get_run_status",
+        "get_run_logs",
+        "get_artifacts",
+        "get_skill",
+    }
+
+
+def test_notifications_and_unknown_methods(user):
+    assert (
+        handle_message(
+            {"jsonrpc": "2.0", "method": "notifications/initialized"}, user
+        )
+        is None
+    )
+    unknown = handle_message(
+        {"jsonrpc": "2.0", "id": 3, "method": "nope"}, user
+    )
+    assert unknown["error"]["code"] == -32601
+
+
+def test_list_files_returns_file_ids(workspace, user):
+    f1 = make_file(workspace, "data/r1.fastq", b"@r\nACGT\n+\nIIII\n")
+    payload, is_error = _call(
+        "list_files", {"workspace_id": str(workspace.id), "path": "data"}, user
+    )
+    assert is_error is False
+    assert payload["path"] == "/workspace/data"
+    entry = payload["entries"][0]
+    assert entry["file_id"] == str(f1.id)
+    assert entry["path"] == "data/r1.fastq"
+
+
+def test_list_tools_excludes_not_integrated(workspace, user):
+    payload, is_error = _call(
+        "list_tools", {"workspace_id": str(workspace.id)}, user
+    )
+    assert is_error is False
+    displays = {tool["display"] for tool in payload["tools"]}
+    assert "FastQC 0.12.1" in displays
+    assert "SPAdes 4.2.0" not in displays
+    fastqc = next(tool for tool in payload["tools"] if tool["tool_slug"] == "fastqc")
+    assert fastqc["slots"][0]["name"] == "reads"
+
+
+def test_get_tool_contract(workspace, user):
+    fastqc = tool_version("fastqc", "0.12.1")
+    payload, is_error = _call(
+        "get_tool", {"tool_version_id": str(fastqc.id)}, user
+    )
+    assert is_error is False
+    assert payload["parameters_schema"]["properties"]["threads"]["default"] == 1
+    assert payload["output_groups"][0]["name"] == "qc_reports"
+
+
+def test_read_text_file_bounded_and_safe(workspace, user):
+    make_file(workspace, "notes.txt", b"abcdefghij")
+    binary = make_file(workspace, "blob.bin", b"\x00\x01")
+    payload, is_error = _call(
+        "read_text_file",
+        {"workspace_id": str(workspace.id), "path": "notes.txt", "max_bytes": 5},
+        user,
+    )
+    assert is_error is False
+    assert payload["content"] == "abcde"
+    assert payload["truncated"] is True
+
+    payload, is_error = _call(
+        "read_text_file",
+        {"workspace_id": str(workspace.id), "path": str(binary.path)},
+        user,
+    )
+    assert is_error is True
+    assert "not previewable" in payload["error"]["message"].lower()
+
+    payload, is_error = _call(
+        "read_text_file",
+        {"workspace_id": str(workspace.id), "path": "../../etc/passwd"},
+        user,
+    )
+    assert is_error is True
+
+
+def test_propose_analysis_creates_unapproved_plan(workspace, user):
+    f1 = make_file(workspace, "data/r1.fastq", b"@r\nACGT\n+\nIIII\n")
+    f2 = make_file(workspace, "data/r2.fastq", b"@r\nACGT\n+\nIIII\n")
+    conversation = Conversation.objects.create(workspace=workspace, title="Chat")
+    payload, is_error = _call(
+        "propose_analysis",
+        {
+            "workspace_id": str(workspace.id),
+            "conversation_id": str(conversation.id),
+            "plan": _fastqc_payload(workspace, f1, f2),
+        },
+        user,
+    )
+    assert is_error is False
+    assert payload["status"] == "proposed"
+    plan = AnalysisPlan.objects.get(pk=payload["plan_id"])
+    assert plan.status == AnalysisPlan.Status.PROPOSED
+    assert plan.conversation == conversation
+    assert plan.runs.count() == 0
+
+
+def test_propose_analysis_returns_specific_errors(workspace, user):
+    payload, is_error = _call(
+        "propose_analysis",
+        {
+            "workspace_id": str(workspace.id),
+            "plan": {
+                "goal": "bad",
+                "steps": [
+                    {
+                        "id": "s1",
+                        "tool_version_id": str(tool_version("fastqc", "0.12.1").id),
+                        "inputs": {},
+                    }
+                ],
+            },
+        },
+        user,
+    )
+    assert is_error is False
+    assert payload["status"] == "rejected"
+    assert any(error["code"] == "missing_slot" for error in payload["errors"])
+    assert AnalysisPlan.objects.count() == 0
+
+
+def test_start_analysis_reports_and_never_starts(workspace, user):
+    f1 = make_file(workspace, "data/r1.fastq", b"@r\nACGT\n+\nIIII\n")
+    f2 = make_file(workspace, "data/r2.fastq", b"@r\nACGT\n+\nIIII\n")
+    plan = create_plan(workspace, user, _fastqc_payload(workspace, f1, f2))
+    payload, _ = _call("start_analysis", {"plan_id": str(plan.id)}, user)
+    assert payload["approval"] == "proposed"
+    assert payload["run"] is None
+    plan.refresh_from_db()
+    assert plan.runs.count() == 0
+
+    run = approve_plan(plan, user)
+    payload, _ = _call("start_analysis", {"plan_id": str(plan.id)}, user)
+    assert payload["approval"] == "approved"
+    assert payload["run"]["run_id"] == str(run.id)
+
+
+def test_run_tools_and_artifacts(workspace, user):
+    f1 = make_file(workspace, "data/r1.fastq", b"@r\nACGT\n+\nIIII\n")
+    f2 = make_file(workspace, "data/r2.fastq", b"@r\nACGT\n+\nIIII\n")
+    plan = create_plan(workspace, user, _fastqc_payload(workspace, f1, f2))
+    run = approve_plan(plan, user)
+    step = run.steps.get()
+    step.status = "completed"
+    step.validation = {"ok": True, "checks": [{"check": "x", "ok": True}]}
+    step.log_tail = "line1\nline2\nline3"
+    step.save(update_fields=["status", "validation", "log_tail"])
+
+    artifact_file = make_file(
+        workspace, "results/fastqc/r1_fastqc.html", b"<html>FastQC</html>"
+    )
+    RunArtifact.objects.create(
+        run=run,
+        step=step,
+        workspace_file=artifact_file,
+        output_group="qc_reports",
+        path=artifact_file.path,
+        size_bytes=10,
+        format="html",
+    )
+
+    status_payload, _ = _call("get_run_status", {"run_id": str(run.id)}, user)
+    assert status_payload["status"] == "queued"
+    assert status_payload["steps"][0]["validation"]["ok"] is True
+
+    logs_payload, _ = _call(
+        "get_run_logs", {"run_id": str(run.id), "tail": 2}, user
+    )
+    assert logs_payload["steps"][0]["lines"] == ["line2", "line3"]
+
+    artifacts_payload, _ = _call(
+        "get_artifacts", {"run_id": str(run.id)}, user
+    )
+    assert artifacts_payload["artifacts"][0]["file_id"] == str(artifact_file.id)
+    assert artifacts_payload["artifacts"][0]["path"].startswith("/workspace/results/")
+
+
+def test_mcp_authorization_blocks_other_workspaces(workspace, other_user):
+    foreign = create_workspace(other_user, "Other")
+    payload, is_error = _call(
+        "list_files", {"workspace_id": str(foreign.id)}, other_user
+    )
+    assert is_error is False
+    payload, is_error = _call(
+        "list_files", {"workspace_id": str(foreign.id)}, workspace.owner
+    )
+    assert is_error is True
+
+
+def test_get_skill_enforces_subset(user):
+    payload, is_error = _call("get_skill", {"name": "fastqc"}, user)
+    assert is_error is False
+    assert "FastQC" in payload["content"]
+    payload, is_error = _call("get_skill", {"name": "protein_structure"}, user)
+    assert is_error is True
+    assert "not enabled" in payload["error"]["message"]
+
+
+def test_stdio_loop(user, monkeypatch):
+    lines = [
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"protocolVersion": "2025-06-18"},
+            }
+        ),
+        json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+    ]
+    monkeypatch.setattr(sys, "stdin", io.StringIO("\n".join(lines) + "\n"))
+    output = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", output)
+    serve(user, None)
+    responses = [json.loads(line) for line in output.getvalue().splitlines()]
+    assert responses[0]["id"] == 1
+    assert responses[1]["result"]["tools"]
+    assert len(responses) == 2

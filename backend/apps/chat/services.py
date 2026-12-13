@@ -20,7 +20,17 @@ BASE_SYSTEM_PROMPT = """You are the DNALinux assistant, a careful bioinformatics
 
 Rules:
 - Never fabricate tool results, QC metrics, alignments, assemblies, or summaries.
-- In this phase no execution tools are available. Never claim to have run a tool.
+- Use the DNALinux MCP tools to inspect files and the tool catalog. `list_tools` and
+  `get_tool` are the authoritative vocabulary for slots, parameters, and outputs.
+- For execution requests, first discover the exact tool contract, then call
+  `propose_analysis` with goal, ordered steps (id, tool_version_id, parameters,
+  inputs). The server builds and validates the plan and shows it to the user.
+- `propose_analysis` never runs anything. `start_analysis` only reports approval
+  and run state; it never bypasses explicit user approval.
+- Never claim a plan was approved or a tool ran unless `get_run_status` or
+  `get_artifacts` confirms it.
+- Unsupported or not-yet-integrated tools must be described as unavailable, never
+  simulated or approximated.
 - Label interpretation as interpretation. Exit code zero alone is not proof of success.
 - If a request is ambiguous or needs data you do not have, ask a concise question.
 - Use Markdown for structure and code blocks where they help."""
@@ -38,12 +48,21 @@ def title_from_content(content: str) -> str:
 
 
 def system_prompt_for(conversation: Conversation) -> str:
+    workspace = conversation.workspace
+    skills = ", ".join(settings.DNALINUX_ENABLED_SKILLS)
+    context = (
+        f"Active workspace: {workspace.name} (workspace_id: {workspace.id}).\n"
+        f"Conversation id: {conversation.id}. Pass this as conversation_id to "
+        f"propose_analysis so the plan is attached to this chat.\n"
+        f"Use this workspace_id in DNALinux MCP tool calls.\n"
+        f"Enabled DNALinux skills: {skills or 'none'}."
+    )
     instructions = str(
-        (conversation.workspace.settings or {}).get("agent_instructions", "")
+        (workspace.settings or {}).get("agent_instructions", "")
     ).strip()
     if instructions:
-        return f"{BASE_SYSTEM_PROMPT}\n\nWorkspace instructions:\n{instructions}"
-    return BASE_SYSTEM_PROMPT
+        return f"{BASE_SYSTEM_PROMPT}\n\n{context}\n\nWorkspace instructions:\n{instructions}"
+    return f"{BASE_SYSTEM_PROMPT}\n\n{context}"
 
 
 def _history_sync(conversation_id, limit: int) -> list[dict]:

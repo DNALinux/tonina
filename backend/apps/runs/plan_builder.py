@@ -546,13 +546,14 @@ def revalidate_plan(plan) -> list[dict]:
     return errors
 
 
-def create_plan(workspace, user, payload: dict):
+def create_plan(workspace, user, payload: dict, conversation=None):
     from .models import AnalysisPlan
 
     built = build_plan(workspace, user, payload)
     return AnalysisPlan.objects.create(
         workspace=workspace,
         user=user,
+        conversation=conversation,
         goal=built["goal"],
         steps=built["steps"],
         agent_payload=payload,

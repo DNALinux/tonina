@@ -2,6 +2,7 @@ import pytest
 
 from apps.agent.models import AgentRun
 from apps.chat.models import Conversation, Message
+from apps.chat.services import system_prompt_for
 from tests.fakes import FakeHermesClient
 
 pytestmark = pytest.mark.django_db
@@ -167,3 +168,12 @@ def test_send_requires_workspace_ownership(workspace, conversation, other_client
         messages_url(workspace, conversation), {"content": "hello"}, format="json"
     )
     assert response.status_code == 404
+
+
+def test_system_prompt_includes_workspace_and_tool_guidance(workspace, conversation):
+    prompt = system_prompt_for(conversation)
+    assert str(workspace.id) in prompt
+    assert "propose_analysis" in prompt
+    assert "list_tools" in prompt
+    assert "fastqc" in prompt
+    assert "Never claim a plan was approved" in prompt

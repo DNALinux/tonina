@@ -22,7 +22,7 @@ tools, and production systemd/nginx/install/backup packaging.
 - Phase 3 status: [`phase3-status.md`](phase3-status.md)
 - Phase 4 status: [`phase4-status.md`](phase4-status.md)
 - Phase 5 status: [`phase5-status.md`](phase5-status.md)
-- Plan revision: [`plan-rev8.md`](plan-rev8.md)
+- Plan revision: [`plan-rev9.md`](plan-rev9.md)
 - Security review: [`docs/security-review.md`](docs/security-review.md)
 - Known limitations: [`docs/known-limitations.md`](docs/known-limitations.md)
 
@@ -80,7 +80,7 @@ phase0-verification.md
 phase1-status.md
 phase2-status.md
 phase3-status.md
-plan.md / plan-rev1.md … / plan-rev8.md
+plan.md / plan-rev1.md … / plan-rev9.md
 skills/              Tonina skills (Hermes and OpenClaw trees)
 ```
 

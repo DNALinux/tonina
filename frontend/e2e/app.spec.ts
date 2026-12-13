@@ -60,3 +60,15 @@ test("tool catalog shows the pinned FastQC version", async ({ page }) => {
   await expect(page.getByText("FastQC 0.12.1")).toBeVisible();
   await expect(page.getByText("Available").first()).toBeVisible();
 });
+
+test("conversation selector opens from the top header", async ({ page }) => {
+  await login(page);
+  await page.getByRole("button", { name: "Conversations" }).click();
+  await expect(page.getByPlaceholder("Search conversations")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /New conversation/ }),
+  ).toBeVisible();
+  await expect(page.getByText("E2E Chat").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByPlaceholder("Search conversations")).toBeHidden();
+});

@@ -16,6 +16,7 @@ import { api } from "../lib/api";
 import type { User } from "../lib/types";
 import { useCurrentWorkspace } from "../hooks/useWorkspaces";
 import { FileExplorer } from "./FileExplorer";
+import { ConversationMenu } from "./ConversationMenu";
 import { ThemeToggle } from "./ThemeToggle";
 import { WorkspaceSelector } from "./WorkspaceSelector";
 import { Button } from "./ui/Button";
@@ -105,6 +106,15 @@ export function AppShell({ user }: { user: User }) {
 
         <div className="mx-2 h-5 w-px bg-slate-200 dark:bg-slate-800" />
         <WorkspaceSelector />
+
+        {location.pathname === "/" && current ? (
+          <>
+            <div className="mx-2 hidden h-5 w-px bg-slate-200 sm:block dark:bg-slate-800" />
+            <div className="hidden sm:block">
+              <ConversationMenu workspaceId={current.id} />
+            </div>
+          </>
+        ) : null}
 
         <nav className="ml-2 hidden items-center gap-0.5 md:flex">
           <HeaderLink

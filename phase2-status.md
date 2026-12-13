@@ -32,7 +32,7 @@
   remain available via `external_dirs` for guidance.
 
 **Frontend**
-- Main view is now the chat: conversation list (new, search, rename, delete),
+- Main view is now the chat: conversation dropdown in the top header (new, search, rename, delete; remembered per workspace),
   streaming message panel, Markdown + GFM + syntax highlighting, copy,
   regenerate, stop, auto-scroll, reconnect with backoff.
 - Composer: Enter sends, Shift+Enter newline, Esc stops; read-only

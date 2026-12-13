@@ -49,13 +49,17 @@ def title_from_content(content: str) -> str:
 
 def system_prompt_for(conversation: Conversation) -> str:
     workspace = conversation.workspace
-    skills = ", ".join(settings.DNALINUX_ENABLED_SKILLS)
+    enabled_skills = settings.DNALINUX_ENABLED_SKILLS
+    if not enabled_skills or "*" in enabled_skills:
+        skills = "all skills in skills/hermes"
+    else:
+        skills = ", ".join(enabled_skills)
     context = (
         f"Active workspace: {workspace.name} (workspace_id: {workspace.id}).\n"
         f"Conversation id: {conversation.id}. Pass this as conversation_id to "
         f"propose_analysis so the plan is attached to this chat.\n"
         f"Use this workspace_id in DNALinux MCP tool calls.\n"
-        f"Enabled DNALinux skills: {skills or 'none'}."
+        f"Enabled DNALinux skills: {skills}."
     )
     instructions = str(
         (workspace.settings or {}).get("agent_instructions", "")

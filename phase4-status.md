@@ -30,9 +30,11 @@
   --args <manage.py> run_mcp_server --user-id <id> --workspace-id <uuid>`.
 - `platform_toolsets.api_server: [dnalinux]` — the API-server platform exposes
   the DNALinux MCP server only; all Hermes built-in toolsets remain disabled.
-- Reviewed skill subset (`fastqc`, `fastp`, `spades`, `bwa-mem`, `samtools`,
-  `biopython`) is enforced two ways: `skills.platform_disabled.api_server`
-  disables the other 33 native skills, and `get_skill` refuses them.
+- **All skills in `skills/hermes` are available by default** (updated
+  2026-12-13). `DNALINUX_ENABLED_SKILLS=*` enables every skill for the chat
+  prompt and `get_skill`; the Hermes platform blacklist was removed. A
+  comma-separated `DNALINUX_ENABLED_SKILLS` list can still restrict the
+  prompt/`get_skill`, mirrored in `skills.platform_disabled.api_server`.
 - Chat system prompt now includes the active workspace id, conversation id,
   tool-use rules (`propose_analysis` never runs; `start_analysis` never
   approves), the enabled-skill list, and the reviewed scientific-restraint
@@ -80,9 +82,10 @@ hermes mcp add dnalinux \
          --workspace-id <default-workspace-uuid>
 ```
 
-Then ensure `platform_toolsets.api_server: [dnalinux]`, the reviewed
-`skills.platform_disabled.api_server` list, and restart the Hermes gateway.
-The MCP user must be the same DNALinux user who uses the web workspace.
+Then ensure `platform_toolsets.api_server: [dnalinux]` and restart the Hermes
+gateway. All skills are enabled by default; if you configure a restricted
+subset, mirror it in `skills.platform_disabled.api_server`. The MCP user must be
+the same DNALinux user who uses the web workspace.
 
 ## Known limitations / follow-ups
 
@@ -96,7 +99,7 @@ The MCP user must be the same DNALinux user who uses the web workspace.
   path if real-time cards are required later.
 - Approval remains UI-only by design; neither `propose_analysis` nor
   `start_analysis` can approve or run.
-- Native skill indexing still scans all Tonina skills; the API-server platform
-  disables the unreviewed ones and `get_skill` enforces the same list.
+- All native Tonina skills are enabled by default; a deployment may restrict
+  them via `DNALINUX_ENABLED_SKILLS` plus the Hermes platform-disabled list.
 - No automated Playwright/agent E2E yet; the MCP unit tests plus the live
   integration run above cover the path.

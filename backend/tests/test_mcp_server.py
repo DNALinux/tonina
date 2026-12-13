@@ -268,10 +268,20 @@ def test_mcp_authorization_blocks_other_workspaces(workspace, other_user):
     assert is_error is True
 
 
-def test_get_skill_enforces_subset(user):
+def test_get_skill_allows_every_skill_by_default(user, settings):
+    settings.DNALINUX_ENABLED_SKILLS = ["*"]
     payload, is_error = _call("get_skill", {"name": "fastqc"}, user)
     assert is_error is False
     assert "FastQC" in payload["content"]
+    payload, is_error = _call("get_skill", {"name": "protein_structure"}, user)
+    assert is_error is False
+    assert "protein_structure" in payload["content"] or "Protein" in payload["content"]
+
+
+def test_get_skill_can_be_restricted(user, settings):
+    settings.DNALINUX_ENABLED_SKILLS = ["fastqc"]
+    payload, is_error = _call("get_skill", {"name": "fastqc"}, user)
+    assert is_error is False
     payload, is_error = _call("get_skill", {"name": "protein_structure"}, user)
     assert is_error is True
     assert "not enabled" in payload["error"]["message"]

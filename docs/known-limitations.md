@@ -27,10 +27,9 @@ simulated in the UI.
   the review dialog does not edit them.
 - **Plan cards appear after a turn completes** (conversation-scoped refetch); no
   live `plan.proposed` streaming event during a turn.
-- **Reviewed skill subset only:** `fastqc`, `fastp`, `spades`, `bwa-mem`,
-  `samtools`, `biopython`. Other Tonina skills are disabled on the API-server
-  platform; skill scripts are never executed. Skill guidance is not proof that a
-  tool/image is installed or healthy.
+- **All Tonina skills are available by default** (`DNALINUX_ENABLED_SKILLS=*`);
+  a deployment may restrict them to a subset. Skill scripts are never executed,
+  and skill guidance is not proof that a tool/image is installed or healthy.
 
 ## Tools and execution
 - **Six tools integrated:** FastQC, fastp, SPAdes, BWA (index/mem), samtools

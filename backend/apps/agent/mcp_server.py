@@ -384,7 +384,8 @@ def _skill_index() -> dict[str, Path]:
 def tool_get_skill(args, user, default_workspace_id=None):
     name = str(args.get("name", "")).strip()
     enabled = list(settings.DNALINUX_ENABLED_SKILLS)
-    if name not in enabled:
+    all_enabled = not enabled or "*" in enabled
+    if not all_enabled and name not in enabled:
         raise ToolError(
             f"Skill {name!r} is not enabled. Enabled skills: {', '.join(enabled)}."
         )

@@ -182,10 +182,9 @@ DNALINUX_SKILLS_DIR = Path(
         "DNALINUX_SKILLS_DIR", str(BASE_DIR.parent / "skills" / "hermes")
     )
 ).expanduser()
-DNALINUX_ENABLED_SKILLS = env_list(
-    "DNALINUX_ENABLED_SKILLS",
-    "fastqc,fastp,spades,bwa-mem,samtools,biopython",
-)
+# "*" (the default) enables every skill in DNALINUX_SKILLS_DIR. A comma-separated
+# list restricts the chat prompt and the get_skill MCP tool to that subset.
+DNALINUX_ENABLED_SKILLS = env_list("DNALINUX_ENABLED_SKILLS", "*")
 # The MCP server acts as one DNALinux user (single-user MVP). Deployment
 # registers it with these values; tools still authorize every workspace/plan/run
 # against that user.

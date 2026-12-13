@@ -97,9 +97,9 @@ referrer, frame, and permissions headers.
 3. In `~/.hermes/config.yaml`:
    - `platform_toolsets.api_server: [dnalinux]`
    - keep all built-in Hermes toolsets disabled
-   - set `skills.platform_disabled.api_server` to every skill not in
-     `DNALINUX_ENABLED_SKILLS` (the reviewed subset is fastqc, fastp, spades,
-     bwa-mem, samtools, biopython)
+   - skills are all enabled by default (`DNALINUX_ENABLED_SKILLS=*`). If you
+     restrict to a comma-separated subset, mirror it in
+     `skills.platform_disabled.api_server` (the complementary list)
 4. `hermes gateway restart` and verify:
    - `hermes mcp get dnalinux --probe` lists 10 tools
    - a web-chat request can call `list_tools` and `propose_analysis`

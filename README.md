@@ -22,7 +22,7 @@ tools, and production systemd/nginx/install/backup packaging.
 - Phase 3 status: [`phase3-status.md`](phase3-status.md)
 - Phase 4 status: [`phase4-status.md`](phase4-status.md)
 - Phase 5 status: [`phase5-status.md`](phase5-status.md)
-- Plan revision: [`plan-rev6.md`](plan-rev6.md)
+- Plan revision: [`plan-rev7.md`](plan-rev7.md)
 - Security review: [`docs/security-review.md`](docs/security-review.md)
 - Known limitations: [`docs/known-limitations.md`](docs/known-limitations.md)
 
@@ -80,7 +80,7 @@ phase0-verification.md
 phase1-status.md
 phase2-status.md
 phase3-status.md
-plan.md / plan-rev1.md … / plan-rev6.md
+plan.md / plan-rev1.md … / plan-rev7.md
 skills/              Tonina skills (Hermes and OpenClaw trees)
 ```
 
@@ -138,10 +138,11 @@ without a separate server.
 The MCP server runs as one configured DNALinux user over stdio and authorizes
 every workspace, plan, and run against that user. Hermes should expose only this
 server on the API-server platform (`platform_toolsets.api_server: [dnalinux]`);
-all built-in tool sets stay disabled. The reviewed skill subset
-(`DNALINUX_ENABLED_SKILLS`) is enforced by the prompt/MCP tool and by
-`skills.platform_disabled.api_server` in Hermes. See `phase4-status.md` and
-`plan-rev6.md`.
+all built-in tool sets stay disabled. **All skills in `skills/hermes` are
+available by default** (`DNALINUX_ENABLED_SKILLS=*`); a comma-separated list can
+restrict the prompt/`get_skill`, mirrored in
+`skills.platform_disabled.api_server`. See `phase4-status.md` and
+`plan-rev7.md`.
 
 ### Production deployment
 
@@ -265,7 +266,7 @@ fake Hermes. See `phase5-status.md`.
 file/catalog inspection, bounded text reads, server-validated plan proposals
 linked to the conversation, report-only `start_analysis`, run status/logs/
 artifacts, and enabled-skill guidance. Hermes runs with only this MCP toolset on
-the API-server platform; the unreviewed skills are disabled. See
+the API-server platform; all Tonina skills are available by default. See
 `phase4-status.md`. A live run verified the agent calling `list_tools`,
 proposing a linked FastQC plan, and accurately reporting the executed run's
 status and artifacts.

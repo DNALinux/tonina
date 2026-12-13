@@ -175,5 +175,5 @@ def test_system_prompt_includes_workspace_and_tool_guidance(workspace, conversat
     assert str(workspace.id) in prompt
     assert "propose_analysis" in prompt
     assert "list_tools" in prompt
-    assert "fastqc" in prompt
+    assert "skills/hermes" in prompt
     assert "Never claim a plan was approved" in prompt

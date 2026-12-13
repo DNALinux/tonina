@@ -1,0 +1,121 @@
+from pathlib import Path
+
+from apps.files.services import register_file
+from apps.tool_catalog.models import ToolVersion
+from services.paths import workspace_root
+from services.podman import ContainerResult
+
+
+def make_file(workspace, rel: str, content: bytes = b"test\n"):
+    host = workspace_root(workspace) / rel
+    host.parent.mkdir(parents=True, exist_ok=True)
+    host.write_bytes(content)
+    return register_file(workspace, rel)
+
+
+def tool_version(slug: str, version: str) -> ToolVersion:
+    return ToolVersion.objects.select_related("tool").get(
+        tool__slug=slug, version=version
+    )
+
+
+def files_for_step(step, *, empty: bool = False, adapter: str | None = None) -> dict[str, bytes]:
+    adapter = adapter or step.tool_version.adapter
+    files: dict[str, bytes] = {}
+    for paths in (step.outputs or {}).values():
+        for path in paths:
+            if empty:
+                content = b""
+            elif adapter == "fastqc" and path.endswith(".html"):
+                content = b"<html><title>FastQC Report</title></html>"
+            elif adapter == "fastqc":
+                content = b"PK\x03\x04fake-zip"
+            elif adapter == "fastp" and path.endswith(".json"):
+                content = b'{"summary": {"before_filtering": {}}}'
+            elif adapter == "fastp" and path.endswith(".html"):
+                content = b"<html>fastp report</html>"
+            elif adapter == "fastp" and path.endswith(".gz"):
+                content = b"\x1f\x8b\x08\x00fake-gzip"
+            elif adapter == "bwa_mem":
+                content = (
+                    b"@SQ\tSN:ref\tLN:8\n"
+                    b"read\t0\tref\t1\t60\t4M\t*\t0\t0\tACGT\tIIII\n"
+                )
+            elif adapter == "samtools_sort":
+                content = b"BAM\x01fake-bam"
+            elif adapter == "samtools_index":
+                content = b"BAI\x01fake-bai"
+            else:
+                content = b"index-data"
+            files[path] = content
+    return files
+
+
+class FakePodmanClient:
+    def __init__(
+        self,
+        *,
+        files: dict[str, bytes] | None = None,
+        exit_code: int = 0,
+        timed_out: bool = False,
+        digests: dict[str, str] | None = None,
+        digest: str | None = None,
+        check_exit: int = 0,
+        inspect_state: dict | None = None,
+        log_lines: list[str] | None = None,
+    ):
+        self.files = files or {}
+        self.exit_code = exit_code
+        self.timed_out = timed_out
+        self.digests = digests or {}
+        self.digest = digest
+        self.check_exit = check_exit
+        self.inspect_state = inspect_state
+        self.log_lines = log_lines or []
+        self.removed: list[str] = []
+        self.stopped: list[str] = []
+        self.runs: list[dict] = []
+
+    def image_exists(self, ref: str) -> bool:
+        return True
+
+    def pull(self, ref: str) -> dict:
+        return {}
+
+    def verify_architecture(self, ref: str) -> str:
+        return "arm64"
+
+    def resolve_digest(self, ref: str) -> str:
+        return self.digests.get(ref) or self.digest or "sha256:unknown"
+
+    def run_container(self, **kwargs) -> ContainerResult:
+        self.runs.append(kwargs)
+        name = kwargs["name"]
+        host_workspace = Path(kwargs["host_workspace"])
+        if self.exit_code == 0 and not self.timed_out:
+            for rel, content in self.files.items():
+                target = host_workspace / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+        on_log = kwargs.get("on_log")
+        if on_log:
+            for line in self.log_lines:
+                on_log(line)
+        return ContainerResult(
+            exit_code=self.exit_code,
+            container_name=name,
+            log="\n".join(self.log_lines),
+            timed_out=self.timed_out,
+        )
+
+    def run_check(self, **kwargs):
+        return self.check_exit, "validation output"
+
+    def inspect_container(self, name: str):
+        return self.inspect_state
+
+    def stop(self, name: str) -> None:
+        self.stopped.append(name)
+
+    def remove(self, name: str) -> None:
+        self.removed.append(name)

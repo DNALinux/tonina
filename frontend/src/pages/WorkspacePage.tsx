@@ -181,10 +181,16 @@ export function WorkspacePage() {
               Execution
             </h2>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Approved plans, rootless Podman runs, validation, and provenance arrive
-            in Phase 3. No run controls are shown until they are real.
+          <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
+            Review and approve validated plans for execution under rootless Podman.
+            Runs, live logs, validation, and provenance are available now.
           </p>
+          <Link
+            to="/plans"
+            className="inline-flex h-8 items-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            Plan review
+          </Link>
         </section>
       </div>
     </div>

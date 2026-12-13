@@ -9,6 +9,9 @@ import { LoginPage } from "./components/LoginPage";
 import { AppShell } from "./components/AppShell";
 import { WorkspacePage } from "./pages/WorkspacePage";
 import { ChatPage } from "./pages/ChatPage";
+import { ToolsPage } from "./pages/ToolsPage";
+import { PlansPage } from "./pages/PlansPage";
+import { RunsPage } from "./pages/RunsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { Button } from "./components/ui/Button";
 
@@ -60,6 +63,9 @@ function AuthenticatedApp({ user }: { user: User }) {
         <Route element={<AppShell user={user} />}>
           <Route path="/" element={<ChatPage />} />
           <Route path="/overview" element={<WorkspacePage />} />
+          <Route path="/tools" element={<ToolsPage />} />
+          <Route path="/plans" element={<PlansPage />} />
+          <Route path="/runs" element={<RunsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

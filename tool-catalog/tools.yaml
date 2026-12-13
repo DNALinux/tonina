@@ -1,0 +1,295 @@
+catalog_revision: "2026.12.13-1"
+tools:
+  - slug: fastqc
+    name: FastQC
+    category: quality-control
+    description: Quality control reports for raw sequencing reads.
+    versions:
+      - version: "0.12.1"
+        display_name: "FastQC 0.12.1"
+        upstream_version: "0.12.1"
+        image: dnalinux/fastqc
+        tag: "0.12.1"
+        digest: "sha256:b934c897bb20744105827b05b053234875772fb793e5e99a9d30cd9fc35a4f28"
+        adapter: fastqc
+        support_status: available
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["fastqc", "--version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            threads:
+              type: integer
+              minimum: 1
+              maximum: 8
+              default: 1
+        slots:
+          - name: reads
+            required: true
+            cardinality: many
+            description: FASTQ files to assess.
+        output_groups:
+          - name: qc_reports
+            cardinality: many
+            description: HTML FastQC reports.
+          - name: qc_data
+            cardinality: many
+            description: FastQC data archives.
+
+  - slug: fastp
+    name: fastp
+    category: trimming
+    description: Adapter and quality trimming for paired-end FASTQ.
+    versions:
+      - version: "1.3.3"
+        display_name: "fastp 1.3.3"
+        upstream_version: "1.3.3"
+        image: dnalinux/fastp
+        tag: "1.3.3-conda"
+        digest: "sha256:9eb018f4df49743ab162de5d53a8565426906f7769027c35f29b292a5c52de27"
+        adapter: fastp
+        support_status: available
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["/opt/miniconda3/bin/fastp", "--version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            threads:
+              type: integer
+              minimum: 1
+              maximum: 8
+              default: 1
+            qualified_quality_phred:
+              type: integer
+              minimum: 0
+              maximum: 40
+              default: 20
+            length_required:
+              type: integer
+              minimum: 0
+              maximum: 500
+              default: 30
+        slots:
+          - name: reads_1
+            required: true
+            cardinality: one
+            description: Forward reads.
+          - name: reads_2
+            required: true
+            cardinality: one
+            description: Reverse reads (paired-end only in this MVP).
+        output_groups:
+          - name: read_1_out
+            cardinality: one
+            description: Trimmed forward reads.
+          - name: read_2_out
+            cardinality: one
+            description: Trimmed reverse reads.
+          - name: report
+            cardinality: one
+            description: fastp JSON report.
+          - name: html_report
+            cardinality: one
+            description: fastp HTML report.
+
+  - slug: bwa
+    name: BWA
+    category: alignment
+    description: Burrows-Wheeler alignment; index and mem operations.
+    versions:
+      - version: "0.7.17-index"
+        display_name: "BWA 0.7.17 (index)"
+        upstream_version: "0.7.17"
+        image: dnalinux/bwa
+        tag: "0.7.17-3-deb"
+        digest: "sha256:3c369a8b0d6cbb7698e12fdb8a0d47e1ec2d603266d99f4d4cb44687edfbdb89"
+        adapter: bwa_index
+        support_status: available
+        network: false
+        resources: {memory_gb: 4, cpu: 2, wall_time_seconds: 3600}
+        smoke_command: ["bwa"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties: {}
+        slots:
+          - name: reference
+            required: true
+            cardinality: one
+            description: Reference FASTA.
+        output_groups:
+          - name: bwa_index
+            cardinality: many
+            description: Copied reference and BWA index files.
+      - version: "0.7.17-mem"
+        display_name: "BWA 0.7.17 (mem)"
+        upstream_version: "0.7.17"
+        image: dnalinux/bwa
+        tag: "0.7.17-3-deb"
+        digest: "sha256:3c369a8b0d6cbb7698e12fdb8a0d47e1ec2d603266d99f4d4cb44687edfbdb89"
+        adapter: bwa_mem
+        support_status: available
+        network: false
+        resources: {memory_gb: 4, cpu: 2, wall_time_seconds: 3600}
+        smoke_command: ["bwa"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            threads:
+              type: integer
+              minimum: 1
+              maximum: 16
+              default: 1
+            paired:
+              type: boolean
+              default: true
+        slots:
+          - name: reads_1
+            required: true
+            cardinality: one
+            description: Forward reads.
+          - name: reads_2
+            required: false
+            required_when: {parameter: paired, equals: true}
+            cardinality: one
+            description: Reverse reads when paired.
+          - name: reference
+            required: true
+            cardinality: one
+            description: Reference FASTA (for provenance).
+          - name: bwa_index
+            required: true
+            cardinality: many
+            description: Output group from the BWA index step.
+        output_groups:
+          - name: alignment_sam
+            cardinality: one
+            description: SAM alignment written to results/align.
+
+  - slug: samtools
+    name: samtools
+    category: alignment
+    description: Sort and index SAM/BAM alignments.
+    versions:
+      - version: "1.20-sort"
+        display_name: "samtools 1.20 (sort)"
+        upstream_version: "1.20"
+        image: dnalinux/samtools
+        tag: "1.20-3-deb"
+        digest: "sha256:858f3b6cc92ce6e628392daf751942e4e70d019dda0d9dc19e51c151d23767bc"
+        adapter: samtools_sort
+        support_status: available
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["samtools", "--version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            threads:
+              type: integer
+              minimum: 1
+              maximum: 8
+              default: 1
+        slots:
+          - name: alignment
+            required: true
+            cardinality: one
+            description: SAM or BAM alignment.
+        output_groups:
+          - name: sorted_bam
+            cardinality: one
+            description: Coordinate-sorted BAM.
+      - version: "1.20-index"
+        display_name: "samtools 1.20 (index)"
+        upstream_version: "1.20"
+        image: dnalinux/samtools
+        tag: "1.20-3-deb"
+        digest: "sha256:858f3b6cc92ce6e628392daf751942e4e70d019dda0d9dc19e51c151d23767bc"
+        adapter: samtools_index
+        support_status: available
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["samtools", "--version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties: {}
+        slots:
+          - name: bam
+            required: true
+            cardinality: one
+            description: Coordinate-sorted BAM.
+        output_groups:
+          - name: bam_index
+            cardinality: one
+            description: BAM index (.bai).
+
+  - slug: spades
+    name: SPAdes
+    category: assembly
+    description: De novo bacterial genome assembly (not yet integrated).
+    versions:
+      - version: "4.2.0"
+        display_name: "SPAdes 4.2.0"
+        upstream_version: "4.2.0"
+        image: dnalinux/spades
+        tag: "4.2.0-src"
+        digest: ""
+        adapter: spades
+        support_status: not_integrated
+        network: false
+        resources: {memory_gb: 8, cpu: 4, wall_time_seconds: 14400}
+        smoke_command: []
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties: {}
+        slots:
+          - name: reads_1
+            required: true
+            cardinality: one
+            description: Forward reads.
+          - name: reads_2
+            required: true
+            cardinality: one
+            description: Reverse reads.
+        output_groups:
+          - name: contigs
+            cardinality: one
+            description: Assembled contigs.
+
+  - slug: biopython
+    name: Biopython
+    category: sequence-analysis
+    description: Sequence statistics with Biopython (not yet integrated).
+    versions:
+      - version: "1.88"
+        display_name: "Biopython 1.88"
+        upstream_version: "1.88"
+        image: dnalinux/biopython
+        tag: "1.88-pip"
+        digest: ""
+        adapter: biopython_stats
+        support_status: not_integrated
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: []
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties: {}
+        slots:
+          - name: sequences
+            required: true
+            cardinality: many
+            description: FASTA/FASTQ files.
+        output_groups:
+          - name: statistics
+            cardinality: one
+            description: Sequence statistics JSON.

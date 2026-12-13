@@ -1,4 +1,6 @@
 import type {
+  AnalysisPlan,
+  AnalysisRun,
   ChatMessage,
   Conversation,
   DirectoryListing,
@@ -6,8 +8,10 @@ import type {
   FileEntry,
   InferenceStatus,
   PreviewResponse,
+  RunArtifact,
   SendTurnResponse,
   SystemStatus,
+  ToolDefinition,
   User,
   Workspace,
   WorkspaceSettings,
@@ -16,12 +20,14 @@ import type {
 export class ApiError extends Error {
   status: number;
   code: string;
+  details?: unknown;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, details?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -55,12 +61,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     } catch {
       payload = null;
     }
-    const error = (payload as { error?: { code?: string; message?: unknown } })?.error;
+    const error = (
+      payload as { error?: { code?: string; message?: unknown; errors?: unknown } }
+    )?.error;
     const message = error?.message ?? response.statusText ?? "Request failed.";
     throw new ApiError(
       response.status,
       error?.code ?? "http_error",
       typeof message === "string" ? message : JSON.stringify(message),
+      error?.errors,
     );
   }
 
@@ -220,6 +229,35 @@ export const api = {
 
   inferenceStatus: () =>
     request<InferenceStatus>("/api/v1/inference/status/"),
+
+  listTools: () => request<ToolDefinition[]>("/api/v1/tools/"),
+  validateTool: (versionId: string, workspaceId: string) =>
+    request<{ ok: boolean; exit_code?: number; output?: string }>(
+      `/api/v1/tools/${versionId}/validate/`,
+      json({ workspace_id: workspaceId }),
+    ),
+
+  listPlans: (workspaceId: string) =>
+    request<AnalysisPlan[]>(`/api/v1/plans/?workspace_id=${workspaceId}`),
+  getPlan: (planId: string) => request<AnalysisPlan>(`/api/v1/plans/${planId}/`),
+  createPlan: (workspaceId: string, plan: unknown) =>
+    request<AnalysisPlan>("/api/v1/plans/", json({ workspace_id: workspaceId, plan })),
+  approvePlan: (planId: string) =>
+    request<AnalysisRun>(`/api/v1/plans/${planId}/approve/`, { method: "POST" }),
+  rejectPlan: (planId: string, reason: string) =>
+    request<AnalysisPlan>(`/api/v1/plans/${planId}/reject/`, json({ reason })),
+
+  listRuns: (workspaceId: string) =>
+    request<AnalysisRun[]>(`/api/v1/runs/?workspace_id=${workspaceId}`),
+  getRun: (runId: string) => request<AnalysisRun>(`/api/v1/runs/${runId}/`),
+  runLogs: (runId: string) =>
+    request<{ run_id: string; logs: { step_id: string; step_key: string; status: string; log_tail: string }[] }>(
+      `/api/v1/runs/${runId}/logs/`,
+    ),
+  runArtifacts: (runId: string) =>
+    request<RunArtifact[]>(`/api/v1/runs/${runId}/artifacts/`),
+  cancelRun: (runId: string) =>
+    request<AnalysisRun>(`/api/v1/runs/${runId}/cancel/`, { method: "POST" }),
 
   systemStatus: () => request<SystemStatus>("/api/v1/system/status/"),
 };

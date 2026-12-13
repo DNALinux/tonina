@@ -1,0 +1,257 @@
+"""Rootless Podman client.
+
+All execution uses argv arrays (never shell strings). The browser, Hermes, and
+containers never receive the Podman socket. Mounts are workspace-only and the
+network is off by default.
+"""
+import json
+import platform
+import subprocess
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+
+from django.conf import settings
+
+from .paths import resolve_workspace_path
+
+
+class PodmanError(Exception):
+    pass
+
+
+@dataclass
+class ContainerResult:
+    exit_code: int
+    container_name: str
+    log: str = ""
+    timed_out: bool = False
+
+
+_ARCH_MAP = {"aarch64": "arm64", "x86_64": "amd64", "armv7l": "arm"}
+
+
+class PodmanClient:
+    def __init__(self, binary: str | None = None):
+        self.binary = binary or settings.DNALINUX_PODMAN_BINARY
+
+    # --- introspection ----------------------------------------------------
+
+    def version(self) -> str:
+        result = self._run([self.binary, "--version"], timeout=15)
+        if result.returncode != 0:
+            raise PodmanError(result.stderr.strip() or "podman --version failed")
+        return result.stdout.strip()
+
+    def image_exists(self, ref: str) -> bool:
+        result = self._run([self.binary, "image", "exists", ref], timeout=30)
+        return result.returncode == 0
+
+    def inspect_image(self, ref: str) -> dict:
+        result = self._run(
+            [self.binary, "image", "inspect", ref, "--format", "json"], timeout=60
+        )
+        if result.returncode != 0:
+            raise PodmanError(result.stderr.strip() or f"Image not found: {ref}")
+        try:
+            payload = json.loads(result.stdout)
+        except json.JSONDecodeError as exc:
+            raise PodmanError(f"Invalid podman inspect output: {exc}") from exc
+        if not payload:
+            raise PodmanError(f"Image not found: {ref}")
+        return payload[0]
+
+    def pull(self, ref: str) -> dict:
+        result = self._run([self.binary, "pull", ref], timeout=1800)
+        if result.returncode != 0:
+            raise PodmanError(result.stderr.strip() or f"Could not pull {ref}")
+        return self.inspect_image(ref)
+
+    def resolve_digest(self, ref: str) -> str:
+        info = self.inspect_image(ref)
+        digests = info.get("RepoDigests") or []
+        if not digests:
+            raise PodmanError(f"No repository digest recorded for {ref}")
+        return digests[0].split("@", 1)[-1]
+
+    def verify_architecture(self, ref: str) -> str:
+        info = self.inspect_image(ref)
+        architecture = info.get("Architecture") or "unknown"
+        host = _ARCH_MAP.get(platform.machine(), platform.machine())
+        if architecture != host:
+            raise PodmanError(
+                f"Image {ref} is {architecture}, host is {host}."
+            )
+        return architecture
+
+    def inspect_container(self, name: str) -> dict | None:
+        result = self._run(
+            [self.binary, "inspect", name, "--format", "json"], timeout=30
+        )
+        if result.returncode != 0:
+            return None
+        try:
+            payload = json.loads(result.stdout)
+        except json.JSONDecodeError:
+            return None
+        return payload[0] if payload else None
+
+    # --- execution --------------------------------------------------------
+
+    def run_container(
+        self,
+        *,
+        name: str,
+        image: str,
+        argv: list[str],
+        host_workspace: Path,
+        memory_gb: float,
+        cpus: float,
+        wall_time_seconds: int,
+        network: bool = False,
+        stdout_rel: str | None = None,
+        workspace=None,
+        on_log=None,
+        log_limit: int | None = None,
+    ) -> ContainerResult:
+        if workspace is None:
+            raise PodmanError("workspace is required to resolve outputs.")
+        command = [
+            self.binary,
+            "run",
+            "--name",
+            name,
+            "--init",
+            "--userns=keep-id",
+            "--workdir",
+            "/workspace",
+            "--volume",
+            f"{host_workspace}:/workspace:rw",
+            "--memory",
+            f"{memory_gb}g",
+            "--cpus",
+            str(cpus),
+            "--pids-limit",
+            str(settings.DNALINUX_CONTAINER_PIDS_LIMIT),
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--tmpfs",
+            "/tmp:rw,size=512m",
+            "--network",
+            "slirp4netns" if network else "none",
+            image,
+            *argv,
+        ]
+
+        stdout_handle = None
+        if stdout_rel:
+            _, target = resolve_workspace_path(workspace, stdout_rel, allow_empty=False)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            stdout_handle = open(target, "wb")
+
+        collected: list[str] = []
+        limit = log_limit if log_limit is not None else settings.DNALINUX_LOG_TAIL_BYTES
+
+        def emit(line: str):
+            if not line:
+                return
+            collected.append(line)
+            size = sum(len(item) for item in collected)
+            while size > limit and collected:
+                size -= len(collected.pop(0))
+            if on_log is not None:
+                on_log(line)
+
+        timed_out = False
+        try:
+            if stdout_handle is not None:
+                process = subprocess.Popen(
+                    command,
+                    stdout=stdout_handle,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    bufsize=1,
+                )
+                assert process.stderr is not None
+                stream = process.stderr
+            else:
+                process = subprocess.Popen(
+                    command,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    bufsize=1,
+                )
+                assert process.stdout is not None
+                stream = process.stdout
+
+            try:
+                for line in stream:
+                    emit(line.rstrip("\n"))
+                process.wait(timeout=wall_time_seconds)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                self.stop(name)
+                try:
+                    process.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                emit(f"Wall-time limit of {wall_time_seconds}s exceeded; container stopped.")
+        finally:
+            if stdout_handle is not None:
+                stdout_handle.close()
+
+        return ContainerResult(
+            exit_code=process.returncode if process.returncode is not None else -1,
+            container_name=name,
+            log="\n".join(collected),
+            timed_out=timed_out,
+        )
+
+    def run_check(
+        self,
+        *,
+        image: str,
+        argv: list[str],
+        host_workspace: Path,
+        workspace,
+        wall_time_seconds: int = 300,
+    ) -> tuple[int, str]:
+        result = self.run_container(
+            name=f"dnalinux-check-{uuid.uuid4().hex[:16]}",
+            image=image,
+            argv=argv,
+            host_workspace=host_workspace,
+            memory_gb=1,
+            cpus=1,
+            wall_time_seconds=wall_time_seconds,
+            network=False,
+            workspace=workspace,
+        )
+        self.remove(result.container_name)
+        return result.exit_code, result.log
+
+    def stop(self, name: str) -> None:
+        self._run([self.binary, "stop", "-t", "10", name], timeout=30)
+
+    def remove(self, name: str) -> None:
+        self._run([self.binary, "rm", "-f", name], timeout=30)
+
+    # --- internals --------------------------------------------------------
+
+    def _run(self, command: list[str], timeout: int):
+        try:
+            return subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+        except FileNotFoundError as exc:
+            raise PodmanError(f"Podman binary not found: {self.binary}") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise PodmanError(f"Command timed out: {' '.join(command[:3])}") from exc

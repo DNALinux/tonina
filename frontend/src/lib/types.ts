@@ -92,6 +92,150 @@ export interface SendTurnResponse {
   error: string | null;
 }
 
+export interface ToolSlot {
+  name: string;
+  required?: boolean;
+  required_when?: { parameter: string; equals: unknown };
+  cardinality: "one" | "many";
+  description?: string;
+}
+
+export interface ToolOutputGroup {
+  name: string;
+  cardinality: "one" | "many";
+  description?: string;
+}
+
+export interface ToolVersion {
+  id: string;
+  tool_slug: string;
+  tool_name: string;
+  version: string;
+  display_name: string;
+  image_repository: string;
+  image_tag: string;
+  image_digest: string;
+  image_ref: string;
+  upstream_version: string;
+  adapter: string;
+  support_status: "available" | "disabled" | "not_integrated";
+  parameter_schema: Record<string, unknown>;
+  slots: ToolSlot[];
+  output_groups: ToolOutputGroup[];
+  resources: { memory_gb?: number; cpu?: number; wall_time_seconds?: number };
+  network: boolean;
+  smoke_command: string[];
+  catalog_revision: string;
+}
+
+export interface ToolDefinition {
+  id: string;
+  slug: string;
+  name: string;
+  category: string;
+  description: string;
+  versions: ToolVersion[];
+}
+
+export interface PlanStep {
+  id: string;
+  index: number;
+  tool_version_id: string;
+  tool_slug: string;
+  display: string;
+  image: string;
+  image_tag: string;
+  image_digest: string;
+  adapter: string;
+  parameters: Record<string, unknown>;
+  inputs: Record<string, unknown>;
+  input_paths: Record<string, string[]>;
+  outputs: Record<string, string[]>;
+  resources: Record<string, unknown>;
+  network: boolean;
+}
+
+export interface AnalysisPlan {
+  id: string;
+  workspace_id: string;
+  goal: string;
+  status: "proposed" | "approved" | "rejected";
+  steps: PlanStep[];
+  stripped_fields: string[];
+  validation: Record<string, unknown>;
+  catalog_revision: string;
+  rejection_reason: string;
+  created_at: string;
+  updated_at: string;
+  approved_at: string | null;
+  rejected_at: string | null;
+}
+
+export type RunStatus =
+  | "queued"
+  | "running"
+  | "validating"
+  | "completed"
+  | "completed_with_warnings"
+  | "failed"
+  | "cancelled"
+  | "interrupted";
+
+export interface RunStep {
+  id: string;
+  index: number;
+  step_key: string;
+  tool_version_id: string;
+  tool_display: string;
+  status: string;
+  parameters: Record<string, unknown>;
+  inputs: Record<string, unknown>;
+  input_paths: Record<string, string[]>;
+  outputs: Record<string, string[]>;
+  resources: Record<string, unknown>;
+  network: boolean;
+  image_tag: string;
+  image_digest: string;
+  container_name: string;
+  exit_code: number | null;
+  validation: { ok?: boolean; checks?: { check: string; ok: boolean; message?: string }[] };
+  error: string;
+  failure_stage: string;
+  log_tail: string;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface AnalysisRun {
+  id: string;
+  plan_id: string;
+  goal: string;
+  workspace_id: string;
+  status: RunStatus;
+  cancel_requested: boolean;
+  error: string;
+  failure_stage: string;
+  provenance: Record<string, unknown>;
+  steps: RunStep[];
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RunArtifact {
+  id: string;
+  run_id: string;
+  step_id: string | null;
+  file_id: string;
+  output_group: string;
+  path: string;
+  size_bytes: number;
+  format: string;
+  validation: Record<string, unknown>;
+  created_at: string;
+}
+
 export interface InferenceStatus {
   hermes: {
     configured: boolean;

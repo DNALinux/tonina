@@ -4,10 +4,13 @@ import { Link, Outlet, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Dna,
+  ListChecks,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  PlayCircle,
   Settings,
+  Wrench,
 } from "lucide-react";
 import { api } from "../lib/api";
 import type { User } from "../lib/types";
@@ -16,6 +19,32 @@ import { FileExplorer } from "./FileExplorer";
 import { ThemeToggle } from "./ThemeToggle";
 import { WorkspaceSelector } from "./WorkspaceSelector";
 import { Button } from "./ui/Button";
+
+function HeaderLink({
+  to,
+  label,
+  icon: Icon,
+  active,
+}: {
+  to: string;
+  label: string;
+  icon: typeof Wrench;
+  active: boolean;
+}) {
+  return (
+    <Link
+      to={to}
+      className={`inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-xs ${
+        active
+          ? "bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100"
+          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+      }`}
+    >
+      <Icon className="h-3.5 w-3.5" />
+      <span className="hidden lg:inline">{label}</span>
+    </Link>
+  );
+}
 
 export function AppShell({ user }: { user: User }) {
   const location = useLocation();
@@ -77,6 +106,27 @@ export function AppShell({ user }: { user: User }) {
         <div className="mx-2 h-5 w-px bg-slate-200 dark:bg-slate-800" />
         <WorkspaceSelector />
 
+        <nav className="ml-2 hidden items-center gap-0.5 md:flex">
+          <HeaderLink
+            to="/tools"
+            label="Tools"
+            icon={Wrench}
+            active={location.pathname.startsWith("/tools")}
+          />
+          <HeaderLink
+            to="/plans"
+            label="Plans"
+            icon={ListChecks}
+            active={location.pathname.startsWith("/plans")}
+          />
+          <HeaderLink
+            to="/runs"
+            label="Runs"
+            icon={PlayCircle}
+            active={location.pathname.startsWith("/runs")}
+          />
+        </nav>
+
         <div className="ml-auto flex items-center gap-1.5">
           <Link
             to="/settings"
@@ -127,8 +177,8 @@ export function AppShell({ user }: { user: User }) {
       </div>
 
       <footer className="flex h-7 shrink-0 items-center justify-between border-t border-slate-200 bg-white px-3 text-[10px] text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500">
-        <span>Phase 2 · web chat</span>
-        <span>Analysis plans and execution arrive in Phase 3</span>
+        <span>Phase 3 · execution</span>
+        <span>Plans, rootless Podman runs, validation and provenance</span>
       </footer>
     </div>
   );

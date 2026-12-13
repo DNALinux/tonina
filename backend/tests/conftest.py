@@ -55,3 +55,12 @@ def conversation(workspace):
     from apps.chat.models import Conversation
 
     return Conversation.objects.create(workspace=workspace)
+
+
+@pytest.fixture
+def session_cookie(user):
+    from django.test import Client
+
+    client = Client()
+    assert client.login(username=user.username, password="pw-alice-123")
+    return client.cookies["sessionid"].value

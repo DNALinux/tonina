@@ -44,6 +44,10 @@ INSTALLED_APPS = [
     "apps.chat",
     "apps.agent",
     "apps.inference",
+    "apps.tool_catalog",
+    "apps.runs",
+    "apps.events",
+    "apps.runtime_service",
     "apps.system",
 ]
 
@@ -151,6 +155,25 @@ DNALINUX_PROMPT_REVISION = "phase2.v1"
 CHANNEL_LAYERS = {
     "default": {"BACKEND": "channels.layers.InMemoryChannelLayer"},
 }
+
+# --- Tool execution (Phase 3) ---------------------------------------------
+
+DNALINUX_CATALOG_PATH = Path(
+    os.environ.get(
+        "DNALINUX_CATALOG_PATH", str(BASE_DIR.parent / "tool-catalog" / "tools.yaml")
+    )
+).expanduser()
+DNALINUX_PODMAN_BINARY = os.environ.get("DNALINUX_PODMAN_BINARY", "podman")
+DNALINUX_RUNTIME_POLL_SECONDS = float(
+    os.environ.get("DNALINUX_RUNTIME_POLL_SECONDS", "1.0")
+)
+DNALINUX_LOG_TAIL_BYTES = int(os.environ.get("DNALINUX_LOG_TAIL_BYTES", 64 * 1024))
+DNALINUX_CONTAINER_PIDS_LIMIT = int(
+    os.environ.get("DNALINUX_CONTAINER_PIDS_LIMIT", "512")
+)
+DNALINUX_VALIDATE_IN_CONTAINER = env_bool(
+    "DNALINUX_VALIDATE_IN_CONTAINER", True
+)
 
 # Large uploads spool to a temporary file instead of being buffered in memory.
 FILE_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024

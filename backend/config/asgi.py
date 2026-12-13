@@ -12,7 +12,10 @@ from channels.routing import ProtocolTypeRouter, URLRouter  # noqa: E402
 from channels.security.websocket import OriginValidator  # noqa: E402
 from django.conf import settings  # noqa: E402
 
-from apps.chat.routing import websocket_urlpatterns  # noqa: E402
+from apps.chat.routing import websocket_urlpatterns as chat_websocket_urls  # noqa: E402
+from apps.events.routing import websocket_urlpatterns as event_websocket_urls  # noqa: E402
+
+websocket_urlpatterns = chat_websocket_urls + event_websocket_urls
 
 
 def _allowed_ws_origins() -> list[str]:

@@ -4,7 +4,7 @@ The deployable units are a Phase 5 deliverable. This directory will hold:
 
 - `dnalinux-web.service` — Django ASGI (Daphne, single process) + Channels,
   behind nginx, including the `/ws/` WebSocket upgrade
-- `dnalinux-runtime.service` — the Runtime Service management command (Phase 3)
+- `dnalinux-runtime.service` — the Runtime Service (`manage.py run_runtime`)
 - `nginx/dnalinux.conf` — reverse proxy, static files, WebSocket upgrade
 - `install.sh` — idempotent setup: packages, service user + linger, `.env`
   (including `HERMES_API_SERVER_KEY`), migrations, static files, unit

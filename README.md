@@ -11,16 +11,17 @@ An AI-powered bioinformatics workspace: researchers manage workspace data, chat
 with an assistant that proposes reviewable plans, and run real containerized
 tools after approval.
 
-**Status:** Phase 0 (Hermes verification) and the **Phase 1 foundation** are
-complete. **Phase 2 (web chat)** is implemented: persisted conversations,
-messages and AgentRun records, Hermes streaming over WebSockets,
-stop/regenerate, Markdown rendering, and read-only provider/model diagnostics.
-Analysis plans, tool execution, and provenance are Phase 3/4.
+**Status:** Phases 0–3 are complete. The workspace has file management, streaming
+chat, a server-built/validated plan pipeline, and real rootless-Podman execution
+with output validation, artifacts, and provenance. SPAdes and Biopython are
+catalogued as **Not yet integrated**; the assistant's MCP plan proposals land in
+Phase 4.
 
 - Phase 0 evidence: [`phase0-verification.md`](phase0-verification.md)
 - Phase 1 status: [`phase1-status.md`](phase1-status.md)
 - Phase 2 status: [`phase2-status.md`](phase2-status.md)
-- Plan revision: [`plan-rev3.md`](plan-rev3.md)
+- Phase 3 status: [`phase3-status.md`](phase3-status.md)
+- Plan revision: [`plan-rev4.md`](plan-rev4.md)
 
 ### Core guarantees
 
@@ -33,14 +34,20 @@ Analysis plans, tool execution, and provenance are Phase 3/4.
 - Uploads stream to disk and respect a configurable size limit.
 - Chat messages are persisted by Django; Hermes session IDs are references.
   Token deltas are streamed but not persisted individually.
-- Hermes's built-in toolsets are disabled on the `api_server` platform. Phase 2
-  chat has no execution tools; the DNALinux MCP tool surface arrives in Phase 4.
+- Hermes's built-in toolsets are disabled on the `api_server` platform. Chat
+  itself has no execution tools; the DNALinux MCP tool surface arrives in Phase 4.
+- Plans are built server-side from an allowlist; images, digests, output paths,
+  and slot names never come from the model. Approval re-resolves every input.
+- Tool images are pinned to catalog digests and verified before every run.
+  Execution failure and output-validation failure are distinct; exit code zero
+  alone is never success. A failed/interrupted run is never rerun automatically.
 
 ### Stack
 
 - Python 3.12+ (verified on 3.14), Django 5.2 LTS, Django REST Framework,
-  drf-spectacular, Django Channels + Daphne, httpx
+  drf-spectacular, Django Channels + Daphne, httpx, Pydantic, jsonschema, PyYAML
 - SQLite (WAL) only — no Redis, Celery, or PostgreSQL
+- Rootless **Podman** for tool execution (argv arrays; workspace-only mounts)
 - React 19, TypeScript, Vite, Tailwind CSS, TanStack Query, Zustand, Lucide,
   React Markdown with syntax highlighting
 
@@ -55,16 +62,21 @@ backend/
   apps/chat/         conversations, messages, ChatService, WebSocket consumer
   apps/agent/        Hermes API-server adapter, AgentRun records
   apps/inference/    read-only Hermes/Ollama status
+  apps/tool_catalog/ catalog models + YAML loader
+  apps/runs/         plans, plan builder, adapters, runs, artifacts
+  apps/runtime_service/ claim/execute/validate/reconcile loop
+  apps/events/       EventRecord outbox + runs WebSocket
   apps/system/       health + sanitized diagnostics
-  services/          path safety + storage provider
+  services/          path safety, storage provider, Podman client
   tests/             pytest suite
 frontend/            React SPA (Vite)
 deploy/              deployment notes (units/script land in Phase 5)
-tool-catalog/        tool fixtures (Phase 3)
+tool-catalog/        tools.yaml (pinned digests + contracts)
 phase0-verification.md
 phase1-status.md
 phase2-status.md
-plan.md / plan-rev1.md / plan-rev2.md / plan-rev3.md
+phase3-status.md
+plan.md / plan-rev1.md / plan-rev2.md / plan-rev3.md / plan-rev4.md
 skills/              Tonina skills (Hermes and OpenClaw trees)
 ```
 
@@ -83,13 +95,20 @@ hermes gateway run          # or: hermes gateway start
 python3 -m venv .venv
 .venv/bin/pip install -r backend/requirements-dev.txt
 cd backend
-../.venv/bin/python manage.py migrate
+../.venv/bin/python manage.py migrate       # also loads tool-catalog/tools.yaml
 ../.venv/bin/python manage.py createsuperuser
 ../.venv/bin/python manage.py runserver 127.0.0.1:8000
 ```
 
 ```bash
-# 4. Frontend (second terminal)
+# 4. Runtime Service (third terminal; requires rootless Podman)
+cd backend
+../.venv/bin/python manage.py run_runtime
+# images are pulled on demand and verified against the catalog digests
+```
+
+```bash
+# 5. Frontend (second terminal)
 cd frontend
 npm install
 npm run dev
@@ -104,17 +123,17 @@ without a separate server.
 ### Tests (application)
 
 ```bash
-# Backend (49 tests)
+# Backend (81 tests)
 cd backend
 ../.venv/bin/python -m pytest
 
-# Frontend (11 tests)
+# Frontend (15 tests)
 cd frontend
 npm test
 npm run build
 ```
 
-### API surface (Phases 1–2)
+### API surface (Phases 1–3)
 
 ```
 POST /api/v1/auth/login/ | logout/
@@ -137,10 +156,14 @@ GET  /api/v1/workspaces/{id}/conversations/{conversation_id}/messages/
 POST /api/v1/workspaces/{id}/conversations/{conversation_id}/messages/  {content}
 POST /api/v1/workspaces/{id}/conversations/{conversation_id}/regenerate/
 GET  /api/v1/inference/status/
+GET  /api/v1/tools/ | tools/{id}/ | tools/{id}/validate/    # smoke test
+GET  /api/v1/plans/ | plans/{id}/ | plans/{id}/approve/ | plans/{id}/reject/
+GET  /api/v1/runs/ | runs/{id}/ | runs/{id}/logs/ | runs/{id}/artifacts/ | runs/{id}/cancel/
 GET  /api/v1/system/status/
 GET  /health
 
 WS   /ws/chat/{conversation_id}/     # message.send, message.stop, message.regenerate
+WS   /ws/runs/{workspace_id}/        # EventRecord replay + live run events/logs
 ```
 
 OpenAPI schema: `/api/schema/`; Swagger UI: `/api/docs/`.
@@ -156,12 +179,38 @@ Workspace storage lives at
 Only workspace-relative paths are exposed; canonical paths look like
 `/workspace/data/sample_R1.fastq.gz`.
 
+Execution-related variables: `DNALINUX_CATALOG_PATH`, `DNALINUX_PODMAN_BINARY`,
+`DNALINUX_RUNTIME_POLL_SECONDS`, `DNALINUX_VALIDATE_IN_CONTAINER`, and
+`DNALINUX_LOG_TAIL_BYTES` (see `.env.example`). The Runtime Service needs a
+rootless Podman installation and pulls `dnalinux/*` images on demand.
+
+### Execution model
+
+`POST /api/v1/plans/` builds and validates a plan from the agent allowlist.
+Approval creates an `AnalysisRun`; `manage.py run_runtime` claims steps, verifies
+the pinned image digest, enforces chained-input validation gates, executes under
+rootless Podman, validates outputs, registers artifacts, and writes provenance.
+Execution and validation failures are distinguished; interrupted runs are never
+rerun automatically. Plan proposals from the assistant arrive through the
+DNALinux MCP server in Phase 4; during Phase 3, plans can be submitted through
+the API or the Plans page's JSON panel.
+
 ### Deliberately deferred (application)
 
 Per the plan: S3, AWS Batch, an integrated terminal, messaging platforms,
 biological previews/editing, sample registries, a workflow engine, NCBI/SRA
-retrieval, and multi-user roles. Analysis plans, approvals, and tool execution
-are Phase 3/4; streaming chat is implemented. See `plan-rev3.md` §2.
+retrieval, and multi-user roles. Chat, plan approval, and execution are
+implemented; the assistant's MCP plan proposals are Phase 4. See `plan-rev4.md`
+§2.
+
+### Phase 3 (execution) summary
+
+The catalog pins FastQC 0.12.1, fastp 1.3.3, BWA 0.7.17, and samtools 1.20;
+SPAdes/Biopython are not yet integrated. Plans are server-built and re-resolved
+at approval. The Runtime Service executes with rootless Podman, validates
+outputs (including `samtools quickcheck`), registers artifacts, and records
+provenance. Scenario 1 (FastQC+fastp) and Scenario 3 (BWA index→mem→samtools
+sort→index) passed real end-to-end runs on arm64. See `phase3-status.md`.
 
 ### Phase 2 (web chat) summary
 

@@ -222,3 +222,9 @@ __marimo__/
 
 # Project-specific files
 REFACTORING_PLAN.md
+
+# DNALinux workspace application
+node_modules/
+backend/staticfiles/
+*.sqlite3-wal
+*.sqlite3-shm

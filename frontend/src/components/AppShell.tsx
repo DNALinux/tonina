@@ -1,0 +1,134 @@
+import { useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { Link, Outlet, useLocation } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  Dna,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+} from "lucide-react";
+import { api } from "../lib/api";
+import type { User } from "../lib/types";
+import { useCurrentWorkspace } from "../hooks/useWorkspaces";
+import { FileExplorer } from "./FileExplorer";
+import { ThemeToggle } from "./ThemeToggle";
+import { WorkspaceSelector } from "./WorkspaceSelector";
+import { Button } from "./ui/Button";
+
+export function AppShell({ user }: { user: User }) {
+  const location = useLocation();
+  const queryClient = useQueryClient();
+  const { current } = useCurrentWorkspace();
+  const [sidebarWidth, setSidebarWidth] = useState(300);
+  const [collapsed, setCollapsed] = useState(false);
+
+  const isWorkspace = location.pathname === "/";
+
+  function startResize(event: ReactPointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = sidebarWidth;
+    const move = (moveEvent: PointerEvent) => {
+      setSidebarWidth(Math.min(520, Math.max(220, startWidth + moveEvent.clientX - startX)));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+
+  async function handleLogout() {
+    await api.logout().catch(() => undefined);
+    queryClient.clear();
+    window.location.assign("/");
+  }
+
+  return (
+    <div className="flex h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-900">
+        <Link to="/" className="flex items-center gap-2" aria-label="DNALinux home">
+          <span className="rounded-md bg-emerald-500/10 p-1.5">
+            <Dna className="h-5 w-5 text-emerald-500 dark:text-emerald-400" />
+          </span>
+          <span className="text-sm font-semibold tracking-tight">DNALinux</span>
+        </Link>
+
+        {isWorkspace ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setCollapsed((value) => !value)}
+            aria-label={collapsed ? "Show file explorer" : "Hide file explorer"}
+            title={collapsed ? "Show file explorer" : "Hide file explorer"}
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </Button>
+        ) : null}
+
+        <div className="mx-2 h-5 w-px bg-slate-200 dark:bg-slate-800" />
+        <WorkspaceSelector />
+
+        <div className="ml-auto flex items-center gap-1.5">
+          <Link
+            to="/settings"
+            className="inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-sm text-slate-700 hover:bg-slate-200 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <Settings className="h-4 w-4" />
+            <span className="hidden sm:inline">Settings</span>
+          </Link>
+          <ThemeToggle />
+          <div className="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-800" />
+          <span className="hidden text-xs text-slate-500 sm:inline dark:text-slate-400">
+            {user.username}
+          </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handleLogout}
+            aria-label="Sign out"
+            title="Sign out"
+          >
+            <LogOut className="h-4 w-4" />
+          </Button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        {isWorkspace && current && !collapsed ? (
+          <>
+            <aside
+              className="min-h-0 shrink-0 overflow-hidden border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+              style={{ width: sidebarWidth }}
+            >
+              <FileExplorer workspaceId={current.id} />
+            </aside>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize file explorer"
+              onPointerDown={startResize}
+              className="w-1 cursor-col-resize bg-transparent hover:bg-emerald-500/30"
+            />
+          </>
+        ) : null}
+
+        <main className="min-h-0 min-w-0 flex-1 overflow-auto">
+          <Outlet />
+        </main>
+      </div>
+
+      <footer className="flex h-7 shrink-0 items-center justify-between border-t border-slate-200 bg-white px-3 text-[10px] text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500">
+        <span>Phase 1 foundation</span>
+        <span>Chat arrives in Phase 2 · Execution in Phase 3</span>
+      </footer>
+    </div>
+  );
+}

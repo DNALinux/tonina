@@ -1,5 +1,151 @@
 # Tonina
 
+This repository is the home of the **DNALinux workspace application** and the
+**Tonina bioinformatics skills**. The application (Django + React) lives at the
+repository root; the skills remain under `skills/hermes/` and `skills/openclaw/`.
+The plan's `dnalinux/` tree maps to this repository root.
+
+## DNALinux Workspace Application
+
+An AI-powered bioinformatics workspace: researchers manage workspace data, chat
+with an assistant that proposes reviewable plans, and run real containerized
+tools after approval.
+
+**Status:** Phase 0 (Hermes verification) is complete. **Phase 1 foundation** is
+implemented: Django + SQLite WAL, session auth, workspaces, stable file identity,
+a safe file API, and a React workspace shell with a file explorer, settings, and
+diagnostics. Chat, plans, and execution are deliberately not implemented yet.
+
+- Phase 0 evidence: [`phase0-verification.md`](phase0-verification.md)
+- Plan revision: [`plan-rev2.md`](plan-rev2.md)
+- Phase 1 status: [`phase1-status.md`](phase1-status.md)
+
+### Core guarantees in this phase
+
+- A file's identity is a `file_id` (UUID), never its path. Renames preserve the ID.
+- Every path is resolved server-side and symlink-safe; workspace-root escapes are
+  rejected. Host paths are never returned to the browser.
+- External host-side changes are reconciled: a vanished file's row becomes
+  `missing`; a new path gets a new ID.
+- SQLite runs in WAL mode with IMMEDIATE transactions and a busy timeout.
+- Uploads stream to disk and respect a configurable size limit.
+
+### Stack
+
+- Python 3.12+ (verified on 3.14), Django 5.2 LTS, Django REST Framework,
+  drf-spectacular
+- SQLite (WAL) only — no Redis, Celery, or PostgreSQL
+- React 19, TypeScript, Vite, Tailwind CSS, TanStack Query, Zustand, Lucide
+
+### Application layout
+
+```
+backend/
+  config/            Django settings, URLs, ASGI/WSGI
+  apps/accounts/     session login/logout/me + CSRF
+  apps/workspaces/   workspace models, settings, lifecycle
+  apps/files/        WorkspaceFile identity, uploads, previews, search
+  apps/system/       health + sanitized diagnostics
+  services/          path safety + storage provider
+  tests/             pytest suite
+frontend/            React SPA (Vite)
+deploy/              deployment notes (units/script land in Phase 5)
+tool-catalog/        tool fixtures (Phase 3)
+phase0-verification.md
+phase1-status.md
+plan.md / plan-rev1.md / plan-rev2.md
+skills/              Tonina skills (Hermes and OpenClaw trees)
+```
+
+### Quick start (application)
+
+```bash
+# 1. Configuration
+cp .env.example .env
+# edit DJANGO_SECRET_KEY and DNALINUX_WORKSPACE_ROOT if desired
+
+# 2. Backend
+python3 -m venv .venv
+.venv/bin/pip install -r backend/requirements-dev.txt
+cd backend
+../.venv/bin/python manage.py migrate
+../.venv/bin/python manage.py createsuperuser
+../.venv/bin/python manage.py runserver 127.0.0.1:8000
+```
+
+```bash
+# 3. Frontend (second terminal)
+cd frontend
+npm install
+npm run dev
+# open http://localhost:5173
+```
+
+The SPA talks to Django through the Vite proxy (`/api`, `/health`) so session
+cookies and CSRF stay same-origin in development.
+
+### Tests (application)
+
+```bash
+# Backend (34 tests)
+cd backend
+../.venv/bin/python -m pytest
+
+# Frontend (4 tests)
+cd frontend
+npm test
+npm run build
+```
+
+### API surface (Phase 1)
+
+```
+POST /api/v1/auth/login/ | logout/
+GET  /api/v1/auth/csrf/ | me/
+GET  /api/v1/workspaces/                 POST (create)
+GET/PATCH/DELETE /api/v1/workspaces/{id}/
+GET/PATCH /api/v1/workspaces/{id}/settings/
+GET  /api/v1/workspaces/{id}/files/?path=<dir>
+POST /api/v1/workspaces/{id}/files/upload/          multipart: file, path
+POST /api/v1/workspaces/{id}/files/mkdir/           {path}
+POST /api/v1/workspaces/{id}/files/delete-dir/      {path}
+GET  /api/v1/workspaces/{id}/files/search/?q=
+GET/PATCH/DELETE /api/v1/workspaces/{id}/files/{file_id}/
+GET  /api/v1/workspaces/{id}/files/{file_id}/content/
+GET  /api/v1/workspaces/{id}/files/{file_id}/download/
+GET  /api/v1/system/status/
+GET  /health
+```
+
+OpenAPI schema: `/api/schema/`; Swagger UI: `/api/docs/`.
+
+### Configuration
+
+All settings are environment-driven; see `.env.example`. The repository-root
+`.env` is loaded automatically in development. In production, inject the same
+variables through the systemd unit's `EnvironmentFile=`.
+
+Workspace storage lives at
+`$DNALINUX_WORKSPACE_ROOT/<workspace-directory>/{data,references,results,scripts,runs}`.
+Only workspace-relative paths are exposed; canonical paths look like
+`/workspace/data/sample_R1.fastq.gz`.
+
+### Deliberately deferred (application)
+
+Per the plan: S3, AWS Batch, an integrated terminal, messaging platforms,
+biological previews/editing, sample registries, a workflow engine, NCBI/SRA
+retrieval, and multi-user roles. Chat and tool execution are Phase 2 and
+Phase 3. See `plan-rev2.md` §2.
+
+### Phase 0 (Hermes) summary
+
+Hermes Agent v1.0.3 (2026.9.24, commit `0d1146454c1f`) is installed and its API
+server was verified against the Phase 0 checklist: streaming, session mapping,
+built-in and MCP tool calling, `external_dirs` skills, and honest crash recovery.
+See `phase0-verification.md` for commands and results.
+
+## Tonina Skills
+
 **Tonina** is a curated collection of bioinformatics tools packaged as reusable **Skills** designed to work with AI agents like [Hermes](https://hermes-agent.nousresearch.com/). These modular, well-documented tools enable genomic analysis and sequence processing through intelligent agent-driven workflows, including sequence quality control, genome assembly, alignment, and annotation.
 
 Tonina is optimized to run on Linux and macOS. It integrates seamlessly with [DNALinux](https://dnalinux.com/), a specialized Linux environment developed by [Toyoko Bio](https://toyoko.io/) to provide a complete bioinformatics stack with agent support.
@@ -133,7 +279,7 @@ from the [GEO Sample Download](#data-retrieval--processing) skill above.
 - If you need a specific bioinformatics tool → Check [OmicsContainers](https://github.com/DNALinux/OmicsContainers) for the containerized version
 - If you need practical guidance on how to use a tool → Check Tonina Skills for documentation and workflow examples
 
-## Getting Started
+## Getting Started with Skills
 
 ### Prerequisites
 
@@ -173,7 +319,7 @@ cd ../bwamem
 docker run ... dnalinux/bwa-mem2 mem reference.fasta subset.fastq > aligned.sam
 ```
 
-## Testing Data
+## Testing Data for Skills
 
 The `TestingData/` directory contains sample data for validation and testing:
 
@@ -187,7 +333,7 @@ These are useful for:
 
 See `TestingData/readme.md` for details.
 
-## Implementation Notes
+## Skill Implementation Notes
 
 ### Docker-Based Skills
 

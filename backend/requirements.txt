@@ -1,0 +1,5 @@
+Django>=5.2,<5.3
+djangorestframework>=3.16,<3.17
+django-cors-headers>=4.7,<5
+drf-spectacular>=0.28,<0.29
+python-dotenv>=1.0,<2

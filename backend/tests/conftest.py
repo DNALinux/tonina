@@ -1,0 +1,50 @@
+import pytest
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
+
+from apps.workspaces.services import create_workspace
+
+
+@pytest.fixture
+def workspace_root(tmp_path, settings):
+    root = tmp_path / "workspaces"
+    settings.DNALINUX_WORKSPACE_ROOT = root
+    return root
+
+
+@pytest.fixture
+def user(db):
+    return get_user_model().objects.create_user(username="alice", password="pw-alice-123")
+
+
+@pytest.fixture
+def other_user(db):
+    return get_user_model().objects.create_user(username="bob", password="pw-bob-123")
+
+
+@pytest.fixture
+def api_client():
+    return APIClient()
+
+
+@pytest.fixture
+def auth_client(api_client, user):
+    api_client.force_authenticate(user=user)
+    return api_client
+
+
+@pytest.fixture
+def other_client(other_user):
+    client = APIClient()
+    client.force_authenticate(user=other_user)
+    return client
+
+
+@pytest.fixture
+def workspace(workspace_root, user):
+    return create_workspace(user, "Test Workspace")
+
+
+@pytest.fixture
+def workspace_url(workspace):
+    return f"/api/v1/workspaces/{workspace.id}/"

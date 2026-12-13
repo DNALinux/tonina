@@ -1,0 +1,62 @@
+import fs from "node:fs";
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+const ids = JSON.parse(
+  fs.readFileSync("/tmp/dnalinux-e2e/ids.json", "utf8"),
+) as {
+  username: string;
+  password: string;
+  workspace_id: string;
+  conversation_id: string;
+  plan_id: string;
+};
+
+async function login(page: Page) {
+  await page.goto("/");
+  await page.getByLabel("Username").fill(ids.username);
+  await page.getByLabel("Password").fill(ids.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("combobox", { name: "Current workspace" })).toHaveValue(
+    ids.workspace_id,
+  );
+}
+
+test("explorer upload and streaming chat", async ({ page }) => {
+  await login(page);
+
+  await page.getByText("data", { exact: true }).first().dblclick();
+  await expect(page.getByText("r1.fastq")).toBeVisible();
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "e2e-upload.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("hello from playwright"),
+  });
+  await expect(page.getByText("e2e-upload.txt")).toBeVisible();
+
+  await expect(page.getByPlaceholder("Message the assistant…")).toBeVisible();
+  await expect(page.getByText("connected", { exact: true })).toBeVisible();
+  await page.getByPlaceholder("Message the assistant…").fill("hello");
+  await page.getByPlaceholder("Message the assistant…").press("Enter");
+  await expect(page.getByText("E2E reply")).toBeVisible({ timeout: 20_000 });
+});
+
+test("plan review approves and queues a run", async ({ page }) => {
+  await login(page);
+  await page.goto(`/plans?plan=${ids.plan_id}`);
+  await expect(page.getByText("E2E FastQC plan").first()).toBeVisible();
+  await page.getByRole("button", { name: /Approve and queue run/ }).click();
+  await expect(page.getByText(/queued/)).toBeVisible({ timeout: 15_000 });
+
+  await page.goto("/runs");
+  await expect(page.getByText("E2E FastQC plan").first()).toBeVisible();
+  await expect(page.getByText("Queued").first()).toBeVisible();
+});
+
+test("tool catalog shows the pinned FastQC version", async ({ page }) => {
+  await login(page);
+  await page.goto("/tools");
+  await expect(page.getByText("FastQC 0.12.1")).toBeVisible();
+  await expect(page.getByText("Available").first()).toBeVisible();
+});

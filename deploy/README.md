@@ -1,42 +1,153 @@
-# Deployment (planned — Phase 5)
+# Deployment
 
-The deployable units are a Phase 5 deliverable. This directory will hold:
+Production packaging for a single-user DNALinux host (Ubuntu/Debian, systemd,
+rootless Podman, nginx).
 
-- `dnalinux-web.service` — Django ASGI (Daphne, single process) + Channels,
-  behind nginx, including the `/ws/` WebSocket upgrade
-- `dnalinux-runtime.service` — the Runtime Service (`manage.py run_runtime`)
-- `nginx/dnalinux.conf` — reverse proxy, static files, WebSocket upgrade
-- `install.sh` — idempotent setup: packages, service user + linger, `.env`
-  (including `HERMES_API_SERVER_KEY`), migrations, static files, unit
-  installation, Hermes gateway service/config, smoke checks
+## Contents
 
-The installer must also apply the Hermes tool policy:
-
-- Register the MCP server with the service user and default workspace:
-  `hermes mcp add dnalinux --command <venv>/bin/python --args <repo>/backend/manage.py run_mcp_server --user-id <id> --workspace-id <uuid>`
-- Set `platform_toolsets.api_server: [dnalinux]` and leave every built-in Hermes
-  toolset disabled.
-- Set `skills.platform_disabled.api_server` to the unreviewed skills (the
-  deployment should derive it from `DNALINUX_ENABLED_SKILLS`).
-- Restart the gateway and run the smoke checks (tools probe, a chat tool call).
-
-The MCP server acts as one DNALinux user; multi-user deployment needs one
-gateway/profile per user or an authenticated HTTP MCP transport (deferred with
-multi-user hardening).
+```
+deploy/
+  install.sh                         idempotent installer
+  backup.sh                          SQLite + workspace backup
+  systemd/
+    dnalinux-web.service             Django ASGI (Daphne) behind nginx
+    dnalinux-runtime.service         Runtime Service (manage.py run_runtime)
+    dnalinux-maintenance.service     prune outbox/log tails
+    dnalinux-maintenance.timer       daily maintenance
+  nginx/dnalinux.conf                SPA/static/proxy/WebSocket config
+```
 
 The Hermes gateway is **not** hand-authored here. Install it with Hermes's own
-installer under the service account:
+installer (preferably under the service account):
 
 ```bash
 hermes gateway install --start-now --start-on-login
-```
-
-or, for a dedicated system user:
-
-```bash
+# or, for a dedicated system user:
 hermes gateway install --system --run-as-user <service-user>
 ```
 
-Current host state (Phase 0): Hermes runs as a **user** systemd service
-(`~/.config/systemd/user/hermes-gateway.service`) with linger enabled. See
-`../phase0-verification.md`.
+## Install
+
+```bash
+sudo deploy/install.sh --domain dnalinux.example.org
+```
+
+Options: `--user`, `--port`, `--max-upload-mb`, `--skip-packages`,
+`--skip-frontend`, `--no-start`, `--dry-run`, `--mcp-user-id`,
+`--mcp-workspace-id`. The script:
+
+1. installs `podman nginx python3 python3-venv python3-pip nodejs npm sqlite3`
+2. creates `.venv`, installs requirements, creates `.env` if missing (generates
+   `DJANGO_SECRET_KEY`, sets `DJANGO_DEBUG=false`, `DJANGO_ALLOWED_HOSTS`)
+3. builds the SPA (`frontend/dist`)
+4. migrates (loading `tool-catalog/tools.yaml`) and collects static files
+5. installs/enables/starts the systemd units
+6. installs the nginx site and reloads nginx
+
+Then create the admin user and verify Podman:
+
+```bash
+sudo -u <user> <repo>/.venv/bin/python <repo>/backend/manage.py createsuperuser
+sudo -u <user> podman run --rm hello-world
+```
+
+Review `.env` before starting production:
+
+- `HERMES_API_SERVER_KEY` (from `~/.hermes/.env` `API_SERVER_KEY`)
+- `DNALINUX_WORKSPACE_ROOT`, `DNALINUX_DB_PATH`
+- `DJANGO_ALLOWED_HOSTS`, `DNALINUX_CORS_ORIGINS`,
+  `DNALINUX_CSRF_TRUSTED_ORIGINS`
+- `DNALINUX_HTTPS=true` + TLS certificates (secure cookies/CSRF/HSTS/redirect)
+- `DNALINUX_ENABLED_SKILLS`, runtime/catalog variables
+
+The installer was validated with `--dry-run` and shell syntax checks, not
+executed end-to-end on a clean host. Review it before running.
+
+## Services and logs
+
+```bash
+systemctl status dnalinux-web dnalinux-runtime nginx
+journalctl -u dnalinux-web -u dnalinux-runtime -f
+journalctl -u dnalinux-maintenance
+```
+
+The Runtime Service executes one step at a time. Run exactly one instance; the
+atomic step claim prevents duplicate execution, but multiple workers are not a
+supported concurrency model in this MVP.
+
+## HTTPS / TLS
+
+`nginx/dnalinux.conf` ships HTTP on port 80. Add a `listen 443 ssl` server with
+your certificate (certbot or your own), then set `DNALINUX_HTTPS=true` and the
+host/CSRF values, and restart `dnalinux-web`. nginx already sends CSP, nosniff,
+referrer, frame, and permissions headers.
+
+## Hermes and MCP
+
+1. Install/start the gateway.
+2. Register the MCP server as the real DNALinux user:
+
+   ```bash
+   hermes mcp add dnalinux \
+     --command <repo>/.venv/bin/python \
+     --args <repo>/backend/manage.py run_mcp_server \
+            --user-id <dnalinux-user-id> --workspace-id <workspace-uuid>
+   ```
+
+3. In `~/.hermes/config.yaml`:
+   - `platform_toolsets.api_server: [dnalinux]`
+   - keep all built-in Hermes toolsets disabled
+   - set `skills.platform_disabled.api_server` to every skill not in
+     `DNALINUX_ENABLED_SKILLS` (the reviewed subset is fastqc, fastp, spades,
+     bwa-mem, samtools, biopython)
+4. `hermes gateway restart` and verify:
+   - `hermes mcp get dnalinux --probe` lists 10 tools
+   - a web-chat request can call `list_tools` and `propose_analysis`
+
+The MCP server acts as one configured user over stdio; multi-user deployment
+needs one gateway/profile per user or an authenticated HTTP MCP transport.
+
+## Backup and restore
+
+```bash
+deploy/backup.sh                 # writes backups/db-<ts>.sqlite3 + workspaces-<ts>.tgz
+# schedule it, e.g. cron:
+# 15 2 * * *  /path/to/repo/deploy/backup.sh /secure/backups
+```
+
+Restore: stop `dnalinux-web`/`dnalinux-runtime`, restore the SQLite file and the
+workspace tar into `DNALINUX_WORKSPACE_ROOT`, then start the services. Backups
+contain user data; store them encrypted/off-host.
+
+## Maintenance / retention
+
+`dnalinux-maintenance.timer` runs daily:
+
+```bash
+manage.py prune_events --days 14 --logs-days 30
+```
+
+It deletes old outbox events and clears old run log tails. Provenance and
+artifacts are retained.
+
+## Upgrade
+
+```bash
+git pull
+.venv/bin/pip install -r backend/requirements.txt
+cd frontend && npm ci && npm run build && cd ..
+cd backend && ../.venv/bin/python manage.py migrate
+../.venv/bin/python manage.py collectstatic --noinput
+sudo systemctl restart dnalinux-web dnalinux-runtime
+```
+
+After a tool-catalog change, run `manage.py load_tool_catalog` and restart the
+Runtime Service. Re-run `hermes mcp get dnalinux --probe` after Hermes/MCP
+config changes.
+
+## Known limitations
+
+See `../docs/known-limitations.md` and `../docs/security-review.md`. Notable:
+single-user model, one MCP identity, sequential execution, workspace `0777`
+during execution for root-image tools, no login rate limiting, and
+operator-supplied TLS.

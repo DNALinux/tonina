@@ -1,0 +1,23 @@
+[Unit]
+Description=DNALinux Runtime Service (rootless Podman execution)
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__DNALINUX_USER__
+Group=__DNALINUX_USER__
+WorkingDirectory=__DNALINUX_ROOT__/backend
+Environment=DJANGO_SETTINGS_MODULE=config.settings
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=__DNALINUX_ROOT__/.env
+ExecStart=__DNALINUX_ROOT__/.venv/bin/python manage.py run_runtime
+Restart=always
+RestartSec=5
+TimeoutStopSec=120
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

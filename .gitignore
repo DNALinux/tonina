@@ -233,3 +233,8 @@ backend/staticfiles/
 # hide it from version control.
 !frontend/src/lib/
 !frontend/src/lib/**
+
+# Playwright artifacts
+test-results/
+playwright-report/
+blob-report/

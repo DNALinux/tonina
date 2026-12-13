@@ -110,6 +110,19 @@ def compute_outputs(adapter: str, parameters: dict, inputs: dict[str, list[str]]
         bam = _one(inputs, "bam")
         return {"bam_index": [f"{bam}.bai"]}
 
+    if adapter == "biopython_stats":
+        if not _values(inputs, "sequences"):
+            raise AdapterError("Biopython requires at least one sequence file.")
+        return {"statistics": [_result("biopython", "sequence_stats.json")]}
+
+    if adapter == "spades":
+        _one(inputs, "reads_1")
+        _one(inputs, "reads_2")
+        return {
+            "contigs": [_result("spades", "contigs.fasta")],
+            "scaffolds": [_result("spades", "scaffolds.fasta")],
+        }
+
     raise AdapterError(f"No output contract for adapter {adapter!r}.")
 
 
@@ -221,7 +234,79 @@ def build_command(
         bam = _one(inputs, "bam")
         return CommandSpec(["samtools", "index", _container(bam)])
 
+    if adapter == "biopython_stats":
+        sequences = _values(inputs, "sequences")
+        return CommandSpec(
+            ["/biopython/bin/python", "-c", BIOPYTHON_STATS_SCRIPT]
+            + [_container(path) for path in sequences],
+            stdout_rel=outputs["statistics"][0],
+        )
+
+    if adapter == "spades":
+        read_1 = _one(inputs, "reads_1")
+        read_2 = _one(inputs, "reads_2")
+        return CommandSpec(
+            [
+                "spades.py",
+                "-1",
+                _container(read_1),
+                "-2",
+                _container(read_2),
+                "-o",
+                "/workspace/results/spades",
+                "-t",
+                str(_threads(parameters, default=2)),
+                "-m",
+                str(int(parameters.get("memory_gb", 8))),
+                "--only-assembler",
+            ]
+        )
+
     raise AdapterError(f"No command contract for adapter {adapter!r}.")
+
+
+BIOPYTHON_STATS_SCRIPT = r"""
+import gzip
+import json
+import os
+import sys
+from Bio import SeqIO
+
+files = []
+total_sequences = 0
+total_bases = 0
+for path in sys.argv[1:]:
+    fmt = "fastq" if path.endswith((".fastq", ".fq", ".fastq.gz", ".fq.gz")) else "fasta"
+    opener = gzip.open if path.endswith(".gz") else open
+    count = 0
+    bases = 0
+    shortest = None
+    longest = 0
+    with opener(path, "rt") as handle:
+        for record in SeqIO.parse(handle, fmt):
+            length = len(record.seq)
+            count += 1
+            bases += length
+            shortest = length if shortest is None else min(shortest, length)
+            longest = max(longest, length)
+    files.append({
+        "name": os.path.basename(path),
+        "format": fmt,
+        "sequences": count,
+        "bases": bases,
+        "min_length": shortest,
+        "max_length": longest,
+    })
+    total_sequences += count
+    total_bases += bases
+
+print(json.dumps({
+    "files": files,
+    "total_sequences": total_sequences,
+    "total_bases": total_bases,
+    "mean_length": (total_bases / total_sequences) if total_sequences else 0,
+}, indent=2))
+"""
 
 
 _INDEX_SUFFIXES = (".amb", ".ann", ".bwt", ".pac", ".sa")
@@ -332,6 +417,32 @@ def validate_outputs(
                     f"{group}:{rel}:bai_magic",
                     magic == b"BAI\x01",
                     "BAI magic present." if magic == b"BAI\x01" else "Not a BAI file.",
+                )
+            elif adapter == "biopython_stats" and rel.endswith(".json"):
+                try:
+                    report = json.loads(host.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    add(f"{group}:{rel}:json", False, str(exc))
+                else:
+                    ok = (
+                        isinstance(report.get("files"), list)
+                        and isinstance(report.get("total_sequences"), int)
+                        and report["total_sequences"] > 0
+                    )
+                    add(
+                        f"{group}:{rel}:statistics",
+                        ok,
+                        "Sequence statistics present."
+                        if ok
+                        else "Missing files/total_sequences or no sequences parsed.",
+                    )
+            elif adapter == "spades" and rel.endswith(".fasta"):
+                with open(host, "r", encoding="utf-8", errors="replace") as handle:
+                    first = handle.readline().strip()
+                add(
+                    f"{group}:{rel}:fasta",
+                    first.startswith(">"),
+                    "FASTA header present." if first.startswith(">") else "No FASTA header.",
                 )
 
     return checks

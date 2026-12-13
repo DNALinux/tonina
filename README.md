@@ -11,19 +11,20 @@ An AI-powered bioinformatics workspace: researchers manage workspace data, chat
 with an assistant that proposes reviewable plans, and run real containerized
 tools after approval.
 
-**Status:** Phases 0–4 are complete. The workspace has file management, streaming
-chat, a server-built/validated plan pipeline, real rootless-Podman execution
-with output validation/artifacts/provenance, and the DNALinux MCP agent tools.
-The assistant can inspect files and the catalog, propose conversation-linked
-plans for explicit approval, and report honest run state. Phase 5 (production
-packaging) remains.
+**Status: MVP complete (Phases 0–5).** The workspace has file management,
+streaming chat, a server-built/validated plan pipeline, real rootless-Podman
+execution with output validation/artifacts/provenance, the DNALinux MCP agent
+tools, and production systemd/nginx/install/backup packaging.
 
 - Phase 0 evidence: [`phase0-verification.md`](phase0-verification.md)
 - Phase 1 status: [`phase1-status.md`](phase1-status.md)
 - Phase 2 status: [`phase2-status.md`](phase2-status.md)
 - Phase 3 status: [`phase3-status.md`](phase3-status.md)
 - Phase 4 status: [`phase4-status.md`](phase4-status.md)
-- Plan revision: [`plan-rev5.md`](plan-rev5.md)
+- Phase 5 status: [`phase5-status.md`](phase5-status.md)
+- Plan revision: [`plan-rev6.md`](plan-rev6.md)
+- Security review: [`docs/security-review.md`](docs/security-review.md)
+- Known limitations: [`docs/known-limitations.md`](docs/known-limitations.md)
 
 ### Core guarantees
 
@@ -72,13 +73,14 @@ backend/
   services/          path safety, storage provider, Podman client
   tests/             pytest suite
 frontend/            React SPA (Vite)
-deploy/              deployment notes (units/script land in Phase 5)
+deploy/              install/backup scripts, systemd units, nginx config
 tool-catalog/        tools.yaml (pinned digests + contracts)
+docs/                security review + known limitations
 phase0-verification.md
 phase1-status.md
 phase2-status.md
 phase3-status.md
-plan.md / plan-rev1.md / plan-rev2.md / plan-rev3.md / plan-rev4.md / plan-rev5.md
+plan.md / plan-rev1.md … / plan-rev6.md
 skills/              Tonina skills (Hermes and OpenClaw trees)
 ```
 
@@ -139,12 +141,29 @@ server on the API-server platform (`platform_toolsets.api_server: [dnalinux]`);
 all built-in tool sets stay disabled. The reviewed skill subset
 (`DNALINUX_ENABLED_SKILLS`) is enforced by the prompt/MCP tool and by
 `skills.platform_disabled.api_server` in Hermes. See `phase4-status.md` and
-`plan-rev5.md`.
+`plan-rev6.md`.
+
+### Production deployment
+
+```bash
+sudo deploy/install.sh --domain dnalinux.example.org
+```
+
+The installer creates the venv, builds the SPA, migrates (loading the catalog),
+collects static files, installs systemd units (`dnalinux-web`,
+`dnalinux-runtime`, daily maintenance) and the nginx site, and starts the
+services. It never overwrites an existing `.env`. See
+[`deploy/README.md`](deploy/README.md) for service details, HTTPS/TLS, MCP
+registration, backups, and upgrades.
+
+The installer was validated with `--dry-run` and syntax checks here, not
+executed end-to-end on a clean host; review it before running. TLS certificates
+are operator-supplied.
 
 ### Tests (application)
 
 ```bash
-# Backend (95 tests)
+# Backend (99 tests)
 cd backend
 ../.venv/bin/python -m pytest
 
@@ -152,6 +171,10 @@ cd backend
 cd frontend
 npm test
 npm run build
+
+# E2E (3 Playwright tests; fake Hermes, disposable DB/workspaces)
+cd frontend
+npm run e2e
 ```
 
 ### API surface (Phases 1–3)
@@ -220,9 +243,21 @@ the API or the Plans page's JSON panel.
 
 Per the plan: S3, AWS Batch, an integrated terminal, messaging platforms,
 biological previews/editing, sample registries, a workflow engine, NCBI/SRA
-retrieval, and multi-user roles. Chat, plan approval, execution, and the MCP
-agent tools are implemented; production packaging is Phase 5. See `plan-rev5.md`
-§2.
+retrieval, and multi-user roles. All MVP phases (chat, plan approval,
+execution, MCP agent tools, production packaging) are implemented. Remaining
+scope and accepted risks are in
+[`docs/known-limitations.md`](docs/known-limitations.md) and
+[`docs/security-review.md`](docs/security-review.md). See `plan-rev6.md` §2.
+
+### Phase 5 (production readiness) summary
+
+Systemd units (web/runtime/daily maintenance), an nginx SPA+proxy+WebSocket
+config with CSP/security headers, an idempotent `deploy/install.sh`, and
+`deploy/backup.sh` are in place. Runtime hardening adds live-container adoption,
+host-path redaction, `podman unshare` workspace cleanup, and outbox/log-tail
+retention. SPAdes 4.2.0 and Biopython 1.88 are integrated, so all six initial
+tools are available and validated. A Playwright suite covers the core UI with a
+fake Hermes. See `phase5-status.md`.
 
 ### Phase 4 (agent tools) summary
 

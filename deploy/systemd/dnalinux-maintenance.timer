@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily DNALinux maintenance
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target

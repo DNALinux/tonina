@@ -1,10 +1,30 @@
 import pytest
 
 from apps.runs.models import AnalysisPlan, AnalysisRun
+from apps.tool_catalog.models import ToolVersion
 
 from .helpers import make_file, tool_version
 
 pytestmark = pytest.mark.django_db
+
+
+def _not_integrated_version():
+    base = tool_version("spades", "4.2.0")
+    return ToolVersion.objects.create(
+        tool=base.tool,
+        version="test-not-integrated",
+        display_name="Test Tool (not integrated)",
+        image_repository=base.image_repository,
+        image_tag=base.image_tag,
+        image_digest="",
+        adapter="spades",
+        parameter_schema=base.parameter_schema,
+        slots=base.slots,
+        output_groups=base.output_groups,
+        resources=base.resources,
+        support_status=ToolVersion.SupportStatus.NOT_INTEGRATED,
+        catalog_revision="test",
+    )
 
 
 def _payload(workspace):
@@ -44,9 +64,9 @@ def test_tools_list_and_detail(auth_client):
 
 
 def test_validate_requires_integrated_tool(auth_client, workspace):
-    spades = tool_version("spades", "4.2.0")
+    version = _not_integrated_version()
     response = auth_client.post(
-        f"/api/v1/tools/{spades.id}/validate/",
+        f"/api/v1/tools/{version.id}/validate/",
         {"workspace_id": str(workspace.id)},
         format="json",
     )

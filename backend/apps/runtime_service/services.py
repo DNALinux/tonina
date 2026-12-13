@@ -38,14 +38,17 @@ def _step_event(step: RunStep, event_type: str, payload: dict) -> None:
 
 
 class _LogCollector:
-    def __init__(self, step_id):
+    def __init__(self, step_id, workspace_root_path: str = ""):
         self.step_id = str(step_id)
+        self.workspace_root_path = workspace_root_path
         self.buffer: list[str] = []
         self.bytes = 0
 
     def add(self, line: str) -> None:
         if not line:
             return
+        if self.workspace_root_path:
+            line = line.replace(self.workspace_root_path, "/workspace")
         self.buffer.append(line)
         self.bytes += len(line) + 1
         if self.bytes >= 4096 or len(self.buffer) >= 25:
@@ -139,7 +142,8 @@ def process_step(step_id, client: PodmanClient | None = None) -> None:
         _cancel_step(step, "Cancelled before execution.")
         return
 
-    logs = _LogCollector(step.id)
+    host_workspace = workspace_root(run.workspace)
+    logs = _LogCollector(step.id, str(host_workspace))
     now = timezone.now()
     step.status = RunStep.Status.PULLING
     step.started_at = now
@@ -151,7 +155,6 @@ def process_step(step_id, client: PodmanClient | None = None) -> None:
     )
 
     ref = f"{step.tool_version.image_repository}:{step.tool_version.image_tag}"
-    host_workspace = workspace_root(run.workspace)
 
     try:
         if not client.image_exists(ref):
@@ -436,6 +439,10 @@ def _record_provenance(step: RunStep, artifacts: list[dict]) -> None:
 
 
 def _fail_step(step: RunStep, stage: str, error: str) -> None:
+    try:
+        error = error.replace(str(workspace_root(step.run.workspace)), "/workspace")
+    except Exception:  # noqa: BLE001
+        pass
     step.status = RunStep.Status.FAILED
     step.failure_stage = stage
     step.error = error
@@ -635,6 +642,69 @@ def reconcile_runs(client: PodmanClient | None = None) -> int:
                 _validate_and_complete(step, client)
             recovered += 1
     return recovered
+
+
+def adopt_active_containers(client: PodmanClient | None = None) -> int:
+    """Finalize containers that were left running by a previous runtime process.
+
+    Called periodically by the Runtime Service. This is what lets a restarted
+    service adopt live work without rerunning it: running containers are left
+    alone; exited containers are validated/finalized; missing ones are
+    interrupted.
+    """
+    client = client or PodmanClient()
+    adopted = 0
+    steps = (
+        RunStep.objects.select_related("run", "run__workspace", "tool_version")
+        .filter(
+            status__in=[
+                RunStep.Status.CLAIMED,
+                RunStep.Status.PULLING,
+                RunStep.Status.RUNNING,
+                RunStep.Status.VALIDATING,
+            ]
+        )
+        .exclude(container_name="")
+    )
+    for step in steps:
+        if step.run.status in {
+            AnalysisRun.Status.COMPLETED,
+            AnalysisRun.Status.COMPLETED_WITH_WARNINGS,
+            AnalysisRun.Status.FAILED,
+            AnalysisRun.Status.CANCELLED,
+            AnalysisRun.Status.INTERRUPTED,
+        }:
+            continue
+        info = client.inspect_container(step.container_name)
+        if info is None:
+            step.status = RunStep.Status.INTERRUPTED
+            step.error = "Container is gone; outcome unknown."
+            step.save(update_fields=["status", "error"])
+            _finish_run(
+                step.run,
+                AnalysisRun.Status.INTERRUPTED,
+                AnalysisRun.FailureStage.INTERRUPTED,
+                step.error,
+            )
+            adopted += 1
+            continue
+        state = info.get("State") or {}
+        if state.get("Running"):
+            continue
+        step.exit_code = state.get("ExitCode", 1)
+        step.save(update_fields=["exit_code"])
+        if step.run.cancel_requested:
+            _cancel_step(step, "Cancelled while running.")
+        elif step.exit_code != 0:
+            _fail_step(
+                step,
+                AnalysisRun.FailureStage.EXECUTION,
+                f"Container exited with code {step.exit_code}.",
+            )
+        else:
+            _validate_and_complete(step, client)
+        adopted += 1
+    return adopted
 
 
 def run_pending(*, client: PodmanClient | None = None, max_steps: int | None = None) -> int:

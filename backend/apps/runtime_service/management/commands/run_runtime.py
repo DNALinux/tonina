@@ -5,6 +5,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 
 from apps.runtime_service.services import (
+    adopt_active_containers,
     claim_step,
     process_step,
     reconcile_runs,
@@ -37,6 +38,7 @@ class Command(BaseCommand):
             recovered = reconcile_runs(client)
             self.stdout.write(f"Reconciled {recovered} step(s)")
         if options["once"]:
+            adopt_active_containers(client)
             step = claim_step(client)
             if step is None:
                 self.stdout.write("No queued steps.")
@@ -44,8 +46,15 @@ class Command(BaseCommand):
             self.stdout.write(f"Processing {step.run_id}/{step.step_key}")
             process_step(step.id, client)
             return
+        last_adopt = 0.0
         try:
             while True:
+                now = time.monotonic()
+                if now - last_adopt >= 5:
+                    adopted = adopt_active_containers(client)
+                    if adopted:
+                        self.stdout.write(f"Adopted/finalized {adopted} container(s)")
+                    last_adopt = now
                 step = claim_step(client)
                 if step is None:
                     time.sleep(settings.DNALINUX_RUNTIME_POLL_SECONDS)

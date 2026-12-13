@@ -4,6 +4,7 @@ from apps.events.models import EventRecord
 from apps.runs.models import AnalysisRun, RunArtifact, RunStep
 from apps.runs.plan_builder import approve_plan, create_plan
 from apps.runtime_service.services import (
+    adopt_active_containers,
     claim_step,
     process_step,
     reconcile_runs,
@@ -187,6 +188,60 @@ def test_cancel_before_processing(workspace, user):
     run.refresh_from_db()
     assert step.status == RunStep.Status.CANCELLED
     assert run.status == AnalysisRun.Status.CANCELLED
+
+
+def test_adopt_exited_container_completes(workspace, user, workspace_root):
+    run = _fastqc_plan(workspace, user)
+    step = claim_step()
+    step.status = RunStep.Status.RUNNING
+    step.container_name = "adopted-container"
+    step.save(update_fields=["status", "container_name"])
+    for rel, content in files_for_step(step).items():
+        target = workspace_root / workspace.directory_name / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
+
+    fake = FakePodmanClient(
+        inspect_state={"State": {"Running": False, "ExitCode": 0}},
+        digest=step.tool_version.image_digest,
+    )
+    assert adopt_active_containers(fake) == 1
+    step.refresh_from_db()
+    run.refresh_from_db()
+    assert step.status == RunStep.Status.COMPLETED
+    assert run.status == AnalysisRun.Status.COMPLETED
+    assert run.artifacts.count() == 4
+
+
+def test_adopt_running_container_waits(workspace, user):
+    run = _fastqc_plan(workspace, user)
+    step = claim_step()
+    step.status = RunStep.Status.RUNNING
+    step.container_name = "still-running"
+    step.save(update_fields=["status", "container_name"])
+
+    fake = FakePodmanClient(
+        inspect_state={"State": {"Running": True, "ExitCode": 0}}
+    )
+    assert adopt_active_containers(fake) == 0
+    step.refresh_from_db()
+    run.refresh_from_db()
+    assert step.status == RunStep.Status.RUNNING
+    assert run.status == AnalysisRun.Status.RUNNING
+
+
+def test_adopt_gone_container_interrupts(workspace, user):
+    run = _fastqc_plan(workspace, user)
+    step = claim_step()
+    step.status = RunStep.Status.RUNNING
+    step.container_name = "gone-again"
+    step.save(update_fields=["status", "container_name"])
+
+    assert adopt_active_containers(FakePodmanClient(inspect_state=None)) == 1
+    step.refresh_from_db()
+    run.refresh_from_db()
+    assert step.status == RunStep.Status.INTERRUPTED
+    assert run.status == AnalysisRun.Status.INTERRUPTED
 
 
 def test_reconcile_missing_container_interrupts(workspace, user):

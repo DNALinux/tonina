@@ -1,0 +1,12 @@
+[Unit]
+Description=DNALinux maintenance (prune outbox/log tails)
+After=network.target
+
+[Service]
+Type=oneshot
+User=__DNALINUX_USER__
+Group=__DNALINUX_USER__
+WorkingDirectory=__DNALINUX_ROOT__/backend
+Environment=DJANGO_SETTINGS_MODULE=config.settings
+EnvironmentFile=__DNALINUX_ROOT__/.env
+ExecStart=__DNALINUX_ROOT__/.venv/bin/python manage.py prune_events --days 14 --logs-days 30

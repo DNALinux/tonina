@@ -240,16 +240,26 @@ tools:
         upstream_version: "4.2.0"
         image: dnalinux/spades
         tag: "4.2.0-src"
-        digest: ""
+        digest: "sha256:70fff52e630283cece2d176708ad1741d9b00b81ab0bc3538e07cef33151fa5b"
         adapter: spades
-        support_status: not_integrated
+        support_status: available
         network: false
         resources: {memory_gb: 8, cpu: 4, wall_time_seconds: 14400}
-        smoke_command: []
+        smoke_command: ["spades.py", "--version"]
         parameters_schema:
           type: object
           additionalProperties: false
-          properties: {}
+          properties:
+            threads:
+              type: integer
+              minimum: 1
+              maximum: 8
+              default: 2
+            memory_gb:
+              type: integer
+              minimum: 2
+              maximum: 12
+              default: 8
         slots:
           - name: reads_1
             required: true
@@ -263,6 +273,9 @@ tools:
           - name: contigs
             cardinality: one
             description: Assembled contigs.
+          - name: scaffolds
+            cardinality: one
+            description: Assembled scaffolds.
 
   - slug: biopython
     name: Biopython
@@ -274,12 +287,12 @@ tools:
         upstream_version: "1.88"
         image: dnalinux/biopython
         tag: "1.88-pip"
-        digest: ""
+        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
         adapter: biopython_stats
-        support_status: not_integrated
+        support_status: available
         network: false
         resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: []
+        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
         parameters_schema:
           type: object
           additionalProperties: false
@@ -288,7 +301,7 @@ tools:
           - name: sequences
             required: true
             cardinality: many
-            description: FASTA/FASTQ files.
+            description: FASTA/FASTQ files (plain or gzip).
         output_groups:
           - name: statistics
             cardinality: one

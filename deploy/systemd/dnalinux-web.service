@@ -1,0 +1,23 @@
+[Unit]
+Description=DNALinux web application (Django ASGI)
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__DNALINUX_USER__
+Group=__DNALINUX_USER__
+WorkingDirectory=__DNALINUX_ROOT__/backend
+Environment=DJANGO_SETTINGS_MODULE=config.settings
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=__DNALINUX_ROOT__/.env
+ExecStart=__DNALINUX_ROOT__/.venv/bin/daphne -b 127.0.0.1 -p __DNALINUX_PORT__ config.asgi:application
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

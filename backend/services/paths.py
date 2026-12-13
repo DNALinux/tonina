@@ -7,6 +7,7 @@ module, which rejects traversal, absolute paths, and symlink escapes.
 import os
 import posixpath
 import shutil
+import subprocess
 from pathlib import Path
 
 from django.conf import settings
@@ -153,11 +154,45 @@ def ensure_workspace_layout(workspace) -> Path:
 
 
 def delete_workspace_tree(workspace) -> None:
-    """Delete a workspace directory after re-checking containment."""
+    """Delete a workspace directory after re-checking containment.
+
+    Tool containers run as a subuid under rootless Podman, so their output
+    directories may not be removable by the host user directly. Fall back to
+    ``podman unshare rm -rf``, which runs with the same subuid mapping.
+    """
     base = workspace_base_root()
     root = workspace_root(workspace)
     resolved = root.resolve(strict=False)
     if resolved == base or not _is_within(base, resolved):
         raise InvalidPath("Refusing to delete a path outside the workspace root.")
-    if resolved.exists():
+    if not resolved.exists():
+        return
+    try:
         shutil.rmtree(resolved)
+        return
+    except OSError as exc:
+        first_error = exc
+    try:
+        completed = subprocess.run(
+            [
+                settings.DNALINUX_PODMAN_BINARY,
+                "unshare",
+                "rm",
+                "-rf",
+                "--one-file-system",
+                str(resolved),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise OSError(
+            f"Could not remove workspace data: {first_error}"
+        ) from exc
+    if completed.returncode != 0 or resolved.exists():
+        raise OSError(
+            "Could not remove workspace data: "
+            f"{(completed.stderr or str(first_error)).strip()[:500]}"
+        )

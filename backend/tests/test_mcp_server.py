@@ -104,14 +104,15 @@ def test_list_files_returns_file_ids(workspace, user):
     assert entry["path"] == "data/r1.fastq"
 
 
-def test_list_tools_excludes_not_integrated(workspace, user):
+def test_list_tools_returns_only_runnable_tools(workspace, user):
     payload, is_error = _call(
         "list_tools", {"workspace_id": str(workspace.id)}, user
     )
     assert is_error is False
     displays = {tool["display"] for tool in payload["tools"]}
     assert "FastQC 0.12.1" in displays
-    assert "SPAdes 4.2.0" not in displays
+    assert "SPAdes 4.2.0" in displays
+    assert "Biopython 1.88" in displays
     fastqc = next(tool for tool in payload["tools"] if tool["tool_slug"] == "fastqc")
     assert fastqc["slots"][0]["name"] == "reads"
 

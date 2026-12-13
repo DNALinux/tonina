@@ -7,11 +7,31 @@ from apps.runs.plan_builder import (
     build_plan,
     create_plan,
 )
+from apps.tool_catalog.models import ToolVersion
 from apps.workspaces.services import create_workspace
 
 from .helpers import make_file, tool_version
 
 pytestmark = pytest.mark.django_db
+
+
+def _not_integrated_version():
+    base = tool_version("spades", "4.2.0")
+    return ToolVersion.objects.create(
+        tool=base.tool,
+        version="test-not-integrated",
+        display_name="Test Tool (not integrated)",
+        image_repository=base.image_repository,
+        image_tag=base.image_tag,
+        image_digest="",
+        adapter="spades",
+        parameter_schema=base.parameter_schema,
+        slots=base.slots,
+        output_groups=base.output_groups,
+        resources=base.resources,
+        support_status=ToolVersion.SupportStatus.NOT_INTEGRATED,
+        catalog_revision="test",
+    )
 
 
 def _fastqc_fastp_payload(workspace, f1, f2):
@@ -215,7 +235,7 @@ def test_not_integrated_tool_rejected(workspace, user):
         "steps": [
             {
                 "id": "s1",
-                "tool_version_id": str(tool_version("spades", "4.2.0").id),
+                "tool_version_id": str(_not_integrated_version().id),
                 "inputs": {
                     "reads_1": {"file_id": str(f1.id)},
                     "reads_2": {"file_id": str(f2.id)},

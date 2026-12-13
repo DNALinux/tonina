@@ -75,6 +75,7 @@ def test_initialize_and_tools_list(user):
         "get_run_status",
         "get_run_logs",
         "get_artifacts",
+        "list_skills",
         "get_skill",
     }
 
@@ -266,6 +267,16 @@ def test_mcp_authorization_blocks_other_workspaces(workspace, other_user):
         "list_files", {"workspace_id": str(foreign.id)}, workspace.owner
     )
     assert is_error is True
+
+
+def test_list_skills_returns_all(user, settings):
+    settings.DNALINUX_ENABLED_SKILLS = ["*"]
+    payload, is_error = _call("list_skills", {}, user)
+    assert is_error is False
+    assert payload["count"] == len(payload["skills"])
+    assert payload["count"] >= 39
+    names = {skill["name"] for skill in payload["skills"]}
+    assert {"fastqc", "protein_structure", "seurat-load-qc"} <= names
 
 
 def test_get_skill_allows_every_skill_by_default(user, settings):

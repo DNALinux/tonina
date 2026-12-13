@@ -22,7 +22,7 @@ tools, and production systemd/nginx/install/backup packaging.
 - Phase 3 status: [`phase3-status.md`](phase3-status.md)
 - Phase 4 status: [`phase4-status.md`](phase4-status.md)
 - Phase 5 status: [`phase5-status.md`](phase5-status.md)
-- Plan revision: [`plan-rev7.md`](plan-rev7.md)
+- Plan revision: [`plan-rev8.md`](plan-rev8.md)
 - Security review: [`docs/security-review.md`](docs/security-review.md)
 - Known limitations: [`docs/known-limitations.md`](docs/known-limitations.md)
 
@@ -80,7 +80,7 @@ phase0-verification.md
 phase1-status.md
 phase2-status.md
 phase3-status.md
-plan.md / plan-rev1.md … / plan-rev7.md
+plan.md / plan-rev1.md … / plan-rev8.md
 skills/              Tonina skills (Hermes and OpenClaw trees)
 ```
 
@@ -262,7 +262,7 @@ fake Hermes. See `phase5-status.md`.
 
 ### Phase 4 (agent tools) summary
 
-`manage.py run_mcp_server` exposes the ten DNALinux tools over MCP stdio:
+`manage.py run_mcp_server` exposes the eleven DNALinux tools over MCP stdio:
 file/catalog inspection, bounded text reads, server-validated plan proposals
 linked to the conversation, report-only `start_analysis`, run status/logs/
 artifacts, and enabled-skill guidance. Hermes runs with only this MCP toolset on

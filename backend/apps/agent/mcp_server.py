@@ -360,10 +360,10 @@ def tool_get_artifacts(args, user, default_workspace_id=None):
 
 
 @lru_cache(maxsize=1)
-def _skill_index() -> dict[str, Path]:
-    index: dict[str, Path] = {}
+def _skill_catalog() -> list[dict]:
+    catalog: list[dict] = []
     root = Path(settings.DNALINUX_SKILLS_DIR)
-    for path in root.glob("*/SKILL.md"):
+    for path in sorted(root.glob("*/SKILL.md")):
         try:
             text = path.read_text(encoding="utf-8")
         except OSError:
@@ -372,13 +372,46 @@ def _skill_index() -> dict[str, Path]:
         if not match:
             continue
         name = None
+        description = ""
+        category = ""
         for line in match.group(1).splitlines():
-            if line.strip().lower().startswith("name:"):
-                name = line.split(":", 1)[1].strip().strip('"').strip("'")
-                break
+            stripped = line.strip()
+            lower = stripped.lower()
+            if lower.startswith("name:"):
+                name = stripped.split(":", 1)[1].strip().strip('"').strip("'")
+            elif lower.startswith("description:"):
+                description = stripped.split(":", 1)[1].strip().strip('"').strip("'")
+            elif lower.startswith("category:"):
+                category = stripped.split(":", 1)[1].strip().strip('"').strip("'")
         if name:
-            index[name] = path
-    return index
+            catalog.append(
+                {
+                    "name": name,
+                    "description": description,
+                    "category": category,
+                    "path": path,
+                }
+            )
+    return catalog
+
+
+def _skill_index() -> dict[str, Path]:
+    return {item["name"]: item["path"] for item in _skill_catalog()}
+
+
+def tool_list_skills(args, user, default_workspace_id=None):
+    enabled = list(settings.DNALINUX_ENABLED_SKILLS)
+    all_enabled = not enabled or "*" in enabled
+    skills = [
+        {
+            "name": item["name"],
+            "description": item["description"],
+            "category": item["category"],
+        }
+        for item in _skill_catalog()
+        if all_enabled or item["name"] in enabled
+    ]
+    return {"count": len(skills), "skills": skills}
 
 
 def tool_get_skill(args, user, default_workspace_id=None):
@@ -414,6 +447,7 @@ HANDLERS = {
     "get_run_status": tool_get_run_status,
     "get_run_logs": tool_get_run_logs,
     "get_artifacts": tool_get_artifacts,
+    "list_skills": tool_list_skills,
     "get_skill": tool_get_skill,
 }
 
@@ -570,6 +604,19 @@ TOOL_DEFINITIONS = [
                 "run_id": {"type": "string"},
                 "workspace_id": _workspace_prop(),
             },
+        },
+    },
+    {
+        "name": "list_skills",
+        "description": (
+            "List every enabled DNALinux skill with its name, description, and "
+            "category. This is the authoritative skill count. list_tools is the "
+            "executable tool catalog, not a list of skills."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {},
         },
     },
     {

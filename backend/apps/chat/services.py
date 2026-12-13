@@ -31,6 +31,9 @@ Rules:
   `get_artifacts` confirms it.
 - Unsupported or not-yet-integrated tools must be described as unavailable, never
   simulated or approximated.
+- `list_tools` lists executable tools, not skills. To answer questions about
+  skills or count them, call `list_skills`; never infer the skill count from the
+  tool catalog.
 - Label interpretation as interpretation. Exit code zero alone is not proof of success.
 - If a request is ambiguous or needs data you do not have, ask a concise question.
 - Use Markdown for structure and code blocks where they help."""

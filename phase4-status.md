@@ -9,7 +9,7 @@
   newline-delimited JSON-RPC (MCP stdio) to Hermes. It runs as one configured
   DNALinux user (`--user-id` / `DNALINUX_MCP_USER_ID`) and authorizes every
   workspace, plan, and run against that user.
-- Tools exposed (10):
+- Tools exposed (11):
   - `list_files(path?)` — file_id/path/kind/size/lifecycle; listing reconciles
   - `list_tools()` — enabled runnable tool versions with slots/output groups
   - `get_tool(tool_version_id)` — parameter schema, slots, cardinality,
@@ -20,6 +20,8 @@
   - `start_analysis(plan_id)` — report-only: approval + run state; never starts
   - `get_run_status(run_id)`, `get_run_logs(run_id, tail)`,
     `get_artifacts(run_id)` — workspace-authorized, honest state
+  - `list_skills()` — authoritative enabled-skill names, descriptions, categories,
+    and count (added in rev8; `list_tools` is not a skill list)
   - `get_skill(name)` — enabled Tonina skill guidance only; skill scripts are
     never executed (native skill loading remains primary)
 - Tool errors are structured; the server never crashes on a bad call and logs
@@ -55,7 +57,7 @@
   skill subset.
 - **Frontend: 15 Vitest tests pass**; build succeeds.
 - **Live Hermes integration (glm-5.3-flash:cloud):**
-  - `hermes mcp get dnalinux --probe` discovered all 10 tools.
+  - `hermes mcp get dnalinux --probe` discovered all 11 tools, including `list_skills`.
   - The agent called `tool_describe`/`tool_call` for `list_tools` and correctly
     reported 6 runnable versions (FastQC, fastp, BWA index/mem, samtools
     sort/index).

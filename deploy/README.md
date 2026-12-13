@@ -101,7 +101,7 @@ referrer, frame, and permissions headers.
      restrict to a comma-separated subset, mirror it in
      `skills.platform_disabled.api_server` (the complementary list)
 4. `hermes gateway restart` and verify:
-   - `hermes mcp get dnalinux --probe` lists 10 tools
+   - `hermes mcp get dnalinux --probe` lists 11 tools (including `list_skills`)
    - a web-chat request can call `list_tools` and `propose_analysis`
 
 The MCP server acts as one configured user over stdio; multi-user deployment

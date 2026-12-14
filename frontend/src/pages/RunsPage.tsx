@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Download, PlayCircle, Square } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import type { RunStep } from "../lib/types";
 import { useCurrentWorkspace } from "../hooks/useWorkspaces";
@@ -14,6 +15,7 @@ import {
   validationSummary,
 } from "../lib/phase3";
 import { formatBytes, formatDate } from "../lib/format";
+import { PageCloseLink } from "../components/PageCloseLink";
 import { Button } from "../components/ui/Button";
 import { Spinner } from "../components/ui/Spinner";
 
@@ -70,6 +72,8 @@ function StepCard({ step, liveLog }: { step: RunStep; liveLog: string }) {
 export function RunsPage() {
   const queryClient = useQueryClient();
   const { current } = useCurrentWorkspace();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedRun = searchParams.get("run");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [liveLogs, setLiveLogs] = useState<Record<string, string>>({});
 
@@ -91,10 +95,13 @@ export function RunsPage() {
       if (selectedId !== null) setSelectedId(null);
       return;
     }
-    if (!selectedId || !items.some((run) => run.id === selectedId)) {
-      setSelectedId(items[0].id);
+    if (selectedId && items.some((run) => run.id === selectedId)) return;
+    if (requestedRun && items.some((run) => run.id === requestedRun)) {
+      setSelectedId(requestedRun);
+      return;
     }
-  }, [runs.data, selectedId]);
+    setSelectedId(items[0].id);
+  }, [runs.data, selectedId, requestedRun]);
 
   const selected = (runs.data ?? []).find((run) => run.id === selectedId) ?? null;
   const runDetail = useQuery({
@@ -183,17 +190,20 @@ export function RunsPage() {
 
   return (
     <div className="mx-auto max-w-6xl p-6">
-      <div className="mb-5 flex items-center gap-2">
-        <PlayCircle className="h-5 w-5 text-emerald-500" />
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Runs</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Runtime Service state, logs, validation, and artifacts.{" "}
-            <span className={connected ? "text-emerald-500" : "text-slate-400"}>
-              {connected ? "live" : reconnecting ? "reconnecting…" : "offline"}
-            </span>
-          </p>
+      <div className="mb-5 flex items-start justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <PlayCircle className="h-5 w-5 text-emerald-500" />
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight">Runs</h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Runtime Service state, logs, validation, and artifacts.{" "}
+              <span className={connected ? "text-emerald-500" : "text-slate-400"}>
+                {connected ? "live" : reconnecting ? "reconnecting…" : "offline"}
+              </span>
+            </p>
+          </div>
         </div>
+        <PageCloseLink label="Close runs" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
@@ -216,7 +226,10 @@ export function RunsPage() {
                 <li key={item.id}>
                   <button
                     type="button"
-                    onClick={() => setSelectedId(item.id)}
+                    onClick={() => {
+                      setSelectedId(item.id);
+                      setSearchParams({ run: item.id }, { replace: true });
+                    }}
                     className={`w-full rounded-md border p-2 text-left ${
                       selectedId === item.id
                         ? "border-emerald-300 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/20"

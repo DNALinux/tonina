@@ -3,7 +3,6 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Dna,
   ListChecks,
   LogOut,
   PanelLeftClose,
@@ -82,9 +81,11 @@ export function AppShell({ user }: { user: User }) {
     <div className="flex h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-900">
         <Link to="/" className="flex items-center gap-2" aria-label="DNALinux home">
-          <span className="rounded-md bg-emerald-500/10 p-1.5">
-            <Dna className="h-5 w-5 text-emerald-500 dark:text-emerald-400" />
-          </span>
+          <img
+            src="/dnalinux-logo.png"
+            alt=""
+            className="h-7 w-7 object-contain"
+          />
           <span className="text-sm font-semibold tracking-tight">DNALinux</span>
         </Link>
 

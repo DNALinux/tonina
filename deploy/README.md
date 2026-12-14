@@ -107,6 +107,22 @@ referrer, frame, and permissions headers.
 The MCP server acts as one configured user over stdio; multi-user deployment
 needs one gateway/profile per user or an authenticated HTTP MCP transport.
 
+### Restart the gateway after backend code updates
+
+Hermes keeps its MCP child process alive, and that process imports the DNALinux
+adapter/plan-builder code once. After deploying changes to `backend/` or the
+catalog adapter contracts, restart the gateway so the MCP child reloads:
+
+```bash
+systemctl --user restart hermes-gateway   # or: hermes gateway restart
+```
+
+Reloading only the YAML catalog into the database does not require this, but
+new adapter code does. A stale MCP process is visible as `catalog lists the
+tool` while `propose_analysis` returns an `output_contract` error such as
+`No output contract for adapter ...`. Verify with `ps` that the
+`manage.py run_mcp_server` child started after the deployment.
+
 ## Backup and restore
 
 ```bash

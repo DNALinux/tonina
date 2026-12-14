@@ -4,6 +4,8 @@ from .models import AnalysisPlan, AnalysisRun, RunArtifact, RunStep
 
 
 class PlanSerializer(serializers.ModelSerializer):
+    latest_run = serializers.SerializerMethodField()
+
     class Meta:
         model = AnalysisPlan
         fields = [
@@ -20,8 +22,43 @@ class PlanSerializer(serializers.ModelSerializer):
             "updated_at",
             "approved_at",
             "rejected_at",
+            "latest_run",
         ]
         read_only_fields = fields
+
+    def get_latest_run(self, obj):
+        run = obj.runs.order_by("-created_at").first()
+        if run is None:
+            return None
+        steps = list(run.steps.all())
+        completed = sum(1 for step in steps if step.status == RunStep.Status.COMPLETED)
+        active = next(
+            (
+                step
+                for step in steps
+                if step.status
+                not in {
+                    RunStep.Status.COMPLETED,
+                    RunStep.Status.FAILED,
+                    RunStep.Status.CANCELLED,
+                    RunStep.Status.INTERRUPTED,
+                    RunStep.Status.SKIPPED,
+                }
+            ),
+            None,
+        )
+        return {
+            "id": str(run.id),
+            "status": run.status,
+            "error": run.error,
+            "created_at": run.created_at,
+            "started_at": run.started_at,
+            "completed_at": run.completed_at,
+            "step_count": len(steps),
+            "steps_completed": completed,
+            "current_step": active.step_key if active else "",
+            "current_step_status": active.status if active else "",
+        }
 
 
 class RunStepSerializer(serializers.ModelSerializer):

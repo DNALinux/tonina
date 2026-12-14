@@ -101,6 +101,25 @@ def test_plan_create_approve_and_runs(auth_client, workspace):
     assert artifacts.data == []
 
 
+def test_plan_includes_latest_run_summary(auth_client, workspace):
+    created = auth_client.post("/api/v1/plans/", _payload(workspace), format="json")
+    plan_id = created.data["id"]
+    assert created.data["latest_run"] is None
+
+    approved = auth_client.post(f"/api/v1/plans/{plan_id}/approve/", {}, format="json")
+    run_id = approved.data["id"]
+
+    detail = auth_client.get(f"/api/v1/plans/{plan_id}/")
+    assert detail.status_code == 200
+    latest = detail.data["latest_run"]
+    assert latest["id"] == run_id
+    assert latest["status"] == "queued"
+    assert latest["step_count"] == 1
+    assert latest["steps_completed"] == 0
+    assert latest["current_step"] == "s1"
+    assert latest["current_step_status"] == "queued"
+
+
 def test_plan_validation_error_shape(auth_client, workspace):
     payload = {
         "workspace_id": str(workspace.id),

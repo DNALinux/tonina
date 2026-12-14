@@ -155,6 +155,19 @@ export interface PlanStep {
   network: boolean;
 }
 
+export interface PlanRunSummary {
+  id: string;
+  status: RunStatus;
+  error: string;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  step_count: number;
+  steps_completed: number;
+  current_step: string;
+  current_step_status: string;
+}
+
 export interface AnalysisPlan {
   id: string;
   workspace_id: string;
@@ -169,6 +182,7 @@ export interface AnalysisPlan {
   updated_at: string;
   approved_at: string | null;
   rejected_at: string | null;
+  latest_run: PlanRunSummary | null;
 }
 
 export type RunStatus =

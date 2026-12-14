@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Check, PlayCircle, Wrench, X } from "lucide-react";
-import { Link } from "react-router-dom";
+import { AlertTriangle, Check, PlayCircle, Wrench } from "lucide-react";
 import { api } from "../lib/api";
 import type { ToolVersion } from "../lib/types";
 import { useCurrentWorkspace } from "../hooks/useWorkspaces";
+import { PageCloseLink } from "../components/PageCloseLink";
 import { Button } from "../components/ui/Button";
 import { Spinner } from "../components/ui/Spinner";
 
@@ -168,15 +168,7 @@ export function ToolsPage() {
             </p>
           </div>
         </div>
-        <Link
-          to="/"
-          aria-label="Close tool catalog"
-          title="Close tool catalog"
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-        >
-          <X className="h-4 w-4" />
-          <span className="hidden sm:inline">Close</span>
-        </Link>
+        <PageCloseLink label="Close tool catalog" />
       </div>
 
       {tools.isPending ? (

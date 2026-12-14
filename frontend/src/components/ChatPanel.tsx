@@ -22,6 +22,11 @@ import {
 } from "../lib/chat";
 import { useChatSocket } from "../hooks/useChatSocket";
 import type { ChatSocketEvent } from "../hooks/useChatSocket";
+import {
+  isRunActive,
+  runStatusTone,
+  statusLabel,
+} from "../lib/phase3";
 import { ChatMessageBubble } from "./ChatMessageBubble";
 import { Button } from "./ui/Button";
 import { Spinner } from "./ui/Spinner";
@@ -177,6 +182,7 @@ export function ChatPanel({
     queryKey: ["conversation-plans", workspaceId, conversationId],
     queryFn: () => api.listPlans(workspaceId, conversationId!),
     enabled: Boolean(conversationId),
+    refetchInterval: 3000,
   });
 
   useEffect(() => {
@@ -367,30 +373,64 @@ export function ChatPanel({
                 <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                   <ListChecks className="h-3.5 w-3.5" /> Analysis plans
                 </p>
-                {(conversationPlans.data ?? []).map((plan) => (
-                  <div
-                    key={plan.id}
-                    className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-xs dark:border-emerald-900 dark:bg-emerald-950/20"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium text-slate-800 dark:text-slate-100">
-                        {plan.goal || "Untitled plan"}
-                      </p>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                        {plan.steps.length} step{plan.steps.length === 1 ? "" : "s"} ·{" "}
-                        {plan.status === "proposed"
-                          ? "awaiting your approval"
-                          : plan.status}
-                      </p>
-                    </div>
-                    <Link
-                      to={`/plans?plan=${plan.id}`}
-                      className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500"
+                {(conversationPlans.data ?? []).map((plan) => {
+                  const run = plan.latest_run;
+                  return (
+                    <div
+                      key={plan.id}
+                      className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-xs dark:border-emerald-900 dark:bg-emerald-950/20"
                     >
-                      Review plan
-                    </Link>
-                  </div>
-                ))}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate font-medium text-slate-800 dark:text-slate-100">
+                            {plan.goal || "Untitled plan"}
+                          </p>
+                          {run ? (
+                            <>
+                              {isRunActive(run.status) ? (
+                                <Spinner className="h-3 w-3" />
+                              ) : null}
+                              <span
+                                className={`rounded-full px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide ${runStatusTone(
+                                  run.status,
+                                )}`}
+                              >
+                                {statusLabel(run.status)}
+                              </span>
+                            </>
+                          ) : null}
+                        </div>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {plan.steps.length} step
+                          {plan.steps.length === 1 ? "" : "s"} ·{" "}
+                          {plan.status === "proposed"
+                            ? "awaiting your approval"
+                            : run
+                              ? `run ${run.steps_completed}/${run.step_count} steps completed`
+                              : statusLabel(plan.status)}
+                        </p>
+                      </div>
+                      {run ? (
+                        <Link
+                          to={`/runs?run=${run.id}`}
+                          className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500"
+                        >
+                          View run
+                        </Link>
+                      ) : null}
+                      <Link
+                        to={`/plans?plan=${plan.id}`}
+                        className={
+                          run
+                            ? "rounded-md border border-emerald-300 px-2.5 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950"
+                            : "rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500"
+                        }
+                      >
+                        Review plan
+                      </Link>
+                    </div>
+                  );
+                })}
               </div>
             ) : null}
             <div ref={bottomRef} />

@@ -3,10 +3,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Check, ListChecks, X } from "lucide-react";
 import { ApiError, api } from "../lib/api";
-import type { AnalysisPlan, PlanStep } from "../lib/types";
+import type { AnalysisPlan, PlanRunSummary, PlanStep } from "../lib/types";
 import { useCurrentWorkspace } from "../hooks/useWorkspaces";
-import { canonicalPath, formatParameters, statusLabel } from "../lib/phase3";
+import {
+  canonicalPath,
+  formatParameters,
+  isRunActive,
+  runStatusTone,
+  statusLabel,
+} from "../lib/phase3";
 import { formatDate } from "../lib/format";
+import { PageCloseLink } from "../components/PageCloseLink";
 import { Button } from "../components/ui/Button";
 import { Spinner } from "../components/ui/Spinner";
 import { InputDialog } from "../components/InputDialog";
@@ -90,6 +97,54 @@ function PlanStepCard({ step }: { step: PlanStep }) {
   );
 }
 
+function PlanRunProgress({ run }: { run: PlanRunSummary }) {
+  const active = isRunActive(run.status);
+  const total = Math.max(run.step_count, 1);
+  const percent = Math.round((run.steps_completed / total) * 100);
+
+  return (
+    <div className="mt-3 rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-950/50">
+      <div className="flex flex-wrap items-center gap-2">
+        {active ? <Spinner className="h-3.5 w-3.5" /> : null}
+        <span className="text-xs font-medium">Run {run.id.slice(0, 8)}</span>
+        <span
+          className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ${runStatusTone(
+            run.status,
+          )}`}
+        >
+          {statusLabel(run.status)}
+        </span>
+        <Link to={`/runs?run=${run.id}`} className="ml-auto text-[11px] font-medium text-emerald-600 underline dark:text-emerald-400">
+          Open run
+        </Link>
+      </div>
+      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+        {run.steps_completed} of {run.step_count} steps completed
+        {run.current_step
+          ? ` · ${run.current_step} (${statusLabel(run.current_step_status)})`
+          : ""}
+      </p>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+        <div
+          className={`h-full rounded-full transition-all ${
+            run.status === "failed"
+              ? "bg-red-500"
+              : run.status === "completed"
+                ? "bg-emerald-500"
+                : "animate-pulse bg-sky-500"
+          }`}
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+      {run.error ? (
+        <p className="mt-2 text-[11px] text-red-600 dark:text-red-400">
+          {run.error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function PlansPage() {
   const queryClient = useQueryClient();
   const { current } = useCurrentWorkspace();
@@ -108,6 +163,7 @@ export function PlansPage() {
     queryKey: ["plans", current?.id],
     queryFn: () => api.listPlans(current!.id),
     enabled: Boolean(current),
+    refetchInterval: 3000,
   });
 
   useEffect(() => {
@@ -144,7 +200,7 @@ export function PlansPage() {
     mutationFn: (planId: string) => api.approvePlan(planId),
     onSuccess: async (run) => {
       await invalidateAll();
-      setNotice(`Run ${run.id.slice(0, 8)} queued. Open Runs to follow it.`);
+      setNotice(`Run ${run.id.slice(0, 8)} queued — live progress is shown below.`);
       setActionError(null);
     },
     onError: (error) => {
@@ -207,15 +263,18 @@ export function PlansPage() {
 
   return (
     <div className="mx-auto max-w-6xl p-6">
-      <div className="mb-5 flex items-center gap-2">
-        <ListChecks className="h-5 w-5 text-emerald-500" />
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Analysis plans</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Plans are built and validated server-side. Approving queues a run for the
-            Runtime Service.
-          </p>
+      <div className="mb-5 flex items-start justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <ListChecks className="h-5 w-5 text-emerald-500" />
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight">Analysis plans</h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Plans are built and validated server-side. Approving queues a run for the
+              Runtime Service.
+            </p>
+          </div>
         </div>
+        <PageCloseLink label="Close plans" />
       </div>
 
       {notice ? (
@@ -333,6 +392,9 @@ export function PlansPage() {
                     <p className="mt-1 text-[10px] text-slate-400">
                       {plan.steps.length} step{plan.steps.length === 1 ? "" : "s"} ·{" "}
                       {formatDate(plan.created_at)}
+                      {plan.latest_run
+                        ? ` · run ${statusLabel(plan.latest_run.status)} (${plan.latest_run.steps_completed}/${plan.latest_run.step_count})`
+                        : ""}
                     </p>
                   </button>
                 </li>
@@ -366,6 +428,10 @@ export function PlansPage() {
                     {statusLabel(selected.status)}
                   </span>
                 </div>
+
+                {selected.latest_run ? (
+                  <PlanRunProgress run={selected.latest_run} />
+                ) : null}
 
                 {selected.stripped_fields.length > 0 ? (
                   <div className="mt-3 rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">

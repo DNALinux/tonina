@@ -20,6 +20,11 @@ async function login(page: Page) {
   await expect(page.getByRole("combobox", { name: "Current workspace" })).toHaveValue(
     ids.workspace_id,
   );
+  await expect(
+    page
+      .getByRole("link", { name: "DNALinux home" })
+      .locator('img[src="/dnalinux-logo.png"]'),
+  ).toBeVisible();
 }
 
 test("explorer upload and streaming chat", async ({ page }) => {
@@ -48,6 +53,8 @@ test("plan review approves and queues a run", async ({ page }) => {
   await expect(page.getByText("E2E FastQC plan").first()).toBeVisible();
   await page.getByRole("button", { name: /Approve and queue run/ }).click();
   await expect(page.getByText(/queued/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Run [0-9a-f]{8}/).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open run" })).toBeVisible();
 
   await page.goto("/runs");
   await expect(page.getByText("E2E FastQC plan").first()).toBeVisible();
@@ -63,6 +70,19 @@ test("tool catalog shows the pinned FastQC version and closes back to chat", asy
   await expect(page.getByText("Available").first()).toBeVisible();
 
   await page.getByRole("link", { name: "Close tool catalog" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByPlaceholder("Message the assistant…")).toBeVisible();
+});
+
+test("plans and runs close back to chat", async ({ page }) => {
+  await login(page);
+  await page.goto("/plans");
+  await page.getByRole("link", { name: "Close plans" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByPlaceholder("Message the assistant…")).toBeVisible();
+
+  await page.goto("/runs");
+  await page.getByRole("link", { name: "Close runs" }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByPlaceholder("Message the assistant…")).toBeVisible();
 });

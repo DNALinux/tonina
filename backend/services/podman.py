@@ -113,9 +113,22 @@ class PodmanClient:
         workspace=None,
         on_log=None,
         log_limit: int | None = None,
+        mount_point: str = "/workspace",
+        mount_subdir: str = "",
+        env: dict[str, str] | None = None,
     ) -> ContainerResult:
         if workspace is None:
             raise PodmanError("workspace is required to resolve outputs.")
+        if not mount_point.startswith("/") or ".." in Path(mount_point).parts:
+            raise PodmanError(f"Invalid container mount point: {mount_point!r}")
+        mount_host = host_workspace
+        if mount_subdir:
+            subdir = Path(mount_subdir)
+            if subdir.is_absolute() or ".." in subdir.parts:
+                raise PodmanError(f"Invalid container mount subdir: {mount_subdir!r}")
+            mount_host = host_workspace / subdir
+        if not mount_host.is_dir():
+            raise PodmanError(f"Container mount source does not exist: {mount_host}")
         command = [
             self.binary,
             "run",
@@ -124,9 +137,9 @@ class PodmanClient:
             "--init",
             "--userns=keep-id",
             "--workdir",
-            "/workspace",
+            mount_point,
             "--volume",
-            f"{host_workspace}:/workspace:rw",
+            f"{mount_host}:{mount_point}:rw",
             "--memory",
             f"{memory_gb}g",
             "--cpus",
@@ -141,9 +154,10 @@ class PodmanClient:
             "/tmp:rw,size=512m",
             "--network",
             "slirp4netns" if network else "none",
-            image,
-            *argv,
         ]
+        for key, value in sorted((env or {}).items()):
+            command.extend(["--env", f"{key}={value}"])
+        command.extend([image, *argv])
 
         stdout_handle = None
         if stdout_rel:
@@ -219,6 +233,9 @@ class PodmanClient:
         host_workspace: Path,
         workspace,
         wall_time_seconds: int = 300,
+        mount_point: str = "/workspace",
+        mount_subdir: str = "",
+        env: dict[str, str] | None = None,
     ) -> tuple[int, str]:
         result = self.run_container(
             name=f"dnalinux-check-{uuid.uuid4().hex[:16]}",
@@ -230,6 +247,9 @@ class PodmanClient:
             wall_time_seconds=wall_time_seconds,
             network=False,
             workspace=workspace,
+            mount_point=mount_point,
+            mount_subdir=mount_subdir,
+            env=env,
         )
         self.remove(result.container_name)
         return result.exit_code, result.log

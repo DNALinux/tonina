@@ -28,12 +28,31 @@ simulated in the UI.
 - **Plan cards appear after a turn completes** (conversation-scoped refetch); no
   live `plan.proposed` streaming event during a turn.
 - **All Tonina skills are available by default** (`DNALINUX_ENABLED_SKILLS=*`);
-  a deployment may restrict them to a subset. Skill scripts are never executed,
-  and skill guidance is not proof that a tool/image is installed or healthy.
+  a deployment may restrict them to a subset. Arbitrary skill scripts are never
+  executed: catalog adapters use reviewed implementations, and the Seurat
+  adapters execute reviewed R scripts vendored under
+  `backend/apps/runs/seurat_scripts/`. Skill guidance is not proof that a
+  tool/image is installed or healthy.
 
 ## Tools and execution
-- **Six tools integrated:** FastQC, fastp, SPAdes, BWA (index/mem), samtools
-  (sort/index), Biopython. Other tools are not integrated and cannot be planned.
+- **Nine tools integrated (18 versions):** FastQC, fastp, SPAdes, BWA
+  (index/mem), samtools (sort/index), Biopython, GEO download, Seurat (six
+  operations), and SRA Toolkit (prefetch + paired/single fasterq-dump). Other
+  skills are not executable until a reviewed adapter and catalog entry exist.
+- **GEO download lists NCBI at plan time.** The adapter fetches the GSM
+  supplementary directory, accepts only safe `.gz` names, and declares those
+  exact files as outputs. If NCBI is unreachable, plan creation fails; there is
+  no cached listing. Only processed supplementary files are fetched, not raw
+  reads or arbitrary GSM metadata.
+- **Seurat needs a user-supplied manifest.** 10x inputs can come from GEO or an
+  upload, but they must be described in `samples.tsv`; annotation needs
+  `markers.tsv`. Seurat outputs live under `data/` because the reviewed scripts
+  use `/data`. Heavy steps request 12 GB, which may need raising on a larger
+  host.
+- **SRA Toolkit needs network access and layout selection.** The catalog has
+  separate paired and single fasterq-dump operations because run layout cannot
+  be inferred from the accession. FASTQ output is uncompressed and can consume
+  substantial workspace space.
 - **No automatic retry/resume.** Interrupted runs are reported honestly and may
   be re-proposed. A live container that outlives the runtime is adopted and
   finalized when it exits; it is never rerun.
@@ -74,6 +93,6 @@ simulated in the UI.
 S3/cloud storage, AWS Batch/detached execution, integrated terminal, messaging
 platforms/notifications, file-format detection/biological previews/editing,
 sample metadata registry/paired-read auto-detection, reference-data registry,
-NCBI/SRA retrieval, hardware-detection page, automated DB backup, multi-user
+NCBI Datasets retrieval, hardware-detection page, automated DB backup, multi-user
 roles/sharing, visualization integrations, Hermes cron/memory providers, and
 per-workspace model switching.

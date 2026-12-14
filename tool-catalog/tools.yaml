@@ -1,4 +1,4 @@
-catalog_revision: "2026.12.13-1"
+catalog_revision: "2026.12.14-2"
 tools:
   - slug: fastqc
     name: FastQC
@@ -306,3 +306,491 @@ tools:
           - name: statistics
             cardinality: one
             description: Sequence statistics JSON.
+
+  - slug: seurat
+    name: Seurat
+    category: single-cell
+    description: scRNA-seq workflow on 10x matrices with Seurat (load/QC through annotation).
+    versions:
+      - version: "1.2.0-load-qc"
+        display_name: "Seurat Load + QC 1.2.0"
+        upstream_version: "1.2.0"
+        image: dnalinux/scrnaseq_r_workflow
+        tag: "1.0.0"
+        digest: "sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9"
+        adapter: seurat_load_qc
+        support_status: available
+        network: false
+        resources: {memory_gb: 8, cpu: 2, wall_time_seconds: 14400}
+        smoke_command: ["Rscript", "-e", "library(Seurat)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            min_cells:
+              type: integer
+              minimum: 0
+              maximum: 100
+              default: 3
+            min_feat:
+              type: integer
+              minimum: 0
+              maximum: 100000
+              default: 500
+            qc_min_genes:
+              type: integer
+              minimum: 0
+              maximum: 100000
+              default: 500
+            qc_max_genes:
+              type: integer
+              minimum: 1
+              maximum: 200000
+              default: 5000
+            qc_max_mito:
+              type: number
+              minimum: 0
+              maximum: 100
+              default: 10
+            mt_pattern:
+              type: string
+              minLength: 1
+              maxLength: 40
+              default: "^MT-"
+        slots:
+          - name: manifest
+            required: true
+            cardinality: one
+            description: TAB-separated samples.tsv with condition, features, barcodes, matrix columns.
+          - name: features
+            required: true
+            cardinality: many
+            description: 10x features.tsv(.gz) files referenced by the manifest.
+          - name: barcodes
+            required: true
+            cardinality: many
+            description: 10x barcodes.tsv(.gz) files referenced by the manifest.
+          - name: matrix
+            required: true
+            cardinality: many
+            description: 10x matrix.mtx(.gz) files referenced by the manifest.
+        output_groups:
+          - name: qc_objects
+            cardinality: many
+            description: One QC'd Seurat .rds per manifest condition.
+          - name: session_info
+            cardinality: one
+            description: R session information for the run.
+      - version: "1.0.0-normalize-hvg"
+        display_name: "Seurat Normalize + HVG 1.0.0"
+        upstream_version: "1.0.0"
+        image: dnalinux/scrnaseq_r_workflow
+        tag: "1.0.0"
+        digest: "sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9"
+        adapter: seurat_normalize_hvg
+        support_status: available
+        network: false
+        resources: {memory_gb: 8, cpu: 2, wall_time_seconds: 14400}
+        smoke_command: ["Rscript", "-e", "library(Seurat)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            norm_method:
+              type: string
+              enum: [LogNormalize, CLR, RC]
+              default: LogNormalize
+            scale_factor:
+              type: number
+              minimum: 1
+              maximum: 1000000
+              default: 10000
+            hvg_method:
+              type: string
+              enum: [vst, mean.var.plot, dispersion]
+              default: vst
+            nfeatures:
+              type: integer
+              minimum: 1
+              maximum: 10000
+              default: 1100
+        slots:
+          - name: manifest
+            required: true
+            cardinality: one
+            description: The same samples.tsv used for load/QC.
+          - name: qc_objects
+            required: true
+            cardinality: many
+            description: QC'd Seurat .rds objects from the load/QC step.
+        output_groups:
+          - name: norm_objects
+            cardinality: many
+            description: One normalized/HVG Seurat .rds per condition.
+          - name: session_info
+            cardinality: one
+            description: R session information for the run.
+      - version: "1.0.0-hvg-report"
+        display_name: "Seurat HVG Report 1.0.0"
+        upstream_version: "1.0.0"
+        image: dnalinux/scrnaseq_r_workflow
+        tag: "1.0.0"
+        digest: "sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9"
+        adapter: seurat_hvg_report
+        support_status: available
+        network: false
+        resources: {memory_gb: 8, cpu: 2, wall_time_seconds: 14400}
+        smoke_command: ["Rscript", "-e", "library(Seurat)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            top_n_labels:
+              type: integer
+              minimum: 1
+              maximum: 100
+              default: 10
+            plot_dpi:
+              type: integer
+              minimum: 30
+              maximum: 600
+              default: 150
+        slots:
+          - name: manifest
+            required: true
+            cardinality: one
+            description: The same samples.tsv used for load/QC.
+          - name: norm_objects
+            required: true
+            cardinality: many
+            description: Normalized/HVG Seurat .rds objects.
+        output_groups:
+          - name: hvg_tables
+            cardinality: many
+            description: One ranked HVG table per condition.
+          - name: hvg_plots
+            cardinality: many
+            description: Variable-feature plots, plain and labeled, per condition.
+          - name: membership
+            cardinality: one
+            description: Cross-condition HVG membership matrix.
+          - name: session_info
+            cardinality: one
+            description: R session information for the run.
+      - version: "1.0.0-integrate-rpca"
+        display_name: "Seurat Integrate (RPCA) 1.0.0"
+        upstream_version: "1.0.0"
+        image: dnalinux/scrnaseq_r_workflow
+        tag: "1.0.0"
+        digest: "sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9"
+        adapter: seurat_integrate_rpca
+        support_status: available
+        network: false
+        resources: {memory_gb: 12, cpu: 4, wall_time_seconds: 21600}
+        smoke_command: ["Rscript", "-e", "library(Seurat)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            nfeatures_int:
+              type: integer
+              minimum: 100
+              maximum: 10000
+              default: 2000
+            npcs:
+              type: integer
+              minimum: 10
+              maximum: 200
+              default: 50
+            rpca_dims:
+              type: string
+              pattern: '^[0-9]+:[0-9]+$'
+              default: "1:30"
+            k_anchor:
+              type: integer
+              minimum: 1
+              maximum: 20
+              default: 5
+            run_integration:
+              type: boolean
+              const: true
+              default: true
+        slots:
+          - name: manifest
+            required: true
+            cardinality: one
+            description: The same samples.tsv used for load/QC.
+          - name: norm_objects
+            required: true
+            cardinality: many
+            description: Normalized/HVG Seurat .rds objects.
+        output_groups:
+          - name: integration_features
+            cardinality: one
+            description: Selected integration features.
+          - name: elbow_plots
+            cardinality: many
+            description: PCA elbow plot per condition.
+          - name: prepped_objects
+            cardinality: many
+            description: Scaled/PCA Seurat .rds per condition.
+          - name: integrated_object
+            cardinality: one
+            description: RPCA-integrated Seurat object.
+          - name: session_info
+            cardinality: one
+            description: R session information for the run.
+      - version: "1.0.0-cluster"
+        display_name: "Seurat Cluster + t-SNE 1.0.0"
+        upstream_version: "1.0.0"
+        image: dnalinux/scrnaseq_r_workflow
+        tag: "1.0.0"
+        digest: "sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9"
+        adapter: seurat_cluster
+        support_status: available
+        network: false
+        resources: {memory_gb: 12, cpu: 4, wall_time_seconds: 21600}
+        smoke_command: ["Rscript", "-e", "library(Seurat)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            npcs:
+              type: integer
+              minimum: 10
+              maximum: 200
+              default: 50
+            cluster_dims:
+              type: string
+              pattern: '^[0-9]+:[0-9]+$'
+              default: "1:35"
+            tsne_dims:
+              type: string
+              pattern: '^[0-9]+:[0-9]+$'
+              default: "1:35"
+            res_grid:
+              type: string
+              pattern: '^[0-9]+(\.[0-9]+)?(,[0-9]+(\.[0-9]+)?)*$'
+              default: "0.2,0.3,0.4,0.6,0.8,1.0"
+            target_clusters:
+              type: integer
+              minimum: 1
+              maximum: 100
+              default: 13
+            tsne_perplexity:
+              type: number
+              minimum: 2
+              maximum: 100
+              default: 30
+        slots:
+          - name: integrated_object
+            required: true
+            cardinality: one
+            description: integrated.rds from the RPCA integration step.
+        output_groups:
+          - name: clustered_object
+            cardinality: one
+            description: Clustered Seurat object with t-SNE.
+          - name: elbow_plot
+            cardinality: one
+            description: PCA elbow plot for the integrated object.
+          - name: tsne_clusters
+            cardinality: one
+            description: t-SNE colored by cluster.
+          - name: tsne_condition
+            cardinality: one
+            description: t-SNE colored by condition.
+          - name: resolution_scan
+            cardinality: one
+            description: Cluster count at each resolution.
+          - name: cluster_sizes
+            cardinality: one
+            description: Final cluster sizes.
+          - name: session_info
+            cardinality: one
+            description: R session information for the run.
+      - version: "1.0.1-annotate"
+        display_name: "Seurat Annotate 1.0.1"
+        upstream_version: "1.0.1"
+        image: dnalinux/scrnaseq_r_workflow
+        tag: "1.0.0"
+        digest: "sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9"
+        adapter: seurat_annotate
+        support_status: available
+        network: false
+        resources: {memory_gb: 8, cpu: 2, wall_time_seconds: 14400}
+        smoke_command: ["Rscript", "-e", "library(Seurat)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            min_markers:
+              type: integer
+              minimum: 1
+              maximum: 50
+              default: 2
+            nbin:
+              type: integer
+              minimum: 1
+              maximum: 1000
+              default: 24
+            score_seed:
+              type: integer
+              minimum: 0
+              maximum: 2147483647
+              default: 1
+        slots:
+          - name: clustered_object
+            required: true
+            cardinality: one
+            description: integrated_clustered.rds from the cluster step.
+          - name: markers
+            required: true
+            cardinality: one
+            description: TAB-separated markers.tsv with set and gene columns.
+        output_groups:
+          - name: annotated_object
+            cardinality: one
+            description: Annotated Seurat object.
+          - name: celltype_evidence
+            cardinality: one
+            description: Per-cluster marker evidence table.
+          - name: tsne_celltypes
+            cardinality: one
+            description: t-SNE colored by assigned cell type.
+          - name: session_info
+            cardinality: one
+            description: R session information for the run.
+
+  - slug: sra-toolkit
+    name: SRA Toolkit
+    category: data-acquisition
+    description: Download SRA accessions and convert them to FASTQ (requires network).
+    versions:
+      - version: "3.2.1-prefetch"
+        display_name: "SRA Toolkit Prefetch 3.2.1"
+        upstream_version: "3.2.1"
+        image: dnalinux/sra-toolkit
+        tag: "3.2.1-deb"
+        digest: "sha256:25f636f3e25beb1a573fe1fa41b41616dc0885256022205f45f015c0e2e3bd38"
+        adapter: sra_prefetch
+        support_status: available
+        network: true
+        resources: {memory_gb: 4, cpu: 1, wall_time_seconds: 86400}
+        smoke_command: ["prefetch", "--version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          required: [accession]
+          properties:
+            accession:
+              type: string
+              pattern: '^(SRR|ERR|DRR)[0-9]{5,12}$'
+              description: NCBI SRA run accession.
+        slots: []
+        output_groups:
+          - name: sra_archive
+            cardinality: one
+            description: Downloaded .sra archive with its accession directory.
+      - version: "3.2.1-fasterq-paired"
+        display_name: "SRA Toolkit fasterq-dump (paired) 3.2.1"
+        upstream_version: "3.2.1"
+        image: dnalinux/sra-toolkit
+        tag: "3.2.1-deb"
+        digest: "sha256:25f636f3e25beb1a573fe1fa41b41616dc0885256022205f45f015c0e2e3bd38"
+        adapter: sra_fasterq_paired
+        support_status: available
+        network: true
+        resources: {memory_gb: 8, cpu: 4, wall_time_seconds: 86400}
+        smoke_command: ["fasterq-dump", "--version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          required: [accession]
+          properties:
+            accession:
+              type: string
+              pattern: '^(SRR|ERR|DRR)[0-9]{5,12}$'
+              description: NCBI SRA run accession.
+            threads:
+              type: integer
+              minimum: 1
+              maximum: 16
+              default: 4
+        slots:
+          - name: sra_archive
+            required: false
+            cardinality: one
+            description: Optional local .sra archive from prefetch; omit to download directly.
+        output_groups:
+          - name: fastq_1
+            cardinality: one
+            description: Forward paired-end FASTQ.
+          - name: fastq_2
+            cardinality: one
+            description: Reverse paired-end FASTQ.
+      - version: "3.2.1-fasterq-single"
+        display_name: "SRA Toolkit fasterq-dump (single) 3.2.1"
+        upstream_version: "3.2.1"
+        image: dnalinux/sra-toolkit
+        tag: "3.2.1-deb"
+        digest: "sha256:25f636f3e25beb1a573fe1fa41b41616dc0885256022205f45f015c0e2e3bd38"
+        adapter: sra_fasterq_single
+        support_status: available
+        network: true
+        resources: {memory_gb: 8, cpu: 4, wall_time_seconds: 86400}
+        smoke_command: ["fasterq-dump", "--version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          required: [accession]
+          properties:
+            accession:
+              type: string
+              pattern: '^(SRR|ERR|DRR)[0-9]{5,12}$'
+              description: NCBI SRA run accession.
+            threads:
+              type: integer
+              minimum: 1
+              maximum: 16
+              default: 4
+        slots:
+          - name: sra_archive
+            required: false
+            cardinality: one
+            description: Optional local .sra archive from prefetch; omit to download directly.
+        output_groups:
+          - name: fastq
+            cardinality: one
+            description: Single-end FASTQ.
+
+  - slug: geo
+    name: GEO
+    category: data-acquisition
+    description: Download the processed supplementary .gz files for a GEO sample (GSM).
+    versions:
+      - version: "1.1.0-download"
+        display_name: "GEO Sample Download 1.1.0"
+        upstream_version: "1.1.0"
+        image: python
+        tag: "3.12-slim"
+        digest: "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+        adapter: geo_download
+        support_status: available
+        network: true
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 21600}
+        smoke_command: ["python", "-c", "print('ok')"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          required: [accession]
+          properties:
+            accession:
+              type: string
+              pattern: '^GSM[0-9]{4,9}$'
+              description: GEO sample accession (GSM...).
+        slots: []
+        output_groups:
+          - name: downloaded_files
+            cardinality: many
+            description: All .gz supplementary files for the sample.

@@ -206,6 +206,9 @@ def process_step(step_id, client: PodmanClient | None = None) -> None:
             workspace=run.workspace,
             on_log=logs.add,
             log_limit=settings.DNALINUX_LOG_TAIL_BYTES,
+            mount_point=command.mount_point,
+            mount_subdir=command.mount_subdir,
+            env=command.env,
         )
         logs.flush()
         step.exit_code = result.exit_code
@@ -317,6 +320,8 @@ def _validate_and_complete(step: RunStep, client: PodmanClient) -> None:
 
     host_workspace = workspace_root(step.run.workspace)
     image = f"{step.tool_version.image_repository}:{step.tool_version.image_tag}"
+    mount = adapters.mount_point(step.tool_version.adapter)
+    mount_subdir = adapters.mount_subdir(step.tool_version.adapter)
     container_check = None
     if settings.DNALINUX_VALIDATE_IN_CONTAINER:
         def container_check(argv):
@@ -325,6 +330,8 @@ def _validate_and_complete(step: RunStep, client: PodmanClient) -> None:
                 argv=argv,
                 host_workspace=host_workspace,
                 workspace=step.run.workspace,
+                mount_point=mount,
+                mount_subdir=mount_subdir,
             )
 
     try:
@@ -333,6 +340,7 @@ def _validate_and_complete(step: RunStep, client: PodmanClient) -> None:
             step.run.workspace,
             step.outputs,
             container_check=container_check,
+            mount_point=mount,
         )
     except Exception as exc:  # noqa: BLE001
         checks = [{"check": "validation", "ok": False, "message": str(exc)[:500]}]

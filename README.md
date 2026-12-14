@@ -243,12 +243,14 @@ the API or the Plans page's JSON panel.
 ### Deliberately deferred (application)
 
 Per the plan: S3, AWS Batch, an integrated terminal, messaging platforms,
-biological previews/editing, sample registries, a workflow engine, NCBI/SRA
-retrieval, and multi-user roles. All MVP phases (chat, plan approval,
+biological previews/editing, sample registries, a workflow engine, NCBI
+Datasets retrieval, and multi-user roles. All MVP phases (chat, plan approval,
 execution, MCP agent tools, production packaging) are implemented. Remaining
 scope and accepted risks are in
 [`docs/known-limitations.md`](docs/known-limitations.md) and
-[`docs/security-review.md`](docs/security-review.md). See `plan-rev6.md` §2.
+[`docs/security-review.md`](docs/security-review.md). See plan-rev6.md §2.
+The executable catalog (including GEO, Seurat, and SRA Toolkit) is documented
+in [`docs/tool-catalog.md`](docs/tool-catalog.md).
 
 ### Phase 5 (production readiness) summary
 
@@ -273,12 +275,17 @@ status and artifacts.
 
 ### Phase 3 (execution) summary
 
-The catalog pins FastQC 0.12.1, fastp 1.3.3, BWA 0.7.17, and samtools 1.20;
-SPAdes/Biopython are not yet integrated. Plans are server-built and re-resolved
-at approval. The Runtime Service executes with rootless Podman, validates
-outputs (including `samtools quickcheck`), registers artifacts, and records
-provenance. Scenario 1 (FastQC+fastp) and Scenario 3 (BWA index→mem→samtools
-sort→index) passed real end-to-end runs on arm64. See `phase3-status.md`.
+The catalog now pins nine tools (18 runnable versions): FastQC 0.12.1,
+fastp 1.3.3, BWA 0.7.17 index/mem, samtools 1.20 sort/index, SPAdes 4.2.0,
+Biopython 1.88, GEO sample download, six Seurat operations on 10x single-cell
+data, and SRA Toolkit prefetch/paired/single fasterq-dump. Plans are
+server-built and re-resolved at approval. The Runtime Service executes with
+rootless Podman, validates outputs (including `samtools quickcheck`,
+RDS/PNG/CSV/gzip checks, and `vdb-validate`), registers artifacts, and records
+provenance. Scenario 1 (FastQC+fastp), Scenario 3 (BWA index→mem→samtools
+sort→index), SPAdes, Biopython, the full Seurat chain, SRA
+prefetch/fasterq-dump, and GEO→Seurat load/QC passed real runs on arm64. See
+`phase3-status.md` and [`docs/tool-catalog.md`](docs/tool-catalog.md).
 
 ### Phase 2 (web chat) summary
 

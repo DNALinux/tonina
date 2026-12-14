@@ -395,7 +395,7 @@ def build_plan(workspace, user, payload: dict) -> dict:
 
         try:
             outputs = adapters.compute_outputs(
-                tool_version.adapter, parameters, input_paths
+                tool_version.adapter, parameters, input_paths, workspace=workspace
             )
         except adapters.AdapterError as exc:
             errors.append(
@@ -435,12 +435,15 @@ def build_plan(workspace, user, payload: dict) -> dict:
                     )
                 )
                 step_ok = False
+            roots = adapters.output_roots(tool_version.adapter)
             for path in paths:
-                if not path.startswith("results/"):
+                if not any(path.startswith(f"{root}/") for root in roots):
                     errors.append(
                         _error(
-                            "output_outside_results",
-                            "Declared outputs must live under results/.",
+                            "output_outside_allowed_root",
+                            "Declared outputs must live under "
+                            + " or ".join(f"{root}/" for root in roots)
+                            + ".",
                             step_id=step_id,
                         )
                     )

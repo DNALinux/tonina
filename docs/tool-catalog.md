@@ -1,0 +1,127 @@
+# Tool catalog and executable operations
+
+The catalog is the server-owned execution contract. A plan may reference only
+an `Available` catalog version; the server resolves the image digest, slots,
+parameters, output paths, and validation. Skills under `skills/hermes/` remain
+agent guidance and are not executed directly. Seurat's R scripts are reviewed
+copies vendored in `backend/apps/runs/seurat_scripts/` and are executed as a
+catalog adapter, not as arbitrary skill code.
+
+Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.14-2`
+(9 tools, 18 runnable versions).
+
+## Catalog contents
+
+| Tool | Versions / operations | Inputs | Outputs |
+|------|-----------------------|--------|---------|
+| FastQC 0.12.1 | `fastqc` | FASTQ (`reads`) | HTML + ZIP reports |
+| fastp 1.3.3 | `fastp` | paired FASTQ | trimmed FASTQ, JSON, HTML |
+| BWA 0.7.17 | `index`, `mem` | reference, reads, index | BWA index, SAM |
+| samtools 1.20 | `sort`, `index` | SAM/BAM | BAM, BAI |
+| SPAdes 4.2.0 | `spades` | paired FASTQ | contigs, scaffolds |
+| Biopython 1.88 | `stats` | FASTA/FASTQ | sequence statistics JSON |
+| GEO | `download` | GSM accession | all `.gz` supplementary files |
+| Seurat | `load-qc`, `normalize-hvg`, `hvg-report`, `integrate-rpca`, `cluster`, `annotate` | 10x trio + manifest; chained `.rds` | QC/normalized/integrated/clustered/annotated `.rds`, tables, plots |
+| SRA Toolkit 3.2.1 | `prefetch`, `fasterq-paired`, `fasterq-single` | accession; optional local `.sra` | `.sra` archive, uncompressed FASTQ |
+
+## GEO sample download
+
+`GEO Sample Download 1.1.0` uses `python:3.12-slim`
+(`sha256:5b5fe805…`, arm64 + amd64) with network access. The parameter is a
+GEO sample accession (`GSM…`).
+
+At plan time the adapter lists
+`https://ftp.ncbi.nlm.nih.gov/geo/samples/<prefix>/<GSM>/suppl/` and accepts
+only safe `.gz` filenames. Every listed file becomes a declared output under
+`data/geo/<GSM>/`, so the plan shows exactly what will be downloaded. At
+execution, a reviewed Python downloader fetches those names sequentially with
+resume support; paths and the download base are fixed by the server, not by the
+agent.
+
+Validation checks the gzip magic and reads the first decompressed bytes. This
+is a download operation, not a 10x-specific layout check: samples with dense
+tables or extras are downloaded as-is.
+
+To feed Seurat, reference the GEO files in `samples.tsv` with paths relative
+to the workspace `data/` directory, for example:
+
+```text
+condition	features	barcodes	matrix
+Control	geo/GSM5821748/GSM5821748_con_features.tsv.gz	geo/GSM5821748/GSM5821748_con_barcodes.tsv.gz	geo/GSM5821748/GSM5821748_con_matrix.mtx.gz
+```
+
+The GEO output group `downloaded_files` can be supplied to the Seurat load
+step's `features`, `barcodes`, and `matrix` slots; the manifest decides which
+file is which.
+
+## Seurat operations
+
+All Seurat versions use `dnalinux/scrnaseq_r_workflow:1.0.0`
+(`sha256:7789d73c…`, arm64 + amd64) and mount the workspace's `data/`
+directory at `/data` because the reviewed R scripts use that fixed root.
+Outputs therefore live under `data/`, not `results/`; the plan builder permits
+`data/` for these adapters.
+
+Workflow order:
+
+1. `Seurat Load + QC 1.2.0` — requires `samples.tsv` plus the 10x
+   `features`, `barcodes`, and `matrix` files. The manifest must be
+   TAB-separated with `condition`, `features`, `barcodes`, `matrix` columns;
+   every referenced file must be declared as a step input. The adapter copies
+   the manifest to `data/samples.tsv`.
+2. `Seurat Normalize + HVG 1.0.0` — consumes `data/<condition>_qc.rds`.
+3. `Seurat HVG Report 1.0.0` — consumes `data/<condition>_norm.rds`.
+4. `Seurat Integrate (RPCA) 1.0.0` — consumes `data/<condition>_norm.rds` and
+   always performs integration; writes `data/integrated.rds`. The plan approval
+   gate is the integration decision.
+5. `Seurat Cluster + t-SNE 1.0.0` — consumes `data/integrated.rds`.
+6. `Seurat Annotate 1.0.1` — consumes `data/integrated_clustered.rds` and a
+   TAB-separated `markers.tsv` with `set`, `gene` columns. The adapter copies
+   the marker file to `data/markers.tsv`.
+
+Condition names must be filename-safe (letters, digits, dot, dash, underscore).
+Parameter defaults follow the skills and are exposed in the catalog schema
+(`min_cells`, `min_feat`, QC bounds, normalization/HVG method, PCA dimensions,
+resolution grid, marker thresholds, and so on). Heavy steps request 12 GB and
+four CPUs; raise these in `tools.yaml` for larger datasets.
+
+### Seurat validation
+
+- `.rds`: serialized RDS header (gzip/bzip2/xz or `X\n`).
+- `.png`: PNG magic.
+- `.csv`: parsed CSV header checked for the expected columns
+  (`gene`, `resolution`/`n_clusters`, `cluster`/`Freq`, or
+  `assigned`/`evidence_score`/`flag`).
+- `.txt`: non-empty; `sessionInfo_*` must begin with `R version`.
+- `sessionInfo_*` and all object/plot/table outputs are registered as artifacts.
+
+## SRA Toolkit operations
+
+All SRA versions use `dnalinux/sra-toolkit:3.2.1-deb`
+(`sha256:25f636f3…`, arm64 + amd64) and require network access. The runtime
+uses Podman's `slirp4netns` backend when the catalog version declares
+`network: true`.
+
+- `SRA Toolkit Prefetch 3.2.1` — parameter `accession`
+  (`SRR…`, `ERR…`, `DRR…`); writes
+  `data/sra/<accession>/<accession>.sra`.
+- `SRA Toolkit fasterq-dump (paired) 3.2.1` — writes
+  `data/sra/<accession>/fastq/<accession>_1.fastq` and `_2.fastq`.
+- `SRA Toolkit fasterq-dump (single) 3.2.1` — writes
+  `data/sra/<accession>/fastq/<accession>.fastq`.
+
+`fasterq-dump` accepts an optional `sra_archive` slot (typically the prefetch
+output). When omitted, it downloads the accession directly. Choose the paired
+or single version to match the run's library layout; the catalog cannot infer
+layout from the accession. Outputs are uncompressed, so large runs need
+substantial workspace space (the toolkit recommends roughly 10× the final
+FASTQ size in scratch space; the adapter creates
+`data/sra/<accession>/tmp` for this).
+
+Validation runs `vdb-validate` on `.sra` archives and checks the first FASTQ
+record for `.fastq` outputs.
+
+## Not in the catalog
+
+Other skills remain available to the agent as guidance, but they are not
+executable until their reviewed adapter and catalog entry exist.

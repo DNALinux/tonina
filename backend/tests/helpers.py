@@ -1,3 +1,4 @@
+import gzip
 from pathlib import Path
 
 from apps.files.services import register_file
@@ -45,6 +46,30 @@ def files_for_step(step, *, empty: bool = False, adapter: str | None = None) -> 
                 content = b"BAM\x01fake-bam"
             elif adapter == "samtools_index":
                 content = b"BAI\x01fake-bai"
+            elif adapter.startswith("seurat_"):
+                if path.endswith(".rds"):
+                    content = b"\x1f\x8b\x08\x00fake-rds"
+                elif path.endswith(".png"):
+                    content = b"\x89PNG\r\n\x1a\nfake-png"
+                elif "sessionInfo" in Path(path).name:
+                    content = b"R version 4.5.3 (2026-03-11)\n"
+                elif path.endswith("resolution_scan.csv"):
+                    content = b"resolution,n_clusters\n0.2,3\n"
+                elif path.endswith("cluster_sizes.csv"):
+                    content = b"cluster,Freq\n0,10\n"
+                elif path.endswith("celltype_evidence.csv"):
+                    content = b"assigned,evidence_score,flag\nT,0.1,OK\n"
+                elif path.endswith(".csv"):
+                    content = b"gene,rank\nG1,1\n"
+                else:
+                    content = b"gene1\ngene2\n"
+            elif adapter.startswith("sra_"):
+                if path.endswith(".sra"):
+                    content = b"fake-sra-archive"
+                else:
+                    content = b"@r\nACGT\n+\nIIII\n"
+            elif adapter == "geo_download":
+                content = gzip.compress(b"geo supplementary data\n")
             else:
                 content = b"index-data"
             files[path] = content

@@ -1,6 +1,6 @@
 # DNALinux / Tonina — Showcase Workflows
 
-Below are eight coherent workflows built from the 27 Tonina skills. Where a step needs a tool that lives in OmicsContainers but not in Tonina (e.g. `bedtools`), it is marked **(companion)** so it is clear which steps are Tonina-driven vs. ecosystem-supported.
+Below are eight coherent workflows built from the 39 Tonina skills. Where a step needs a tool that lives in OmicsContainers but not in Tonina (e.g. `bedtools`), it is marked **(companion)** so it is clear which steps are Tonina-driven vs. ecosystem-supported. Steps covered by the executable catalog are listed in [tool-catalog.md](tool-catalog.md).
 
 ---
 
@@ -137,7 +137,7 @@ Below are eight coherent workflows built from the 27 Tonina skills. Where a step
 
 | # | Skill | Input | Output |
 |---|-------|-------|--------|
-| 1 | **GEO Sample Download** | GSM accession (e.g. `GSM5821748`) | `features.tsv.gz`, `barcodes.tsv.gz`, `matrix.mtx.gz` |
+| 1 | **GEO Sample Download** (catalog) | GSM accession (e.g. `GSM5821748`) | `features.tsv.gz`, `barcodes.tsv.gz`, `matrix.mtx.gz` |
 | 2 | **Seurat Load + QC** (Actions 1-3) | 10x trio + `samples.tsv` manifest | Per-condition `<condition>_qc.rds` |
 | 3 | **Seurat Normalize + HVG** (Actions 4-5) | `<condition>_qc.rds` | Per-condition `<condition>_norm.rds` |
 | 4 | **Seurat HVG Report** (Action 5 verification) | `<condition>_norm.rds` | Ranked HVG table, VariableFeaturePlot PNGs, cross-condition membership matrix |
@@ -147,7 +147,7 @@ Below are eight coherent workflows built from the 27 Tonina skills. Where a step
 
 **Order.** Download the processed 10x files → per condition, load and QC → normalize and select HVGs → report on the HVGs → (optionally) integrate → cluster and embed → annotate cell types from a marker manifest.
 
-**Gates worth knowing.** Steps 2-6 each end in a **user-confirmed parameter check** before the container run — study parameters, integration on/off, and the target cluster count are confirmed rather than assumed. Step 5 accepts `RUN_INTEGRATION=no`, which stops after per-sample PCA and preserves the unintegrated path. Step 7 flags weak or conflicting marker evidence for review instead of forcing a label.
+**Gates worth knowing.** Steps 2-6 each end in a **user-confirmed parameter check** before the container run — study parameters, integration on/off, and the target cluster count are confirmed rather than assumed. The skill's step 5 accepts `RUN_INTEGRATION=no`, which stops after per-sample PCA; the catalog version exposed today always performs integration, so plan approval is the integration gate. Step 7 flags weak or conflicting marker evidence for review instead of forcing a label.
 
 **Note.** These skills are available in the Hermes tree only (`skills/hermes/seurat_*/SKILL.md`); there are no OpenClaw variants.
 

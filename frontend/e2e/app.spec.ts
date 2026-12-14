@@ -54,11 +54,17 @@ test("plan review approves and queues a run", async ({ page }) => {
   await expect(page.getByText("Queued").first()).toBeVisible();
 });
 
-test("tool catalog shows the pinned FastQC version", async ({ page }) => {
+test("tool catalog shows the pinned FastQC version and closes back to chat", async ({
+  page,
+}) => {
   await login(page);
   await page.goto("/tools");
   await expect(page.getByText("FastQC 0.12.1")).toBeVisible();
   await expect(page.getByText("Available").first()).toBeVisible();
+
+  await page.getByRole("link", { name: "Close tool catalog" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByPlaceholder("Message the assistant…")).toBeVisible();
 });
 
 test("conversation selector opens from the top header", async ({ page }) => {

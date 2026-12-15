@@ -214,6 +214,16 @@ export function FileExplorer({ workspaceId }: { workspaceId: string }) {
     setMenu(null);
   }
 
+  function downloadDirectory(entry: FileEntry) {
+    const link = document.createElement("a");
+    link.href = api.downloadDirUrl(workspaceId, entry.path);
+    link.download = `${entry.name}.zip`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setMenu(null);
+  }
+
   async function copyPath(entry: FileEntry) {
     try {
       await navigator.clipboard.writeText(entry.canonical_path);
@@ -503,14 +513,21 @@ export function FileExplorer({ workspaceId }: { workspaceId: string }) {
           onMouseDown={(event) => event.stopPropagation()}
         >
           {menu.entry.kind === "dir" ? (
-            <MenuItem
-              icon={<FolderOpen className="h-3.5 w-3.5" />}
-              label="Open"
-              onClick={() => {
-                navigate(menu.entry.path);
-                setMenu(null);
-              }}
-            />
+            <>
+              <MenuItem
+                icon={<FolderOpen className="h-3.5 w-3.5" />}
+                label="Open"
+                onClick={() => {
+                  navigate(menu.entry.path);
+                  setMenu(null);
+                }}
+              />
+              <MenuItem
+                icon={<Download className="h-3.5 w-3.5" />}
+                label="Download"
+                onClick={() => downloadDirectory(menu.entry)}
+              />
+            </>
           ) : (
             <>
               <MenuItem

@@ -191,6 +191,11 @@ export const api = {
   downloadUrl: (workspaceId: string, fileId: string) =>
     `/api/v1/workspaces/${workspaceId}/files/${fileId}/download/`,
 
+  downloadDirUrl: (workspaceId: string, path: string) =>
+    `/api/v1/workspaces/${workspaceId}/files/download-dir/?path=${encodeURIComponent(
+      path,
+    )}`,
+
   listConversations: (workspaceId: string, query = "") =>
     request<Conversation[]>(
       `/api/v1/workspaces/${workspaceId}/conversations/${

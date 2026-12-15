@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { Dna, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { ApiError, api } from "./lib/api";
 import type { User } from "./lib/types";
 import { useThemeStore } from "./store/theme";
@@ -33,7 +33,11 @@ function Splash() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-200">
       <div className="flex items-center gap-3">
-        <Dna className="h-7 w-7 animate-pulse text-emerald-400" />
+        <img
+          src="/dnalinux-logo.png"
+          alt=""
+          className="h-9 w-9 animate-pulse object-contain"
+        />
         <span className="text-sm">Loading DNALinux…</span>
       </div>
     </div>

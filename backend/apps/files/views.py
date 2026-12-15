@@ -1,4 +1,5 @@
-from django.http import FileResponse
+from django.http import FileResponse, StreamingHttpResponse
+from django.utils.http import content_disposition_header
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -7,6 +8,7 @@ from rest_framework.views import APIView
 from apps.workspaces.services import workspace_for_user
 from services.paths import canonical_path, display_name, resolve_workspace_path
 
+from .archives import stream_directory_zip
 from .serializers import (
     DirectoryEntrySerializer,
     PathSerializer,
@@ -67,6 +69,22 @@ class DirectoryDeleteView(APIView):
         serializer.is_valid(raise_exception=True)
         rel = delete_directory(workspace, serializer.validated_data["path"])
         return Response({"path": canonical_path(rel)}, status=status.HTTP_200_OK)
+
+
+class DirectoryDownloadView(APIView):
+    def get(self, request, workspace_id):
+        workspace = workspace_for_user(request.user, workspace_id)
+        serializer = PathSerializer(data={"path": request.query_params.get("path", "")})
+        serializer.is_valid(raise_exception=True)
+        rel, chunks = stream_directory_zip(
+            workspace, serializer.validated_data["path"]
+        )
+        response = StreamingHttpResponse(chunks, content_type="application/zip")
+        response["Content-Disposition"] = content_disposition_header(
+            True, f"{display_name(rel)}.zip"
+        )
+        response["Cache-Control"] = "no-store"
+        return response
 
 
 class FileDetailView(APIView):

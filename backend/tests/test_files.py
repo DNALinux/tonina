@@ -1,4 +1,6 @@
+import io
 import os
+import zipfile
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -214,3 +216,73 @@ def test_search(auth_client, workspace):
     assert response.status_code == 200
     names = [entry["name"] for entry in response.data]
     assert names == ["sample_R1.fastq.gz"]
+
+
+def download_dir(client, workspace, path):
+    return client.get(
+        f"/api/v1/workspaces/{workspace.id}/files/download-dir/", {"path": path}
+    )
+
+
+def read_zip(response):
+    return zipfile.ZipFile(io.BytesIO(b"".join(response.streaming_content)))
+
+
+def test_download_directory_zip(auth_client, workspace, workspace_root):
+    root = workspace_root / workspace.directory_name
+    (root / "data" / "nested").mkdir(parents=True, exist_ok=True)
+    (root / "data" / "nested" / "nested.txt").write_bytes(b"nested content")
+    (root / "data" / ".hidden").write_bytes(b"dot")
+    (root / "data" / "empty").mkdir()
+
+    response = download_dir(auth_client, workspace, "data")
+    assert response.status_code == 200
+    assert response["Content-Type"] == "application/zip"
+    assert 'filename="data.zip"' in response["Content-Disposition"]
+
+    archive = read_zip(response)
+    names = archive.namelist()
+    assert "nested/nested.txt" in names
+    assert ".hidden" in names
+    assert "empty/" in names
+    assert archive.read("nested/nested.txt") == b"nested content"
+    assert archive.read(".hidden") == b"dot"
+
+
+def test_download_directory_skips_escaping_symlinks(
+    auth_client, workspace, workspace_root
+):
+    root = workspace_root / workspace.directory_name
+    (root / "data").mkdir(exist_ok=True)
+    (root / "data" / "real.txt").write_bytes(b"inside")
+    os.symlink("/etc", root / "data" / "escape")
+    os.symlink(root / "data" / "real.txt", root / "data" / "inside-link.txt")
+
+    archive = read_zip(download_dir(auth_client, workspace, "data"))
+    names = archive.namelist()
+    assert all("escape" not in name for name in names)
+    assert "inside-link.txt" in names
+    assert archive.read("inside-link.txt") == b"inside"
+
+
+def test_download_directory_empty(auth_client, workspace):
+    response = download_dir(auth_client, workspace, "data")
+    assert response.status_code == 200
+    assert read_zip(response).namelist() == []
+
+
+def test_download_directory_rejects_bad_paths(auth_client, workspace):
+    assert download_dir(auth_client, workspace, "../").status_code == 400
+    assert download_dir(auth_client, workspace, "/etc").status_code == 400
+    assert download_dir(auth_client, workspace, "missing").status_code == 404
+
+    data = upload(auth_client, workspace, name="sample.txt", content=b"x").data
+    assert download_dir(auth_client, workspace, data["path"]).status_code == 400
+
+
+def test_download_directory_other_user(other_client, workspace):
+    response = other_client.get(
+        f"/api/v1/workspaces/{workspace.id}/files/download-dir/",
+        {"path": "data"},
+    )
+    assert response.status_code == 404

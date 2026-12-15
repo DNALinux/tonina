@@ -44,9 +44,11 @@ simulated in the UI.
   exact files as outputs. If NCBI is unreachable, plan creation fails; there is
   no cached listing. Only processed supplementary files are fetched, not raw
   reads or arbitrary GSM metadata.
-- **Seurat needs a user-supplied manifest.** 10x inputs can come from GEO or an
-  upload, but they must be described in `samples.tsv`; annotation needs
-  `markers.tsv`. Seurat outputs live under `data/` because the reviewed scripts
+- **Seurat needs `samples.tsv` and `markers.tsv`.** 10x inputs can come from GEO
+  or an upload, but they must be described in `samples.tsv`; annotation needs
+  `markers.tsv`. The agent can create these small UTF-8 text files itself with
+  the `write_text_file` MCP tool (up to 1 MiB) instead of asking the user to
+  upload them. Seurat outputs live under `data/` because the reviewed scripts
   use `/data`. Heavy steps request 12 GB, which may need raising on a larger
   host.
 - **SRA Toolkit needs network access and layout selection.** The catalog has

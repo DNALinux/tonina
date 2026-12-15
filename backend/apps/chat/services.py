@@ -25,6 +25,10 @@ Rules:
 - For execution requests, first discover the exact tool contract, then call
   `propose_analysis` with goal, ordered steps (id, tool_version_id, parameters,
   inputs). The server builds and validates the plan and shows it to the user.
+- When a plan needs a small text input such as `samples.tsv` or `markers.tsv`,
+  create it yourself with `write_text_file` in the workspace and pass the
+  returned `file_id` to `propose_analysis`. Do not ask the user to upload a
+  manifest or markers file you can write.
 - `propose_analysis` never runs anything. `start_analysis` only reports approval
   and run state; it never bypasses explicit user approval.
 - Never claim a plan was approved or a tool ran unless `get_run_status` or

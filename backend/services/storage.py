@@ -49,7 +49,9 @@ class StorageProvider(ABC):
     def mkdir(self, workspace, rel_path: str) -> None: ...
 
     @abstractmethod
-    def write_file(self, workspace, rel_path: str, chunks, max_bytes: int) -> int: ...
+    def write_file(
+        self, workspace, rel_path: str, chunks, max_bytes: int, *, overwrite: bool = False
+    ) -> int: ...
 
     @abstractmethod
     def read_text(self, workspace, rel_path: str, max_bytes: int) -> tuple[str, bool, int]: ...
@@ -140,14 +142,19 @@ class LocalStorageProvider(StorageProvider):
             raise FileConflict("A file or directory already exists at that path.")
         host.mkdir()
 
-    def write_file(self, workspace, rel_path: str, chunks, max_bytes: int) -> int:
+    def write_file(
+        self, workspace, rel_path: str, chunks, max_bytes: int, *, overwrite: bool = False
+    ) -> int:
         rel, host = resolve_workspace_path(workspace, rel_path, allow_empty=False)
         parent_rel = parent_path(rel)
         _, parent = resolve_workspace_path(workspace, parent_rel, allow_empty=True, must_exist=True)
         if not parent.is_dir():
             raise PathNotFound("Parent directory not found.")
         if host.exists():
-            raise FileConflict("A file already exists at that path.")
+            if not overwrite:
+                raise FileConflict("A file already exists at that path.")
+            if not host.is_file():
+                raise FileConflict("A directory already exists at that path.")
 
         tmp_path = parent / f".dnalinux-upload-{uuid.uuid4().hex}.tmp"
         total = 0
@@ -167,7 +174,10 @@ class LocalStorageProvider(StorageProvider):
             # Re-resolve after writing to close any symlink race.
             _, resolved_target = resolve_workspace_path(workspace, rel, allow_empty=False)
             if resolved_target.exists():
-                raise FileConflict("A file already exists at that path.")
+                if not overwrite:
+                    raise FileConflict("A file already exists at that path.")
+                if not resolved_target.is_file():
+                    raise FileConflict("A directory already exists at that path.")
             os.replace(tmp_path, resolved_target)
         finally:
             if tmp_path.exists():

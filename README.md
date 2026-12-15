@@ -264,8 +264,9 @@ fake Hermes. See `phase5-status.md`.
 
 ### Phase 4 (agent tools) summary
 
-`manage.py run_mcp_server` exposes the eleven DNALinux tools over MCP stdio:
-file/catalog inspection, bounded text reads, server-validated plan proposals
+`manage.py run_mcp_server` exposes the twelve DNALinux tools over MCP stdio:
+file/catalog inspection, bounded text reads and small text-file writes
+(including manifests and marker tables), server-validated plan proposals
 linked to the conversation, report-only `start_analysis`, run status/logs/
 artifacts, and enabled-skill guidance. Hermes runs with only this MCP toolset on
 the API-server platform; all Tonina skills are available by default. See

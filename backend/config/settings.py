@@ -132,6 +132,9 @@ DNALINUX_WORKSPACE_ROOT = Path(
     os.environ.get("DNALINUX_WORKSPACE_ROOT", str(Path.home() / "DNALinuxWorkspaces"))
 ).expanduser()
 DNALINUX_MAX_UPLOAD_BYTES = int(os.environ.get("DNALINUX_MAX_UPLOAD_BYTES", 2 * 1024**3))
+DNALINUX_MAX_TEXT_WRITE_BYTES = int(
+    os.environ.get("DNALINUX_MAX_TEXT_WRITE_BYTES", 1024 * 1024)
+)
 DNALINUX_PREVIEW_BYTES = int(os.environ.get("DNALINUX_PREVIEW_BYTES", 64 * 1024))
 DNALINUX_SEARCH_LIMIT = int(os.environ.get("DNALINUX_SEARCH_LIMIT", 200))
 

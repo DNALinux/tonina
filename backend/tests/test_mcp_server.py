@@ -70,6 +70,7 @@ def test_initialize_and_tools_list(user):
         "list_tools",
         "get_tool",
         "read_text_file",
+        "write_text_file",
         "propose_analysis",
         "start_analysis",
         "get_run_status",
@@ -154,6 +155,127 @@ def test_read_text_file_bounded_and_safe(workspace, user):
         user,
     )
     assert is_error is True
+
+
+def test_write_text_file_creates_and_replaces(workspace, user):
+    payload, is_error = _call(
+        "write_text_file",
+        {
+            "workspace_id": str(workspace.id),
+            "path": "data/samples.tsv",
+            "content": "condition\tfeatures\tbarcodes\tmatrix\nControl\tf\tb\tm\n",
+        },
+        user,
+    )
+    assert is_error is False
+    assert payload["path"] == "/workspace/data/samples.tsv"
+    assert payload["relative_path"] == "data/samples.tsv"
+    file_obj = WorkspaceFile.objects.get(pk=payload["file_id"])
+    assert file_obj.path == "data/samples.tsv"
+    assert file_obj.size_bytes == len(
+        "condition\tfeatures\tbarcodes\tmatrix\nControl\tf\tb\tm\n"
+    )
+
+    payload2, is_error = _call(
+        "write_text_file",
+        {
+            "workspace_id": str(workspace.id),
+            "path": "data/samples.tsv",
+            "content": "condition\tfeatures\tbarcodes\tmatrix\nTreated\tf\tb\tm\n",
+        },
+        user,
+    )
+    assert is_error is False
+    assert payload2["file_id"] == payload["file_id"]
+    assert payload2["size_bytes"] != payload["size_bytes"] or payload2["size_bytes"] > 0
+
+    read_payload, is_error = _call(
+        "read_text_file",
+        {"workspace_id": str(workspace.id), "path": "data/samples.tsv"},
+        user,
+    )
+    assert is_error is False
+    assert "Treated" in read_payload["content"]
+
+
+def test_write_text_file_rejects_unsafe_or_invalid(workspace, user):
+    for path in ("../escape.txt", "/etc/passwd", "data/missing/sub/file.tsv"):
+        payload, is_error = _call(
+            "write_text_file",
+            {"workspace_id": str(workspace.id), "path": path, "content": "x"},
+            user,
+        )
+        assert is_error is True
+
+    payload, is_error = _call(
+        "write_text_file",
+        {"workspace_id": str(workspace.id), "path": "data/x.txt", "content": "a\x00b"},
+        user,
+    )
+    assert is_error is True
+
+
+def test_write_text_file_manifest_enables_seurat_plan(workspace, user):
+    files = {}
+    for condition in ("Control", "Irradiated"):
+        for kind in ("features", "barcodes", "matrix"):
+            files[(condition, kind)] = make_file(
+                workspace, f"data/geo/{condition}/{kind}.tsv.gz", b"x\n"
+            )
+    rows = ["condition\tfeatures\tbarcodes\tmatrix"]
+    for condition in ("Control", "Irradiated"):
+        rows.append(
+            f"{condition}\t"
+            f"geo/{condition}/features.tsv.gz\t"
+            f"geo/{condition}/barcodes.tsv.gz\t"
+            f"geo/{condition}/matrix.tsv.gz"
+        )
+    written, is_error = _call(
+        "write_text_file",
+        {
+            "workspace_id": str(workspace.id),
+            "path": "data/samples.tsv",
+            "content": "\n".join(rows) + "\n",
+        },
+        user,
+    )
+    assert is_error is False
+    manifest_id = written["file_id"]
+    plan_payload, is_error = _call(
+        "propose_analysis",
+        {
+            "workspace_id": str(workspace.id),
+            "plan": {
+                "goal": "Seurat load and QC",
+                "steps": [
+                    {
+                        "id": "load",
+                        "tool_version_id": str(
+                            tool_version("seurat", "1.2.0-load-qc").id
+                        ),
+                        "inputs": {
+                            "manifest": {"file_id": manifest_id},
+                            "features": [
+                                {"file_id": str(files[(c, "features")].id)}
+                                for c in ("Control", "Irradiated")
+                            ],
+                            "barcodes": [
+                                {"file_id": str(files[(c, "barcodes")].id)}
+                                for c in ("Control", "Irradiated")
+                            ],
+                            "matrix": [
+                                {"file_id": str(files[(c, "matrix")].id)}
+                                for c in ("Control", "Irradiated")
+                            ],
+                        },
+                    }
+                ],
+            },
+        },
+        user,
+    )
+    assert is_error is False
+    assert plan_payload["status"] == "proposed", plan_payload
 
 
 def test_propose_analysis_creates_unapproved_plan(workspace, user):

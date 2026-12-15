@@ -7,7 +7,13 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from services.storage import storage
-from services.errors import FileConflict, InvalidPath, PathNotFound, UnsupportedPreview
+from services.errors import (
+    FileConflict,
+    InvalidPath,
+    PathNotFound,
+    UnsupportedPreview,
+    UploadTooLarge,
+)
 from services.paths import (
     canonical_path,
     display_name,
@@ -194,6 +200,25 @@ def upload_file(workspace, rel_dir: str, uploaded, *, max_bytes: int | None = No
         except Exception:
             pass
         raise
+
+
+def write_text_file(
+    workspace, rel_path: str, content: str, *, max_bytes: int | None = None
+) -> WorkspaceFile:
+    """Create or replace a UTF-8 text file in an existing workspace directory."""
+    if not isinstance(content, str):
+        raise InvalidPath("Text file content must be a string.")
+    if "\x00" in content:
+        raise InvalidPath("Text file content cannot contain NUL bytes.")
+    rel = normalize_relative_path(rel_path, allow_empty=False)
+    data = content.encode("utf-8")
+    limit = (
+        max_bytes if max_bytes is not None else settings.DNALINUX_MAX_TEXT_WRITE_BYTES
+    )
+    if len(data) > limit:
+        raise UploadTooLarge(f"Text file exceeds the {limit}-byte limit.")
+    size = storage.write_file(workspace, rel, [data], limit, overwrite=True)
+    return register_file(workspace, rel, size_bytes=size)
 
 
 def rename_file(workspace, file_obj: WorkspaceFile, *, name=None, path=None) -> WorkspaceFile:

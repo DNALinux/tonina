@@ -16,12 +16,18 @@ from pathlib import Path
 from django.conf import settings
 
 from apps.chat.models import Conversation
-from apps.files.services import list_directory
+from apps.files.services import list_directory, write_text_file
 from apps.runs.models import AnalysisPlan, AnalysisRun
 from apps.runs.plan_builder import PlanValidationError, create_plan
 from apps.tool_catalog.models import ToolVersion
 from apps.workspaces.models import Workspace
-from services.errors import InvalidPath, PathNotFound, UnsupportedPreview
+from services.errors import (
+    FileConflict,
+    InvalidPath,
+    PathNotFound,
+    UnsupportedPreview,
+    UploadTooLarge,
+)
 from services.paths import canonical_path, canonical_to_relative
 from services.storage import storage
 
@@ -212,6 +218,29 @@ def tool_read_text_file(args, user, default_workspace_id=None):
         "content": content,
         "truncated": truncated,
         "size_bytes": size,
+    }
+
+
+def tool_write_text_file(args, user, default_workspace_id=None):
+    workspace = _workspace(user, args, default_workspace_id)
+    path = args.get("path")
+    if not path:
+        raise ToolError("path is required.")
+    content = args.get("content")
+    if not isinstance(content, str):
+        raise ToolError("content must be a string.")
+    try:
+        file_obj = write_text_file(workspace, str(path), content)
+    except (InvalidPath, PathNotFound, FileConflict, UploadTooLarge) as exc:
+        raise ToolError(str(exc)) from exc
+    return {
+        "workspace_id": str(workspace.id),
+        "file_id": str(file_obj.id),
+        "path": canonical_path(file_obj.path),
+        "relative_path": file_obj.path,
+        "size_bytes": file_obj.size_bytes,
+        "lifecycle": file_obj.lifecycle,
+        "message": "Text file written and registered in the workspace.",
     }
 
 
@@ -442,6 +471,7 @@ HANDLERS = {
     "list_tools": tool_list_tools,
     "get_tool": tool_get_tool,
     "read_text_file": tool_read_text_file,
+    "write_text_file": tool_write_text_file,
     "propose_analysis": tool_propose_analysis,
     "start_analysis": tool_start_analysis,
     "get_run_status": tool_get_run_status,
@@ -517,6 +547,34 @@ TOOL_DEFINITIONS = [
                 "workspace_id": _workspace_prop(),
                 "path": {"type": "string"},
                 "max_bytes": {"type": "integer", "minimum": 1, "maximum": 65536},
+            },
+        },
+    },
+    {
+        "name": "write_text_file",
+        "description": (
+            "Create or replace a small UTF-8 text file in an existing workspace "
+            "directory (for example data/samples.tsv or data/markers.tsv needed by "
+            "a plan). Returns file_id, path, and size. Use the returned file_id in "
+            "propose_analysis; do not ask the user to upload manifests you can write."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["path", "content"],
+            "properties": {
+                "workspace_id": _workspace_prop(),
+                "path": {
+                    "type": "string",
+                    "description": (
+                        "Workspace-relative path under an existing directory, "
+                        "for example data/samples.tsv."
+                    ),
+                },
+                "content": {
+                    "type": "string",
+                    "description": "Full UTF-8 text content to write.",
+                },
             },
         },
     },

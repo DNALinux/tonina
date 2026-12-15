@@ -177,3 +177,4 @@ def test_system_prompt_includes_workspace_and_tool_guidance(workspace, conversat
     assert "list_tools" in prompt
     assert "skills/hermes" in prompt
     assert "Never claim a plan was approved" in prompt
+    assert "write_text_file" in prompt

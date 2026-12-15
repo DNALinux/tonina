@@ -1,0 +1,224 @@
+# Non-secret Hermes configuration template for DNALinux images.
+#
+# Render this file at instance first boot to ~/.hermes/config.yaml (mode 0600,
+# owned by the DNALinux service user), replacing these placeholders:
+#   ${DNALINUX_HERMES_MODEL_API_KEY}  - Hermes model/provider API key (secret)
+#   ${DNALINUX_MCP_USER_ID}           - DNALinux MCP user id (generated locally)
+#   ${DNALINUX_MCP_WORKSPACE_ID}      - DNALinux MCP workspace UUID (generated locally)
+#
+# Secrets must come from a secret store or first-boot input; never bake them
+# into an AMI. This template contains only the public model catalog and
+# non-secret Hermes settings.
+#
+# The model catalog below is kept in alphabetical order. Update it in one place:
+# providers.ollama-launch.models (and default_model/model.default).
+_config_version: 58
+agent:
+  daybreak: false
+  fast_auto_seconds: 60
+  personalities: {}
+  reasoning_effort: medium
+  service_tier: ''
+attachments:
+  storage: hermes-home
+auth:
+  adopt_external_logins: true
+  codex_login_flow: device_code
+browser:
+  inactivity_timeout: 120
+code_execution:
+  max_tool_calls: 50
+  timeout: 300
+compression:
+  checkpoint_required: false
+  codex_app_server_auto: native
+  codex_gpt55_autoraise: true
+  codex_responses_compact_threshold: null
+  codex_responses_native: auto
+  enabled: true
+  hygiene_max_turn_hold_seconds: 10
+  idle_compact_after_seconds: 0
+  max_attempts: 3
+  min_tail_user_messages: 1
+  proactive_prune_min_reclaim_tokens: 4096
+  proactive_prune_min_result_chars: 8000
+  proactive_prune_tokens: 0
+  progress_notices: false
+  protect_first_n: 3
+  protect_last_n: 20
+  target_ratio: 0.2
+  threshold: 0.5
+cron:
+  catch_up_missed: true
+database:
+  journal_mode: wal
+display:
+  background_process_notifications: concise
+  bell_on_complete: false
+  bell_on_prompt: false
+  busy_input_mode: interrupt
+  cleanup_progress: false
+  compact: false
+  skin: default
+  suppress_warning_notifications: false
+group_sessions_per_user: true
+hosted_rooms:
+  discussion:
+    max_messages: 10
+    max_rounds: 3
+kanban:
+  review_dispatch: true
+max_concurrent_sessions: null
+memory:
+  memory_char_limit: 2200
+  memory_enabled: true
+  nudge_interval: 10
+  prefetch_spill_enabled: false
+  user_char_limit: 1375
+  user_profile_enabled: true
+model:
+  api_key: ${DNALINUX_HERMES_MODEL_API_KEY}
+  base_url: http://127.0.0.1:11434/v1
+  default: glm-5.3-flash:cloud
+  provider: ollama-launch
+platform_toolsets:
+  api_server:
+  - dnalinux
+  cli:
+  - hermes-cli
+  discord:
+  - hermes-discord
+  signal:
+  - hermes-signal
+  slack:
+  - hermes-slack
+  telegram:
+  - hermes-telegram
+  whatsapp:
+  - hermes-whatsapp
+plugins:
+  clone_timeout_seconds: 300
+  enabled:
+  - google
+  - hermes-mobile-app-connector
+  - qqbot
+  - weixin
+  disabled: []
+providers:
+  ollama-launch:
+    api: http://127.0.0.1:11434/v1
+    default_model: glm-5.3-flash:cloud
+    models:
+    - deepseek-v4-pro:cloud
+    - deepseek-v4.1-flash:1017-cloud
+    - deepseek-v4.1-flash:1214-cloud
+    - ergo:cloud
+    - gemma4:31b-cloud
+    - glm-5.3-flash:cloud
+    - glm-5.3:cloud
+    - kimi-k2.7-code:cloud
+    - kimi-k3.1-pro:cloud
+    - kimi-k3:cloud
+    - minimax-m3.1-flash:cloud
+    - mistral-large-4:cloud
+    name: Ollama
+runtime:
+  malloc_arena_max: 4
+  nofile_soft_limit: 4096
+skills:
+  creation_nudge_interval: 15
+  external_dirs:
+  - /home/ubuntu/tonina/skills/hermes
+streaming:
+  enabled: false
+stt:
+  enabled: true
+  language: en
+  local:
+    model: base
+  openai:
+    language: ''
+    max_retries: 1
+    model: whisper-1
+    timeout: 60
+terminal:
+  backend: local
+  client_env_passthrough: []
+  container_cpu: 1
+  container_disk: 51200
+  container_memory: 5120
+  container_persistent: true
+  cwd: .
+  docker_mount_cwd_to_workspace: false
+  home_mode: auto
+  lifetime_seconds: 300
+  process_wait_auto_notify: true
+  timeout: 180
+tool_loop_guardrails:
+  hard_stop_after:
+    exact_failure: 5
+    idempotent_no_progress: 5
+    same_tool_failure: 8
+  hard_stop_enabled: false
+  non_interactive_hard_stop_enabled: true
+  warn_after:
+    exact_failure: 2
+    idempotent_no_progress: 2
+    same_tool_failure: 3
+  warnings_enabled: true
+toolsets:
+- hermes-cli
+- web
+updates:
+  backup_keep: 5
+  check: true
+  non_interactive_local_changes: stash
+_default_plugins_installed:
+- google
+- hermes-mobile-app-connector
+- qqbot
+- weixin
+gateway:
+  service_install_choice: install
+known_plugin_toolsets:
+  api_server:
+  - a2a
+  - mobile_device
+known_builtin_toolsets:
+  api_server:
+  - browser
+  - clarify
+  - code_execution
+  - computer_use
+  - connections
+  - context_engine
+  - cronjob
+  - delegation
+  - discord
+  - discord_admin
+  - file
+  - image_gen
+  - kanban
+  - memory
+  - session_search
+  - skills
+  - stt
+  - terminal
+  - todo
+  - tts
+  - video
+  - video_gen
+  - vision
+  - web
+  - x_search
+mcp_servers:
+  dnalinux:
+    command: /home/ubuntu/tonina/.venv/bin/python
+    args:
+    - /home/ubuntu/tonina/backend/manage.py
+    - run_mcp_server
+    - --user-id
+    - ${DNALINUX_MCP_USER_ID}
+    - --workspace-id
+    - ${DNALINUX_MCP_WORKSPACE_ID}
+    enabled: true

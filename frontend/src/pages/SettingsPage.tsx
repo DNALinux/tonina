@@ -9,6 +9,7 @@ import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { PageCloseLink } from "../components/PageCloseLink";
 import { DiagnosticsPanel } from "./DiagnosticsPanel";
 
 type Tab = "general" | "appearance" | "diagnostics";
@@ -131,7 +132,10 @@ export function SettingsPage() {
   if (!current) {
     return (
       <div className="p-6">
-        <h1 className="text-lg font-semibold">Settings</h1>
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="text-lg font-semibold">Settings</h1>
+          <PageCloseLink label="Close settings" />
+        </div>
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
           Create a workspace first; settings are scoped to the active workspace.
         </p>
@@ -141,10 +145,15 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-4xl p-6">
-      <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
-      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-        {current.name}
-      </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            {current.name}
+          </p>
+        </div>
+        <PageCloseLink label="Close settings" />
+      </div>
 
       <div className="mt-5 flex gap-1 border-b border-slate-200 dark:border-slate-800">
         {(

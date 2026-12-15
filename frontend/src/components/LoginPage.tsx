@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Dna } from "lucide-react";
 import { api } from "../lib/api";
 import type { User } from "../lib/types";
 import { Button } from "./ui/Button";
@@ -35,9 +34,11 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 px-4">
       <div className="w-full max-w-sm rounded-xl border border-slate-800 bg-slate-900/80 p-8 shadow-2xl backdrop-blur">
         <div className="mb-6 flex items-center gap-3">
-          <div className="rounded-lg bg-emerald-500/10 p-2">
-            <Dna className="h-7 w-7 text-emerald-400" />
-          </div>
+          <img
+            src="/dnalinux-logo.png"
+            alt="DNALinux logo"
+            className="h-11 w-11 object-contain"
+          />
           <div>
             <h1 className="text-lg font-semibold text-slate-100">DNALinux</h1>
             <p className="text-xs text-slate-400">Bioinformatics workspace</p>

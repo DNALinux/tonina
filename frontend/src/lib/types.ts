@@ -272,6 +272,18 @@ export interface InferenceStatus {
   chat: { ready: boolean; reason: string | null };
 }
 
+export interface InferenceModelSettings {
+  provider: string | null;
+  current: string | null;
+  models: string[];
+  can_change: boolean;
+  reason: string | null;
+}
+
+export interface ChangeInferenceModelResponse extends InferenceModelSettings {
+  changed: boolean;
+}
+
 export interface SystemStatus {
   app_version: string;
   django_version: string;

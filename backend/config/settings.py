@@ -194,6 +194,21 @@ DNALINUX_ENABLED_SKILLS = env_list("DNALINUX_ENABLED_SKILLS", "*")
 DNALINUX_MCP_USER_ID = os.environ.get("DNALINUX_MCP_USER_ID", "")
 DNALINUX_MCP_WORKSPACE_ID = os.environ.get("DNALINUX_MCP_WORKSPACE_ID", "")
 
+# Global assistant model selection. DNALinux edits Hermes's own config and
+# restarts the gateway to apply it; Hermes remains the source of truth.
+DNALINUX_HERMES_CONFIG_PATH = Path(
+    os.environ.get(
+        "DNALINUX_HERMES_CONFIG_PATH", str(Path.home() / ".hermes" / "config.yaml")
+    )
+).expanduser()
+DNALINUX_HERMES_GATEWAY_RESTART_COMMAND = os.environ.get(
+    "DNALINUX_HERMES_GATEWAY_RESTART_COMMAND",
+    "systemctl --user restart hermes-gateway",
+)
+DNALINUX_HERMES_MODEL_CHANGE_TIMEOUT = float(
+    os.environ.get("DNALINUX_HERMES_MODEL_CHANGE_TIMEOUT", "30")
+)
+
 # Large uploads spool to a temporary file instead of being buffered in memory.
 FILE_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = 8 * 1024 * 1024

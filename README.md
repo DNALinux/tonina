@@ -64,7 +64,7 @@ backend/
   apps/files/        WorkspaceFile identity, uploads, previews, search
   apps/chat/         conversations, messages, ChatService, WebSocket consumer
   apps/agent/        Hermes adapter, MCP server + management command, AgentRun
-  apps/inference/    read-only Hermes/Ollama status
+  apps/inference/    Hermes/Ollama status + global assistant model selection
   apps/tool_catalog/ catalog models + YAML loader
   apps/runs/         plans, plan builder, adapters, runs, artifacts
   apps/runtime_service/ claim/execute/validate/reconcile loop
@@ -201,6 +201,7 @@ GET  /api/v1/workspaces/{id}/conversations/{conversation_id}/messages/
 POST /api/v1/workspaces/{id}/conversations/{conversation_id}/messages/  {content}
 POST /api/v1/workspaces/{id}/conversations/{conversation_id}/regenerate/
 GET  /api/v1/inference/status/
+GET/PUT /api/v1/inference/model/                    # global Hermes model + restart
 GET  /api/v1/tools/ | tools/{id}/ | tools/{id}/validate/    # smoke test
 GET  /api/v1/plans/ | plans/{id}/ | plans/{id}/approve/ | plans/{id}/reject/
 GET  /api/v1/runs/ | runs/{id}/ | runs/{id}/logs/ | runs/{id}/artifacts/ | runs/{id}/cancel/

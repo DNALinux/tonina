@@ -97,4 +97,5 @@ platforms/notifications, file-format detection/biological previews/editing,
 sample metadata registry/paired-read auto-detection, reference-data registry,
 NCBI Datasets retrieval, hardware-detection page, automated DB backup, multi-user
 roles/sharing, visualization integrations, Hermes cron/memory providers, and
-per-workspace model switching.
+per-workspace model switching (the global assistant-model setting in Settings
+changes the single Hermes gateway model for all workspaces).

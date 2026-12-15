@@ -1,11 +1,13 @@
 import type {
   AnalysisPlan,
   AnalysisRun,
+  ChangeInferenceModelResponse,
   ChatMessage,
   Conversation,
   DirectoryListing,
   FileDetail,
   FileEntry,
+  InferenceModelSettings,
   InferenceStatus,
   PreviewResponse,
   RunArtifact,
@@ -234,6 +236,13 @@ export const api = {
 
   inferenceStatus: () =>
     request<InferenceStatus>("/api/v1/inference/status/"),
+  inferenceModel: () =>
+    request<InferenceModelSettings>("/api/v1/inference/model/"),
+  updateInferenceModel: (model: string) =>
+    request<ChangeInferenceModelResponse>("/api/v1/inference/model/", {
+      method: "PUT",
+      body: JSON.stringify({ model }),
+    }),
 
   listTools: () => request<ToolDefinition[]>("/api/v1/tools/"),
   validateTool: (versionId: string, workspaceId: string) =>

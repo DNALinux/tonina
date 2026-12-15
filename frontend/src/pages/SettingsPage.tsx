@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, Check, Moon, Sun, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
@@ -29,8 +29,16 @@ export function SettingsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [modelChoice, setModelChoice] = useState("");
+  const [modelError, setModelError] = useState<string | null>(null);
+  const [modelSaved, setModelSaved] = useState(false);
   const theme = useThemeStore((state) => state.theme);
   const setTheme = useThemeStore((state) => state.setTheme);
+
+  const modelOptions = useQuery({
+    queryKey: ["inference-model"],
+    queryFn: api.inferenceModel,
+  });
 
   useEffect(() => {
     if (!current) return;
@@ -43,6 +51,29 @@ export function SettingsPage() {
     setSaved(false);
     setFormError(null);
   }, [current]);
+
+  useEffect(() => {
+    if (!modelOptions.data) return;
+    setModelChoice(
+      modelOptions.data.current ?? modelOptions.data.models[0] ?? "",
+    );
+  }, [modelOptions.data]);
+
+  const changeModel = useMutation({
+    mutationFn: () => api.updateInferenceModel(modelChoice),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["inference-model"] }),
+        queryClient.invalidateQueries({ queryKey: ["inference-status"] }),
+      ]);
+      setModelSaved(true);
+      setModelError(null);
+    },
+    onError: (error) => {
+      setModelSaved(false);
+      setModelError(error.message);
+    },
+  });
 
   const save = useMutation({
     mutationFn: async () => {
@@ -160,6 +191,86 @@ export function SettingsPage() {
                   Make this the default workspace
                 </label>
               </div>
+            </section>
+
+            <section className="rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+              <h2 className="mb-1 text-sm font-semibold">Assistant model (global)</h2>
+              <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
+                Applies to every workspace and conversation. Applying a model updates
+                Hermes configuration and restarts the Hermes gateway.
+              </p>
+              {modelOptions.isPending ? (
+                <div className="flex h-16 items-center justify-center">
+                  <Spinner />
+                </div>
+              ) : modelOptions.isError ? (
+                <p className="text-xs text-red-600 dark:text-red-400">
+                  {modelOptions.error.message}
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <label className="min-w-[16rem] flex-1 space-y-1.5">
+                      <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                        Model
+                      </span>
+                      <select
+                        value={modelChoice}
+                        onChange={(event) => {
+                          setModelChoice(event.target.value);
+                          setModelSaved(false);
+                          setModelError(null);
+                        }}
+                        disabled={
+                          !modelOptions.data.can_change || changeModel.isPending
+                        }
+                        className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      >
+                        {modelOptions.data.models.map((model) => (
+                          <option key={model} value={model}>
+                            {model}
+                            {model === modelOptions.data.current ? " (current)" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <Button
+                      onClick={() => changeModel.mutate()}
+                      disabled={
+                        !modelOptions.data.can_change ||
+                        !modelChoice ||
+                        modelChoice === modelOptions.data.current ||
+                        changeModel.isPending
+                      }
+                    >
+                      {changeModel.isPending ? <Spinner /> : null}
+                      Apply model
+                    </Button>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Provider:{" "}
+                    <span className="mono">{modelOptions.data.provider ?? "—"}</span>
+                    {" · "}Current:{" "}
+                    <span className="mono">{modelOptions.data.current ?? "—"}</span>
+                  </p>
+                  {!modelOptions.data.can_change && modelOptions.data.reason ? (
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                      {modelOptions.data.reason}
+                    </p>
+                  ) : null}
+                  {modelError ? (
+                    <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      {modelError}
+                    </div>
+                  ) : null}
+                  {modelSaved ? (
+                    <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
+                      <Check className="h-3.5 w-3.5" /> Model updated
+                    </span>
+                  ) : null}
+                </div>
+              )}
             </section>
 
             <section className="rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">

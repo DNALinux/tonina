@@ -151,7 +151,8 @@ def _config_model_info(config: dict) -> dict:
         if candidate and candidate not in models:
             models.append(candidate)
     if current and current not in models:
-        models.insert(0, current)
+        models.append(current)
+    models.sort(key=str.lower)
 
     reason = None
     if not provider:

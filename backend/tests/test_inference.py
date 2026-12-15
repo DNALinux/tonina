@@ -126,8 +126,8 @@ def test_inference_model_get_lists_provider_models(auth_client, settings, tmp_pa
         "provider": "ollama-launch",
         "current": "glm-5.3-flash:cloud",
         "models": [
-            "glm-5.3-flash:cloud",
             "deepseek-v4.1-flash:1017-cloud",
+            "glm-5.3-flash:cloud",
         ],
         "can_change": True,
         "reason": None,

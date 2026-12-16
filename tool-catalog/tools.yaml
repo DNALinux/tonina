@@ -1,4 +1,4 @@
-catalog_revision: "2026.12.14-2"
+catalog_revision: "2026.12.16-1"
 tools:
   - slug: fastqc
     name: FastQC
@@ -609,9 +609,9 @@ tools:
           - name: session_info
             cardinality: one
             description: R session information for the run.
-      - version: "1.0.1-annotate"
-        display_name: "Seurat Annotate 1.0.1"
-        upstream_version: "1.0.1"
+      - version: "1.1.0-annotate"
+        display_name: "Seurat Annotate 1.1.0"
+        upstream_version: "1.1.0"
         image: dnalinux/scrnaseq_r_workflow
         tag: "1.0.0"
         digest: "sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9"
@@ -647,7 +647,7 @@ tools:
           - name: markers
             required: true
             cardinality: one
-            description: TAB-separated markers.tsv with set and gene columns.
+            description: TAB-separated markers.tsv with set and gene columns (from the resolved tissue reference panel or a custom panel).
         output_groups:
           - name: annotated_object
             cardinality: one

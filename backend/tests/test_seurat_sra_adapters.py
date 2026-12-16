@@ -199,7 +199,7 @@ def test_full_seurat_plan_chain_builds(workspace, user):
         },
         {
             "id": "annotate",
-            "tool_version_id": str(tool_version("seurat", "1.0.1-annotate").id),
+            "tool_version_id": str(tool_version("seurat", "1.1.0-annotate").id),
             "inputs": {
                 "clustered_object": {
                     "from_step": "cluster",
@@ -270,7 +270,7 @@ def test_cluster_and_annotate_prepare_without_manifest(workspace, user):
         "steps": [
             {
                 "id": "annotate",
-                "tool_version_id": str(tool_version("seurat", "1.0.1-annotate").id),
+                "tool_version_id": str(tool_version("seurat", "1.1.0-annotate").id),
                 "inputs": {
                     "clustered_object": {"file_id": str(clustered.id)},
                     "markers": {"file_id": str(markers.id)},

@@ -7,7 +7,7 @@ agent guidance and are not executed directly. Seurat's R scripts are reviewed
 copies vendored in `backend/apps/runs/seurat_scripts/` and are executed as a
 catalog adapter, not as arbitrary skill code.
 
-Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.14-2`
+Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.16-1`
 (9 tools, 18 runnable versions).
 
 ## Catalog contents
@@ -75,9 +75,10 @@ Workflow order:
    always performs integration; writes `data/integrated.rds`. The plan approval
    gate is the integration decision.
 5. `Seurat Cluster + t-SNE 1.0.0` — consumes `data/integrated.rds`.
-6. `Seurat Annotate 1.0.1` — consumes `data/integrated_clustered.rds` and a
-   TAB-separated `markers.tsv` with `set`, `gene` columns. The adapter copies
-   the marker file to `data/markers.tsv`.
+6. `Seurat Annotate 1.1.0` — consumes `data/integrated_clustered.rds` and a
+   TAB-separated `markers.tsv` with `set`, `gene` columns (built from the
+   skill's resolved-tissue reference panel or a custom panel). The adapter
+   copies the marker file to `data/markers.tsv`.
 
 Condition names must be filename-safe (letters, digits, dot, dash, underscore).
 Parameter defaults follow the skills and are exposed in the catalog schema

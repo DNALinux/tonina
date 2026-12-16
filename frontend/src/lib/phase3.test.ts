@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalPath,
   formatParameters,
+  isImageArtifact,
   isRunActive,
   runStatusTone,
   statusLabel,
@@ -56,6 +57,14 @@ describe("phase 3 helpers", () => {
     );
     expect(formatParameters({ threads: 2 })).toBe("threads=2");
     expect(formatParameters({})).toBe("defaults");
+  });
+
+  it("detects PNG and JPEG artifacts for image previews", () => {
+    expect(isImageArtifact("results/plot.png")).toBe(true);
+    expect(isImageArtifact("results/plot.JPG")).toBe(true);
+    expect(isImageArtifact("results/plot.jpeg")).toBe(true);
+    expect(isImageArtifact("results/report.html")).toBe(false);
+    expect(isImageArtifact("results/plot", "png")).toBe(true);
   });
 
   it("summarizes validation checks", () => {

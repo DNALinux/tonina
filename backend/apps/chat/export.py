@@ -1,0 +1,800 @@
+"""Conversation export: structured export data and PDF rendering.
+
+The export data model is format-agnostic so additional exporters (Markdown,
+HTML, JSON, ...) can be registered later without changing collection logic.
+"""
+from __future__ import annotations
+
+import html
+import io
+import re
+import textwrap
+from pathlib import Path
+
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from django.utils.text import slugify
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import (
+    Paragraph,
+    Preformatted,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
+
+from .models import Message
+
+# --- Font setup -----------------------------------------------------------
+
+_FONT_DIRS = [
+    Path("/usr/share/fonts/truetype/dejavu"),
+    Path("/usr/share/fonts/dejavu"),
+    Path("/usr/local/share/fonts"),
+]
+
+
+def _font_file(name: str) -> Path | None:
+    for directory in _FONT_DIRS:
+        candidate = directory / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _register_fonts() -> tuple[str, str, str, bool]:
+    """Return (sans, sans_bold, mono, unicode_capable)."""
+    regular = _font_file("DejaVuSans.ttf")
+    bold = _font_file("DejaVuSans-Bold.ttf")
+    mono = _font_file("DejaVuSansMono.ttf")
+    if regular and bold and mono:
+        try:
+            pdfmetrics.registerFont(TTFont("DNALinuxSans", str(regular)))
+            pdfmetrics.registerFont(TTFont("DNALinuxSans-Bold", str(bold)))
+            pdfmetrics.registerFont(TTFont("DNALinuxMono", str(mono)))
+            return "DNALinuxSans", "DNALinuxSans-Bold", "DNALinuxMono", True
+        except Exception:  # noqa: BLE001 - fall back to built-in fonts
+            pass
+    return "Helvetica", "Helvetica-Bold", "Courier", False
+
+
+SANS, SANS_BOLD, MONO, UNICODE_FONTS = _register_fonts()
+
+_STATUS_LABELS = {
+    Message.Status.STREAMING: "In progress",
+    Message.Status.COMPLETE: "Complete",
+    Message.Status.FAILED: "Failed",
+    Message.Status.CANCELLED: "Stopped",
+}
+
+
+# --- Data collection ------------------------------------------------------
+
+
+def _iso(value):
+    return value.isoformat() if value else None
+
+
+def _validation_summary(validation: dict | None) -> str:
+    checks = (validation or {}).get("checks") or []
+    if not checks:
+        return "No validation record"
+    failed = sum(1 for check in checks if not check.get("ok"))
+    if failed == 0:
+        return f"{len(checks)} check{'' if len(checks) == 1 else 's'} passed"
+    return f"{failed} of {len(checks)} check{'' if len(checks) == 1 else 's'} failed"
+
+
+def _run_summary(run, steps, artifacts) -> str:
+    total = len(steps)
+    completed = sum(1 for step in steps if step.status == "completed")
+    status_label = run.get_status_display()
+    summary = (
+        f"{status_label}: {completed} of {total} step{'' if total == 1 else 's'} "
+        f"completed, {len(artifacts)} artifact{'' if len(artifacts) == 1 else 's'}."
+    )
+    if run.error:
+        summary += f" Error: {run.error}"
+    return summary
+
+
+def build_conversation_export(conversation) -> dict:
+    """Collect everything the PDF needs for one conversation."""
+    from apps.runs.models import AnalysisPlan
+
+    messages = list(
+        conversation.messages.filter(
+            role__in=[Message.Role.USER, Message.Role.ASSISTANT]
+        ).order_by("created_at", "id")
+    )
+    exported_messages = [
+        {
+            "id": str(message.id),
+            "role": message.role,
+            "content": message.content,
+            "status": message.status,
+            "status_label": _STATUS_LABELS.get(message.status, message.status),
+            "model": message.model,
+            "error": message.error,
+            "created_at": _iso(message.created_at),
+        }
+        for message in messages
+    ]
+
+    plans = (
+        AnalysisPlan.objects.filter(conversation=conversation)
+        .prefetch_related("runs__steps", "runs__artifacts")
+        .order_by("created_at", "id")
+    )
+    results = []
+    run_count = 0
+    artifact_count = 0
+    for plan in plans:
+        plan_steps = []
+        for index, step in enumerate(plan.steps or []):
+            plan_steps.append(
+                {
+                    "index": step.get("index", index),
+                    "id": step.get("id", ""),
+                    "display": step.get("display") or step.get("id") or "Step",
+                    "parameters": step.get("parameters") or {},
+                    "outputs": step.get("outputs") or {},
+                    "input_paths": step.get("input_paths") or {},
+                }
+            )
+        runs = []
+        for run in sorted(plan.runs.all(), key=lambda item: (item.created_at, str(item.id))):
+            steps = sorted(run.steps.all(), key=lambda item: (item.index, str(item.id)))
+            artifacts = sorted(run.artifacts.all(), key=lambda item: item.path)
+            run_steps = [
+                {
+                    "index": step.index,
+                    "step_key": step.step_key,
+                    "tool_display": getattr(step.tool_version, "display_name", step.step_key),
+                    "status": step.status,
+                    "status_label": step.get_status_display(),
+                    "exit_code": step.exit_code,
+                    "error": step.error,
+                    "failure_stage": step.failure_stage,
+                    "validation_summary": _validation_summary(step.validation),
+                }
+                for step in steps
+            ]
+            run_artifacts = [
+                {
+                    "id": str(artifact.id),
+                    "path": artifact.path,
+                    "output_group": artifact.output_group,
+                    "size_bytes": artifact.size_bytes,
+                    "format": artifact.format,
+                    "validation_summary": _validation_summary(artifact.validation),
+                }
+                for artifact in artifacts
+            ]
+            runs.append(
+                {
+                    "id": str(run.id),
+                    "short_id": str(run.id)[:8],
+                    "status": run.status,
+                    "status_label": run.get_status_display(),
+                    "error": run.error,
+                    "failure_stage": run.failure_stage,
+                    "started_at": _iso(run.started_at),
+                    "completed_at": _iso(run.completed_at),
+                    "summary": _run_summary(run, steps, artifacts),
+                    "steps": run_steps,
+                    "artifacts": run_artifacts,
+                }
+            )
+            run_count += 1
+            artifact_count += len(run_artifacts)
+        results.append(
+            {
+                "id": str(plan.id),
+                "goal": plan.goal,
+                "status": plan.status,
+                "status_label": plan.get_status_display(),
+                "rejection_reason": plan.rejection_reason,
+                "catalog_revision": plan.catalog_revision,
+                "created_at": _iso(plan.created_at),
+                "updated_at": _iso(plan.updated_at),
+                "approved_at": _iso(plan.approved_at),
+                "rejected_at": _iso(plan.rejected_at),
+                "steps": plan_steps,
+                "runs": runs,
+            }
+        )
+
+    prompt_count = sum(1 for message in messages if message.role == Message.Role.USER)
+    answer_count = sum(1 for message in messages if message.role == Message.Role.ASSISTANT)
+    return {
+        "id": str(conversation.id),
+        "title": conversation.title or "New conversation",
+        "workspace": conversation.workspace.name,
+        "created_at": _iso(conversation.created_at),
+        "updated_at": _iso(conversation.updated_at),
+        "exported_at": _iso(timezone.now()),
+        "messages": exported_messages,
+        "results": results,
+        "overview": {
+            "prompts": prompt_count,
+            "answers": answer_count,
+            "plans": len(results),
+            "runs": run_count,
+            "artifacts": artifact_count,
+        },
+    }
+
+
+# --- PDF rendering --------------------------------------------------------
+
+INLINE_CODE_FONT = MONO
+
+
+def _escape(text: str) -> str:
+    if not UNICODE_FONTS:
+        text = text.encode("cp1252", errors="replace").decode("cp1252")
+    return html.escape(text, quote=False)
+
+
+def _inline(text: str) -> str:
+    escaped = _escape(text)
+    code_spans: list[str] = []
+
+    def stash_code(match: re.Match) -> str:
+        code_spans.append(match.group(1))
+        return f"\x00CODE{len(code_spans) - 1}\x00"
+
+    escaped = re.sub(r"`([^`]+)`", stash_code, escaped)
+    escaped = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", r"\1 (\2)", escaped)
+    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", escaped)
+    escaped = re.sub(r"__([^_]+)__", r"<b>\1</b>", escaped)
+    escaped = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<i>\1</i>", escaped)
+    for index, code in enumerate(code_spans):
+        escaped = escaped.replace(
+            f"\x00CODE{index}\x00",
+            f'<font name="{INLINE_CODE_FONT}">{code}</font>',
+        )
+    return escaped
+
+
+def _wrap_code(text: str, width: int = 96) -> str:
+    lines: list[str] = []
+    for line in text.splitlines() or [""]:
+        if len(line) <= width:
+            lines.append(line)
+        else:
+            lines.extend(
+                textwrap.wrap(
+                    line,
+                    width=width,
+                    replace_whitespace=False,
+                    drop_whitespace=False,
+                )
+                or [""]
+            )
+    return "\n".join(lines)
+
+
+def _styles() -> dict[str, ParagraphStyle]:
+    dark = colors.HexColor("#0f172a")
+    muted = colors.HexColor("#475569")
+    faint = colors.HexColor("#94a3b8")
+    body = ParagraphStyle(
+        "Body",
+        fontName=SANS,
+        fontSize=9.5,
+        leading=13.5,
+        textColor=dark,
+        spaceAfter=5,
+    )
+    return {
+        "Body": body,
+        "Title": ParagraphStyle(
+            "Title",
+            parent=body,
+            fontName=SANS_BOLD,
+            fontSize=20,
+            leading=25,
+            spaceAfter=4,
+        ),
+        "Meta": ParagraphStyle(
+            "Meta", parent=body, fontSize=8.5, leading=11.5, textColor=muted
+        ),
+        "Faint": ParagraphStyle(
+            "Faint", parent=body, fontSize=8, leading=11, textColor=faint
+        ),
+        "Heading1": ParagraphStyle(
+            "Heading1",
+            parent=body,
+            fontName=SANS_BOLD,
+            fontSize=15,
+            leading=19,
+            spaceBefore=14,
+            spaceAfter=6,
+        ),
+        "Heading2": ParagraphStyle(
+            "Heading2",
+            parent=body,
+            fontName=SANS_BOLD,
+            fontSize=12,
+            leading=15,
+            spaceBefore=10,
+            spaceAfter=4,
+        ),
+        "Heading3": ParagraphStyle(
+            "Heading3",
+            parent=body,
+            fontName=SANS_BOLD,
+            fontSize=10.5,
+            leading=13.5,
+            spaceBefore=7,
+            spaceAfter=3,
+        ),
+        "Label": ParagraphStyle(
+            "Label",
+            parent=body,
+            fontName=SANS_BOLD,
+            fontSize=8,
+            leading=10.5,
+            textColor=muted,
+            spaceBefore=5,
+            spaceAfter=3,
+        ),
+        "Prompt": ParagraphStyle(
+            "Prompt",
+            parent=body,
+        ),
+        "Bullet": ParagraphStyle(
+            "Bullet",
+            parent=body,
+            leftIndent=14,
+            bulletIndent=3,
+            spaceAfter=2.5,
+        ),
+        "Quote": ParagraphStyle(
+            "Quote",
+            parent=body,
+            leftIndent=12,
+            textColor=muted,
+            spaceAfter=5,
+        ),
+        "Code": ParagraphStyle(
+            "Code",
+            fontName=MONO,
+            fontSize=8,
+            leading=10.5,
+            textColor=colors.HexColor("#1e293b"),
+            backColor=colors.HexColor("#f1f5f9"),
+            borderColor=colors.HexColor("#e2e8f0"),
+            borderWidth=0.5,
+            borderPadding=5,
+            spaceBefore=3,
+            spaceAfter=7,
+        ),
+        "Error": ParagraphStyle(
+            "Error", parent=body, textColor=colors.HexColor("#b91c1c"), fontSize=9
+        ),
+    }
+
+
+def _markdown_flowables(text: str, styles: dict[str, ParagraphStyle]) -> list:
+    flowables: list = []
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    paragraph_lines: list[str] = []
+    index = 0
+
+    def flush_paragraph() -> None:
+        if paragraph_lines:
+            joined = " ".join(line.strip() for line in paragraph_lines)
+            flowables.append(Paragraph(_inline(joined), styles["Body"]))
+            paragraph_lines.clear()
+
+    while index < len(lines):
+        line = lines[index]
+        stripped = line.strip()
+
+        if stripped.startswith("```"):
+            flush_paragraph()
+            index += 1
+            code_lines: list[str] = []
+            while index < len(lines) and not lines[index].strip().startswith("```"):
+                code_lines.append(lines[index])
+                index += 1
+            index += 1  # closing fence (or end of text)
+            flowables.append(
+                Preformatted(_wrap_code(_escape("\n".join(code_lines))), styles["Code"])
+            )
+            continue
+
+        if not stripped:
+            flush_paragraph()
+            index += 1
+            continue
+
+        heading = re.match(r"^(#{1,4})\s+(.*)$", stripped)
+        if heading:
+            flush_paragraph()
+            level = min(len(heading.group(1)), 3)
+            flowables.append(
+                Paragraph(_inline(heading.group(2).strip()), styles[f"Heading{level}"])
+            )
+            index += 1
+            continue
+
+        if re.match(r"^(-{3,}|\*{3,}|_{3,})$", stripped):
+            flush_paragraph()
+            flowables.append(Spacer(1, 4))
+            index += 1
+            continue
+
+        bullet = re.match(r"^(\s*)([-*+])\s+(.*)$", line)
+        if bullet:
+            flush_paragraph()
+            item_lines = [bullet.group(3)]
+            index += 1
+            while (
+                index < len(lines)
+                and lines[index].strip()
+                and not re.match(r"^\s*([-*+]|\d+[.)])\s+", lines[index])
+                and not lines[index].strip().startswith(("#", "```", ">"))
+            ):
+                item_lines.append(lines[index].strip())
+                index += 1
+            flowables.append(
+                Paragraph(
+                    _inline(" ".join(item_lines)),
+                    styles["Bullet"],
+                    bulletText="•",
+                )
+            )
+            continue
+
+        ordered = re.match(r"^(\s*)(\d+)[.)]\s+(.*)$", line)
+        if ordered:
+            flush_paragraph()
+            number = ordered.group(2)
+            item_lines = [ordered.group(3)]
+            index += 1
+            while (
+                index < len(lines)
+                and lines[index].strip()
+                and not re.match(r"^\s*([-*+]|\d+[.)])\s+", lines[index])
+                and not lines[index].strip().startswith(("#", "```", ">"))
+            ):
+                item_lines.append(lines[index].strip())
+                index += 1
+            flowables.append(
+                Paragraph(
+                    _inline(" ".join(item_lines)),
+                    styles["Bullet"],
+                    bulletText=f"{number}.",
+                )
+            )
+            continue
+
+        if stripped.startswith(">"):
+            flush_paragraph()
+            quote_lines: list[str] = []
+            while index < len(lines) and lines[index].strip().startswith(">"):
+                quote_lines.append(re.sub(r"^\s*>\s?", "", lines[index]))
+                index += 1
+            flowables.append(
+                Paragraph(_inline(" ".join(quote_lines)), styles["Quote"])
+            )
+            continue
+
+        paragraph_lines.append(line)
+        index += 1
+
+    flush_paragraph()
+    return flowables
+
+
+def _format_dt(value: str | None) -> str:
+    if not value:
+        return "—"
+    parsed = parse_datetime(value)
+    if parsed is None:
+        return value
+    if timezone.is_aware(parsed):
+        parsed = timezone.localtime(parsed)
+    return parsed.strftime("%Y-%m-%d %H:%M UTC")
+
+
+def _format_bytes(size: int | None) -> str:
+    if size is None:
+        return "—"
+    if size < 1024:
+        return f"{size} B"
+    value = float(size)
+    for unit in ("KB", "MB", "GB", "TB"):
+        value /= 1024
+        if value < 1024:
+            digits = 0 if value >= 100 else 1 if value >= 10 else 2
+            return f"{value:.{digits}f} {unit}"
+    return f"{value:.1f} PB"
+
+
+def _format_parameters(parameters: dict) -> str:
+    if not parameters:
+        return "defaults"
+    return ", ".join(
+        f"{key}={value if isinstance(value, str) else repr(value)}"
+        for key, value in parameters.items()
+    )
+
+
+def render_pdf(data: dict, *, compress: bool = True) -> bytes:
+    """Render the export data as a PDF document."""
+    buffer = io.BytesIO()
+    styles = _styles()
+    page_width, _ = A4
+    margin = 18 * mm
+    content_width = page_width - 2 * margin
+
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        leftMargin=margin,
+        rightMargin=margin,
+        topMargin=margin,
+        bottomMargin=22 * mm,
+        title=data.get("title") or "Conversation export",
+        author="DNALinux",
+        pageCompression=1 if compress else 0,
+    )
+
+    story: list = []
+    story.append(Paragraph(_escape(data["title"]), styles["Title"]))
+    story.append(
+        Paragraph(
+            _escape(
+                f"Workspace: {data['workspace']} · Exported: "
+                f"{_format_dt(data['exported_at'])}"
+            ),
+            styles["Meta"],
+        )
+    )
+    overview = data.get("overview") or {}
+    story.append(
+        Paragraph(
+            _escape(
+                f"{overview.get('prompts', 0)} prompt(s) · "
+                f"{overview.get('answers', 0)} answer(s) · "
+                f"{overview.get('plans', 0)} result plan(s) · "
+                f"{overview.get('runs', 0)} run(s) · "
+                f"{overview.get('artifacts', 0)} artifact(s)"
+            ),
+            styles["Meta"],
+        )
+    )
+
+    # --- Conversation transcript ---
+    story.append(Paragraph("Conversation", styles["Heading1"]))
+    if not data["messages"]:
+        story.append(Paragraph("This conversation has no messages yet.", styles["Meta"]))
+    for message in data["messages"]:
+        if message["role"] == Message.Role.USER:
+            story.append(
+                Paragraph(
+                    _escape(f"Prompt · {_format_dt(message['created_at'])}"),
+                    styles["Label"],
+                )
+            )
+            content = message["content"] or "(empty prompt)"
+            prompt_box = Table(
+                [[
+                    Paragraph(
+                        _escape(content).replace("\n", "<br/>"),
+                        styles["Prompt"],
+                    )
+                ]],
+                colWidths=[content_width],
+            )
+            prompt_box.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#ecfdf5")),
+                        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#a7f3d0")),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 7),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+                        ("TOPPADDING", (0, 0), (-1, -1), 6),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ]
+                )
+            )
+            story.append(Spacer(1, 3))
+            story.append(prompt_box)
+            story.append(Spacer(1, 6))
+        else:
+            meta = (
+                f"Answer · {message.get('model') or 'assistant'} · "
+                f"{_format_dt(message['created_at'])}"
+            )
+            if message["status"] != Message.Status.COMPLETE:
+                meta += f" · {message['status_label']}"
+            story.append(Paragraph(_escape(meta), styles["Label"]))
+            if message["content"].strip():
+                story.extend(_markdown_flowables(message["content"], styles))
+            else:
+                story.append(
+                    Paragraph(
+                        f"<i>{_escape(message['status_label'])} — no content.</i>",
+                        styles["Meta"],
+                    )
+                )
+            if message.get("error"):
+                story.append(
+                    Paragraph(_escape(f"Error: {message['error']}"), styles["Error"])
+                )
+            story.append(Spacer(1, 6))
+
+    # --- Result summaries ---
+    story.append(Paragraph("Result summaries", styles["Heading1"]))
+    if not data["results"]:
+        story.append(
+            Paragraph(
+                "No analysis plans or runs are linked to this conversation yet.",
+                styles["Meta"],
+            )
+        )
+    for number, result in enumerate(data["results"], start=1):
+        story.append(
+            Paragraph(
+                _escape(f"Result {number}: {result['goal'] or 'Untitled plan'}"),
+                styles["Heading2"],
+            )
+        )
+        story.append(
+            Paragraph(
+                _escape(
+                    f"Plan status: {result['status_label']} · "
+                    f"Created: {_format_dt(result['created_at'])} · "
+                    f"Steps: {len(result['steps'])}"
+                    + (
+                        f" · Catalog: {result['catalog_revision']}"
+                        if result.get("catalog_revision")
+                        else ""
+                    )
+                ),
+                styles["Meta"],
+            )
+        )
+        if result.get("rejection_reason"):
+            story.append(
+                Paragraph(
+                    _escape(f"Rejection reason: {result['rejection_reason']}"),
+                    styles["Meta"],
+                )
+            )
+
+        if result["steps"]:
+            story.append(Paragraph("Planned steps", styles["Heading3"]))
+            for step in result["steps"]:
+                parameters = _format_parameters(step.get("parameters") or {})
+                story.append(
+                    Paragraph(
+                        _inline(
+                            f"**{step['display']}** (`{step['id']}`) — "
+                            f"parameters: {parameters}"
+                        ),
+                        styles["Bullet"],
+                        bulletText=f"{step['index'] + 1}.",
+                    )
+                )
+
+        if not result["runs"]:
+            story.append(
+                Paragraph(
+                    "No runs have been started for this plan.",
+                    styles["Meta"],
+                )
+            )
+            continue
+
+        story.append(Paragraph("Runs and results", styles["Heading3"]))
+        for run in result["runs"]:
+            story.append(
+                Paragraph(
+                    _escape(
+                        f"Run {run['short_id']} — {run['status_label']} · "
+                        f"started {_format_dt(run['started_at'])} · "
+                        f"completed {_format_dt(run['completed_at'])}"
+                    ),
+                    styles["Label"],
+                )
+            )
+            story.append(Paragraph(_escape(run["summary"]), styles["Body"]))
+            if run.get("error"):
+                story.append(
+                    Paragraph(
+                        _escape(
+                            f"Error"
+                            + (f" ({run['failure_stage']})" if run.get("failure_stage") else "")
+                            + f": {run['error']}"
+                        ),
+                        styles["Error"],
+                    )
+                )
+            for step in run["steps"]:
+                details = [
+                    f"**{step['index'] + 1}. {step['tool_display']}** — "
+                    f"{step['status_label']}",
+                ]
+                if step["exit_code"] is not None:
+                    details.append(f"exit {step['exit_code']}")
+                details.append(step["validation_summary"])
+                if step["error"]:
+                    details.append(f"error: {step['error']}")
+                story.append(
+                    Paragraph(
+                        _inline(" · ".join(details)),
+                        styles["Bullet"],
+                        bulletText="•",
+                    )
+                )
+            if run["artifacts"]:
+                story.append(
+                    Paragraph(
+                        _escape(f"Artifacts ({len(run['artifacts'])})"),
+                        styles["Label"],
+                    )
+                )
+                for artifact in run["artifacts"]:
+                    details = [
+                        f"`{artifact['path']}`",
+                        artifact["output_group"] or "output",
+                    ]
+                    if artifact["format"]:
+                        details.append(artifact["format"])
+                    details.append(_format_bytes(artifact["size_bytes"]))
+                    details.append(artifact["validation_summary"])
+                    story.append(
+                        Paragraph(
+                            _inline(" · ".join(details)),
+                            styles["Bullet"],
+                            bulletText="•",
+                        )
+                    )
+            else:
+                story.append(
+                    Paragraph("No artifacts were registered for this run.", styles["Meta"])
+                )
+
+    title = data.get("title") or "Conversation export"
+
+    def draw_footer(canvas, doc_obj):
+        canvas.saveState()
+        canvas.setFont(SANS, 8)
+        canvas.setFillColor(colors.HexColor("#64748b"))
+        footer = f"DNALinux · {title}"
+        max_width = page_width - 2 * margin - 40
+        while footer and canvas.stringWidth(footer, SANS, 8) > max_width:
+            footer = footer[:-2] + "…"
+        canvas.drawString(margin, 12 * mm, footer)
+        canvas.drawRightString(page_width - margin, 12 * mm, f"Page {doc_obj.page}")
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=draw_footer, onLaterPages=draw_footer)
+    return buffer.getvalue()
+
+
+def export_filename(conversation) -> str:
+    slug = slugify(conversation.title or "")
+    if not slug:
+        slug = f"conversation-{str(conversation.id)[:8]}"
+    return f"{slug[:80]}.pdf"
+
+
+def export_conversation_pdf(conversation) -> tuple[bytes, str, str]:
+    """Return (content, content_type, filename) for a PDF export."""
+    data = build_conversation_export(conversation)
+    return render_pdf(data), "application/pdf", export_filename(conversation)

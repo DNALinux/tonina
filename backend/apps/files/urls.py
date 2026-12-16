@@ -7,6 +7,7 @@ from .views import (
     FileContentView,
     FileDetailView,
     FileDownloadView,
+    FileImageView,
     FileListView,
     FileSearchView,
     FileUploadView,
@@ -26,4 +27,5 @@ urlpatterns = [
     path("<uuid:file_id>/", FileDetailView.as_view(), name="file-detail"),
     path("<uuid:file_id>/content/", FileContentView.as_view(), name="file-content"),
     path("<uuid:file_id>/download/", FileDownloadView.as_view(), name="file-download"),
+    path("<uuid:file_id>/image/", FileImageView.as_view(), name="file-image"),
 ]

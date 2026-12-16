@@ -33,9 +33,34 @@ export class ApiError extends Error {
   }
 }
 
+export interface ConversationExport {
+  blob: Blob;
+  filename: string;
+}
+
 function getCookie(name: string): string | null {
   const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
   return match ? decodeURIComponent(match[1]) : null;
+}
+
+
+async function responseError(response: Response): Promise<ApiError> {
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  const error = (
+    payload as { error?: { code?: string; message?: unknown; errors?: unknown } }
+  )?.error;
+  const message = error?.message ?? response.statusText ?? "Request failed.";
+  return new ApiError(
+    response.status,
+    error?.code ?? "http_error",
+    typeof message === "string" ? message : JSON.stringify(message),
+    error?.errors,
+  );
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -57,22 +82,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
 
   if (!response.ok) {
-    let payload: unknown = null;
-    try {
-      payload = await response.json();
-    } catch {
-      payload = null;
-    }
-    const error = (
-      payload as { error?: { code?: string; message?: unknown; errors?: unknown } }
-    )?.error;
-    const message = error?.message ?? response.statusText ?? "Request failed.";
-    throw new ApiError(
-      response.status,
-      error?.code ?? "http_error",
-      typeof message === "string" ? message : JSON.stringify(message),
-      error?.errors,
-    );
+    throw await responseError(response);
   }
 
   if (response.status === 204) return undefined as T;
@@ -193,6 +203,9 @@ export const api = {
   downloadUrl: (workspaceId: string, fileId: string) =>
     `/api/v1/workspaces/${workspaceId}/files/${fileId}/download/`,
 
+  imagePreviewUrl: (workspaceId: string, fileId: string) =>
+    `/api/v1/workspaces/${workspaceId}/files/${fileId}/image/`,
+
   downloadDirUrl: (workspaceId: string, path: string) =>
     `/api/v1/workspaces/${workspaceId}/files/download-dir/?path=${encodeURIComponent(
       path,
@@ -233,6 +246,28 @@ export const api = {
       `/api/v1/workspaces/${workspaceId}/conversations/${conversationId}/regenerate/`,
       { method: "POST" },
     ),
+  exportConversation: async (
+    workspaceId: string,
+    conversationId: string,
+    exportFormat = "pdf",
+  ): Promise<ConversationExport> => {
+    const response = await fetch(
+      `/api/v1/workspaces/${workspaceId}/conversations/${conversationId}/export/?export_format=${encodeURIComponent(
+        exportFormat,
+      )}`,
+      { credentials: "include" },
+    );
+    if (!response.ok) {
+      throw await responseError(response);
+    }
+    const blob = await response.blob();
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const match = disposition.match(/filename="?([^";]+)"?/i);
+    return {
+      blob,
+      filename: match?.[1] ?? `conversation.${exportFormat}`,
+    };
+  },
 
   inferenceStatus: () =>
     request<InferenceStatus>("/api/v1/inference/status/"),

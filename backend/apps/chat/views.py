@@ -1,4 +1,5 @@
 from django.db.models import Count, IntegerField, OuterRef, Q, Subquery
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.response import Response
@@ -6,6 +7,7 @@ from rest_framework.views import APIView
 
 from apps.workspaces.services import workspace_for_user
 
+from .export import export_conversation_pdf
 from .models import Conversation, Message
 from .serializers import (
     ConversationCreateSerializer,
@@ -108,6 +110,39 @@ class ConversationMessagesView(APIView):
         return _run_turn_response(
             conversation, request.user, serializer.validated_data["content"], False
         )
+
+
+class ConversationExportView(APIView):
+    """Export one conversation. PDF is the first supported format."""
+
+    EXPORTERS = {
+        "pdf": export_conversation_pdf,
+    }
+
+    def get(self, request, workspace_id, conversation_id):
+        workspace = workspace_for_user(request.user, workspace_id)
+        conversation = _conversation_for(workspace, conversation_id)
+        export_format = request.query_params.get("export_format", "pdf").strip().lower()
+        exporter = self.EXPORTERS.get(export_format)
+        if exporter is None:
+            supported = ", ".join(sorted(self.EXPORTERS))
+            return Response(
+                {
+                    "error": {
+                        "code": "unsupported_format",
+                        "message": (
+                            f"Unsupported export format {export_format!r}. "
+                            f"Supported formats: {supported}."
+                        ),
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        content, content_type, filename = exporter(conversation)
+        response = HttpResponse(content, content_type=content_type)
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        response["Cache-Control"] = "no-store"
+        return response
 
 
 class RegenerateView(APIView):

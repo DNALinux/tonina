@@ -28,6 +28,7 @@ import {
   statusLabel,
 } from "../lib/phase3";
 import { ChatMessageBubble } from "./ChatMessageBubble";
+import { ExportMenu } from "./ExportMenu";
 import { Button } from "./ui/Button";
 import { Spinner } from "./ui/Spinner";
 
@@ -296,6 +297,11 @@ export function ChatPanel({
             ) : null}
           </div>
         </div>
+        <ExportMenu
+          workspaceId={workspaceId}
+          conversationId={conversationId}
+          disabled={streaming}
+        />
         <Link
           to="/overview"
           className="inline-flex h-8 items-center rounded-md px-2 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"

@@ -1,3 +1,4 @@
+import base64
 import io
 import os
 import zipfile
@@ -286,3 +287,41 @@ def test_download_directory_other_user(other_client, workspace):
         {"path": "data"},
     )
     assert response.status_code == 404
+
+
+PNG_BYTES = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZkXcAAAAASUVORK5CYII="
+)
+JPEG_BYTES = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
+
+
+def image_url(workspace, file_id):
+    return f"/api/v1/workspaces/{workspace.id}/files/{file_id}/image/"
+
+
+def test_image_preview_serves_png_and_jpeg_inline(auth_client, workspace):
+    png = upload(auth_client, workspace, name="plot.png", content=PNG_BYTES).data
+    response = auth_client.get(image_url(workspace, png["file_id"]))
+    assert response.status_code == 200
+    assert response["Content-Type"] == "image/png"
+    assert "inline" in response["Content-Disposition"]
+    assert b"".join(response.streaming_content) == PNG_BYTES
+
+    jpeg = upload(auth_client, workspace, name="plot.jpeg", content=JPEG_BYTES).data
+    response = auth_client.get(image_url(workspace, jpeg["file_id"]))
+    assert response.status_code == 200
+    assert response["Content-Type"] == "image/jpeg"
+    assert b"".join(response.streaming_content) == JPEG_BYTES
+
+
+def test_image_preview_rejects_non_images_and_spoofed_content(auth_client, workspace):
+    text = upload(auth_client, workspace, name="notes.txt", content=b"hello").data
+    assert auth_client.get(image_url(workspace, text["file_id"])).status_code == 415
+
+    spoofed = upload(auth_client, workspace, name="fake.png", content=b"not a png").data
+    assert auth_client.get(image_url(workspace, spoofed["file_id"])).status_code == 415
+
+
+def test_image_preview_other_user(other_client, workspace, auth_client):
+    png = upload(auth_client, workspace, name="plot.png", content=PNG_BYTES).data
+    assert other_client.get(image_url(workspace, png["file_id"])).status_code == 404

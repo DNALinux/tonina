@@ -1,3 +1,5 @@
+import os
+
 from django.http import FileResponse, StreamingHttpResponse
 from django.utils.http import content_disposition_header
 from rest_framework import status
@@ -6,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.workspaces.services import workspace_for_user
+from services.errors import UnsupportedPreview
 from services.paths import canonical_path, display_name, resolve_workspace_path
 
 from .archives import stream_directory_zip
@@ -144,6 +147,41 @@ class FileDownloadView(APIView):
             filename=display_name(file_obj.path),
             content_type="application/octet-stream",
         )
+
+
+_IMAGE_TYPES = {
+    ".png": ("image/png", (b"\x89PNG\r\n\x1a\n",)),
+    ".jpg": ("image/jpeg", (b"\xff\xd8\xff",)),
+    ".jpeg": ("image/jpeg", (b"\xff\xd8\xff",)),
+}
+
+
+class FileImageView(APIView):
+    """Serve PNG/JPEG workspace files inline for safe image previews."""
+
+    def get(self, request, workspace_id, file_id):
+        workspace = workspace_for_user(request.user, workspace_id)
+        file_obj = file_for_workspace(workspace, file_id)
+        extension = os.path.splitext(file_obj.path)[1].lower()
+        image_type = _IMAGE_TYPES.get(extension)
+        if image_type is None:
+            raise UnsupportedPreview("Only PNG and JPEG images can be previewed.")
+        content_type, magic_values = image_type
+        _, host = resolve_workspace_path(
+            workspace, file_obj.path, allow_empty=False, must_exist=True
+        )
+        with open(host, "rb") as handle:
+            header = handle.read(8)
+        if not any(header.startswith(magic) for magic in magic_values):
+            raise UnsupportedPreview("File content does not match its image type.")
+        response = FileResponse(
+            open(host, "rb"),
+            as_attachment=False,
+            filename=display_name(file_obj.path),
+            content_type=content_type,
+        )
+        response["Cache-Control"] = "private, max-age=60"
+        return response
 
 
 class FileSearchView(APIView):

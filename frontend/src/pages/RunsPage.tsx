@@ -1,20 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Download, PlayCircle, Square } from "lucide-react";
+import {
+  AlertTriangle,
+  Download,
+  Image as ImageIcon,
+  PlayCircle,
+  Square,
+  ZoomIn,
+} from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
-import type { RunStep } from "../lib/types";
+import type { RunArtifact, RunStep } from "../lib/types";
 import { useCurrentWorkspace } from "../hooks/useWorkspaces";
 import { useRunSocket } from "../hooks/useRunSocket";
 import type { ChatSocketEvent } from "../hooks/useChatSocket";
 import {
   canonicalPath,
+  isImageArtifact,
   isRunActive,
   runStatusTone,
   statusLabel,
   validationSummary,
 } from "../lib/phase3";
 import { formatBytes, formatDate } from "../lib/format";
+import { ImagePreviewDialog } from "../components/ImagePreviewDialog";
 import { PageCloseLink } from "../components/PageCloseLink";
 import { Button } from "../components/ui/Button";
 import { Spinner } from "../components/ui/Spinner";
@@ -69,6 +78,47 @@ function StepCard({ step, liveLog }: { step: RunStep; liveLog: string }) {
   );
 }
 
+function ArtifactThumbnail({
+  workspaceId,
+  artifact,
+  onOpen,
+}: {
+  workspaceId: string;
+  artifact: RunArtifact;
+  onOpen: () => void;
+}) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`Open image preview for ${canonicalPath(artifact.path)}`}
+      title="Open image preview"
+      className="group relative block h-16 w-16 shrink-0 overflow-hidden rounded-md border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+    >
+      {failed ? (
+        <span className="flex h-full w-full items-center justify-center text-slate-400">
+          <ImageIcon className="h-5 w-5" />
+        </span>
+      ) : (
+        <img
+          src={api.imagePreviewUrl(workspaceId, artifact.file_id)}
+          alt=""
+          loading="lazy"
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover"
+        />
+      )}
+      <span className="absolute inset-0 flex items-center justify-center bg-slate-950/0 opacity-0 transition group-hover:bg-slate-950/35 group-hover:opacity-100">
+        <ZoomIn className="h-5 w-5 text-white drop-shadow" />
+      </span>
+      <span className="absolute bottom-1 right-1 rounded bg-slate-950/70 p-0.5 text-white shadow">
+        <ZoomIn className="h-3 w-3" />
+      </span>
+    </button>
+  );
+}
+
 export function RunsPage() {
   const queryClient = useQueryClient();
   const { current } = useCurrentWorkspace();
@@ -76,6 +126,7 @@ export function RunsPage() {
   const requestedRun = searchParams.get("run");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [liveLogs, setLiveLogs] = useState<Record<string, string>>({});
+  const [imagePreview, setImagePreview] = useState<RunArtifact | null>(null);
 
   const runs = useQuery({
     queryKey: ["runs", current?.id],
@@ -319,6 +370,13 @@ export function RunsPage() {
                         key={artifact.id}
                         className="flex items-center gap-2 rounded border border-slate-200 px-2 py-1.5 text-[11px] dark:border-slate-800"
                       >
+                        {isImageArtifact(artifact.path, artifact.format) ? (
+                          <ArtifactThumbnail
+                            workspaceId={current.id}
+                            artifact={artifact}
+                            onOpen={() => setImagePreview(artifact)}
+                          />
+                        ) : null}
                         <span className="min-w-0 flex-1">
                           <span className="mono block truncate text-slate-700 dark:text-slate-200">
                             {canonicalPath(artifact.path)}
@@ -328,6 +386,15 @@ export function RunsPage() {
                             {artifact.format || "file"}
                           </span>
                         </span>
+                        {isImageArtifact(artifact.path, artifact.format) ? (
+                          <button
+                            type="button"
+                            onClick={() => setImagePreview(artifact)}
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                          >
+                            <ZoomIn className="h-3.5 w-3.5" /> Preview
+                          </button>
+                        ) : null}
                         <a
                           href={api.downloadUrl(current.id, artifact.file_id)}
                           className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200"
@@ -352,6 +419,12 @@ export function RunsPage() {
           )}
         </main>
       </div>
+      <ImagePreviewDialog
+        open={Boolean(imagePreview)}
+        workspaceId={current.id}
+        artifact={imagePreview}
+        onClose={() => setImagePreview(null)}
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     ConversationDetailView,
+    ConversationExportView,
     ConversationListCreateView,
     ConversationMessagesView,
     RegenerateView,
@@ -18,6 +19,11 @@ urlpatterns = [
         "<uuid:conversation_id>/messages/",
         ConversationMessagesView.as_view(),
         name="conversation-messages",
+    ),
+    path(
+        "<uuid:conversation_id>/export/",
+        ConversationExportView.as_view(),
+        name="conversation-export",
     ),
     path(
         "<uuid:conversation_id>/regenerate/",

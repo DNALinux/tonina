@@ -10,9 +10,18 @@ interface ModalProps {
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  size?: "default" | "wide" | "screen";
 }
 
-export function Modal({ open, title, onClose, children, footer, wide }: ModalProps) {
+export function Modal({
+  open,
+  title,
+  onClose,
+  children,
+  footer,
+  wide,
+  size,
+}: ModalProps) {
   useEffect(() => {
     if (!open) return;
     const handler = (event: KeyboardEvent) => {
@@ -36,7 +45,11 @@ export function Modal({ open, title, onClose, children, footer, wide }: ModalPro
         aria-label={title}
         className={cn(
           "w-full rounded-lg border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900",
-          wide ? "max-w-3xl" : "max-w-md",
+          size === "screen"
+            ? "max-w-[min(96vw,1500px)]"
+            : size === "wide" || wide
+              ? "max-w-3xl"
+              : "max-w-md",
         )}
         onMouseDown={(event) => event.stopPropagation()}
       >

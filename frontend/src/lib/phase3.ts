@@ -1,5 +1,7 @@
 import type { RunStatus, RunStep } from "./types";
 
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg"]);
+
 const LABELS: Record<string, string> = {
   queued: "Queued",
   claimed: "Claimed",
@@ -61,4 +63,10 @@ export function formatParameters(parameters: Record<string, unknown>): string {
   const entries = Object.entries(parameters ?? {});
   if (entries.length === 0) return "defaults";
   return entries.map(([key, value]) => `${key}=${JSON.stringify(value)}`).join(", ");
+}
+
+export function isImageArtifact(path: string, format?: string): boolean {
+  const extension = path.split(".").pop()?.toLowerCase() ?? "";
+  const declaredFormat = (format ?? "").toLowerCase();
+  return IMAGE_EXTENSIONS.has(extension) || IMAGE_EXTENSIONS.has(declaredFormat);
 }

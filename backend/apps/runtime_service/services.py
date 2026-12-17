@@ -160,11 +160,16 @@ def process_step(step_id, client: PodmanClient | None = None) -> None:
         if not client.image_exists(ref):
             client.pull(ref)
         client.verify_architecture(ref)
-        digest = client.resolve_digest(ref)
-        if step.tool_version.image_digest and digest != step.tool_version.image_digest:
-            raise PodmanError(
-                "Resolved image digest does not match the catalog pin; refusing to run."
-            )
+        resolved_digests = client.resolve_digests(ref)
+        pinned = step.tool_version.image_digest
+        if pinned:
+            if pinned not in resolved_digests:
+                raise PodmanError(
+                    "Resolved image digest does not match the catalog pin; refusing to run."
+                )
+            digest = pinned
+        else:
+            digest = resolved_digests[0]
         step.image_digest = digest
         step.save(update_fields=["image_digest"])
 

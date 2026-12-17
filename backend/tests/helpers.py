@@ -110,8 +110,11 @@ class FakePodmanClient:
     def verify_architecture(self, ref: str) -> str:
         return "arm64"
 
+    def resolve_digests(self, ref: str) -> list[str]:
+        return [self.digests.get(ref) or self.digest or "sha256:unknown"]
+
     def resolve_digest(self, ref: str) -> str:
-        return self.digests.get(ref) or self.digest or "sha256:unknown"
+        return self.resolve_digests(ref)[0]
 
     def run_container(self, **kwargs) -> ContainerResult:
         self.runs.append(kwargs)

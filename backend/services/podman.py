@@ -67,12 +67,20 @@ class PodmanClient:
             raise PodmanError(result.stderr.strip() or f"Could not pull {ref}")
         return self.inspect_image(ref)
 
-    def resolve_digest(self, ref: str) -> str:
+    def resolve_digests(self, ref: str) -> list[str]:
+        """Return every repository digest Podman recorded for the image.
+
+        Pulled multi-arch images record both the index digest and the
+        platform manifest digest; their order is not guaranteed.
+        """
         info = self.inspect_image(ref)
         digests = info.get("RepoDigests") or []
         if not digests:
             raise PodmanError(f"No repository digest recorded for {ref}")
-        return digests[0].split("@", 1)[-1]
+        return [entry.split("@", 1)[-1] for entry in digests]
+
+    def resolve_digest(self, ref: str) -> str:
+        return self.resolve_digests(ref)[0]
 
     def verify_architecture(self, ref: str) -> str:
         info = self.inspect_image(ref)

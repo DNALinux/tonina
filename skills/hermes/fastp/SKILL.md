@@ -12,6 +12,8 @@ metadata:
 
 # Fastp Preprocessing
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Fastp performs adapter trimming, quality filtering, and quality control in a single pass. Designed for Illumina short reads (NovaSeq, MGI). For long reads (Nanopore, PacBio), use fastplong instead.
 
 ## When to Use

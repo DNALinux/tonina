@@ -5,12 +5,14 @@ version: 1.2.0
 platforms: [linux]
 metadata:
   hermes:
-    tags: [bioinformatics, scrna-seq, seurat, r, 10x, qc, docker]
+    tags: [bioinformatics, scrna-seq, seurat, r, 10x, qc, podman]
     category: bioinformatics
     requires_toolsets: [terminal]
 ---
 
 # Seurat Load + Cell-Level QC (Actions 1-3)
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 Loads the processed 10x trio (features/barcodes/matrix) for each sample declared in a manifest, creates one Seurat object per condition, applies import filters and cell-level QC (gene-count band + mitochondrial %), and writes one QC'd `.rds` per condition. Everything runs inside the `dnalinux/scrnaseq_r_workflow` container; the host only holds data, the manifest, and results.
 
@@ -22,7 +24,7 @@ Companion code: `scripts/actions_1_to_3.R` (shipped with this skill).
 
 **Input requirements:**
 - One 10x trio (`*_features.tsv.gz`, `*_barcodes.tsv.gz`, `*_matrix.mtx.gz`) per condition, present in the data directory. Any file names work — they are declared in the manifest, not assumed.
-- Docker with the `dnalinux/scrnaseq_r_workflow:latest` image available (`docker pull` it or build from `scrnaseq_r_workflow/1.0.0/Dockerfile`)
+- Podman (or Docker) with the `dnalinux/scrnaseq_r_workflow:latest` image available (`podman pull` it or build from `scrnaseq_r_workflow/1.0.0/Dockerfile`)
 - A host data directory to mount as `/data`
 
 **Appropriate scenarios:**
@@ -103,14 +105,14 @@ These are **study parameters, not universal defaults** — on a new dataset they
 ### 5. Run Actions 1-3
 
 ```bash
-docker run --rm -v "$DATA_DIR":/data \
+podman run --rm -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript /data/actions_1_to_3.R
 ```
 
 With user-confirmed overrides (example: `MIN_CELLS=5`, `MIN_FEAT=400`):
 
 ```bash
-docker run --rm -e MIN_CELLS=5 -e MIN_FEAT=400 \
+podman run --rm -e MIN_CELLS=5 -e MIN_FEAT=400 \
   -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript /data/actions_1_to_3.R
 ```
@@ -134,7 +136,7 @@ DONE: actions 1-3 complete for 2 sample(s)
 ## Pitfalls
 
 **Override did not take effect:**
-The log's first line is the audit trail — `PARAMS` shows exactly what was applied. `-e` flags must come **before** the image name in `docker run`; anything after the image name is treated as arguments to `Rscript`, not as environment for the script's parameter readers.
+The log's first line is the audit trail — `PARAMS` shows exactly what was applied. `-e` flags must come **before** the image name in `podman run`; anything after the image name is treated as arguments to `Rscript`, not as environment for the script's parameter readers.
 
 **Manifest parse problems (`undefined columns selected`, wrong splits):**
 The file must be TAB-separated with the exact header `condition TAB features TAB barcodes TAB matrix`. Use the `printf` form, not spaces.
@@ -159,7 +161,7 @@ done
 Validate content inside the container (self-contained one-shot check):
 
 ```bash
-docker run --rm -v "$DATA_DIR":/data \
+podman run --rm -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript -e '
     library(Seurat)
     files <- list.files("/data", pattern = "_qc\\.rds$", full.names = TRUE)
@@ -187,7 +189,7 @@ Pass criteria: one `PASS` line per manifest row, each showing `percent.mito < 10
 | Invocation | `Rscript /data/actions_1_to_3.R` | runs headless |
 | Script source | `scripts/actions_1_to_3.R` | ships with the skill; copy to the data dir |
 | Study-parameter gate | step 4 | agent presents defaults (3 / 500 / 500 / 5000 / 10 / `^MT-`), user confirms or overrides |
-| Overrides | `-e MIN_CELLS=5 -e MIN_FEAT=400 ...` | docker env vars; unset vars fall back to script defaults; effective set echoed as the `PARAMS` log line |
+| Overrides | `-e MIN_CELLS=5 -e MIN_FEAT=400 ...` | container env vars; unset vars fall back to script defaults; effective set echoed as the `PARAMS` log line |
 | Outputs | `<condition>_qc.rds` per manifest row, `sessionInfo_qc.txt` | state after Action 3 (pre-normalization) |
 
 ## Citation

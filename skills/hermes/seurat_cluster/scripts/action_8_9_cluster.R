@@ -8,11 +8,11 @@
 #          tsne_condition.png, resolution_scan.csv, cluster_sizes.csv,
 #          sessionInfo_cluster.txt
 #
-# Parameters via environment variables (docker run -e NAME=value):
+# Parameters via environment variables (podman run -e NAME=value):
 #   NPCS (50), CLUSTER_DIMS ("1:35"), TSNE_DIMS ("1:35"),
 #   RES_GRID ("0.2,0.3,0.4,0.6,0.8,1.0"), TARGET_CLUSTERS (13), TSNE_PERPLEXITY (30)
 #
-#   docker run --rm --memory="16g" -v "$DATA_DIR":/data \
+#   podman run --rm --memory="16g" -v "$DATA_DIR":/data \
 #     dnalinux/scrnaseq_r_workflow:latest Rscript /data/action_8_9_cluster.R
 
 library(Seurat)
@@ -21,7 +21,7 @@ library(ggplot2)   # required for ggsave(): Seurat does NOT attach it
 
 msg <- function(...) message(sprintf(...))
 
-# ---- Parameters (defaults; overridable via docker run -e NAME=value) -------
+# ---- Parameters (defaults; overridable via podman run -e NAME=value) -------
 DATA_DIR <- "/data"
 RDS_IN   <- file.path(DATA_DIR, "integrated.rds")
 

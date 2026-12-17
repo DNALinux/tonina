@@ -12,6 +12,8 @@ metadata:
 
 # Primer3 PCR Primer Design
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Primer3 is the industry-standard software for designing PCR primers. It takes a DNA template sequence and designs optimal primer pairs based on thermodynamic properties, GC content, and user-specified constraints.
 
 ## When to Use
@@ -64,7 +66,7 @@ PRIMER_EXPLAIN_FLAG=1
 ### 2. Run Primer3
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/primer3:2.6.1 /bin/bash -c \
+podman run --network=none -v $(pwd):/ftmp dnalinux/primer3:2.6.1 /bin/bash -c \
   "cd /ftmp/ && primer3_core < /ftmp/inputfile"
 ```
 

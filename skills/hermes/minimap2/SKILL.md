@@ -12,6 +12,8 @@ metadata:
 
 # Minimap2 Alignment
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Minimap2 is a versatile sequence alignment program that maps DNA or mRNA sequences against a large reference genome or other sequences. It supports long reads (Oxford Nanopore, PacBio), short reads (Illumina), and assembly-to-assembly alignment.
 
 ## When to Use
@@ -48,31 +50,31 @@ Minimap2 uses presets to optimize alignment parameters. Almost every run should 
 
 ### 2. Align reads to reference
 
-The Docker container mounts your current directory to `/ftmp`. All file paths in examples are relative to `/ftmp/`.
+The container mounts your current directory to `/ftmp`. All file paths in examples are relative to `/ftmp/`.
 
 Minimap2 transparently reads gzipped FASTA and FASTQ - no need to decompress first.
 
 **PAF output (no base-level alignment):**
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
+podman run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
   -x map-ont -t 8 /ftmp/reference.fna /ftmp/query.fastq.gz > mapping.paf
 ```
 
 **PAF with CIGAR:**
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
+podman run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
   -cx map-ont -t 8 /ftmp/reference.fna /ftmp/query.fastq.gz > align.paf
 ```
 
 **SAM output:**
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
+podman run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
   -ax map-ont -t 8 /ftmp/reference.fna /ftmp/query.fastq.gz > alignment.sam
 ```
 
 **SAM piped to samtools for sorted BAM:**
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
+podman run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
   -ax map-ont -t 8 /ftmp/reference.fna /ftmp/query.fastq.gz | \
   samtools sort -@ 4 -o alignment.bam -
 samtools index alignment.bam
@@ -80,7 +82,7 @@ samtools index alignment.bam
 
 **Short-read paired-end Illumina:**
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
+podman run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
   -ax sr -t 8 /ftmp/reference.fna /ftmp/R1.fastq.gz /ftmp/R2.fastq.gz | \
   samtools sort -@ 4 -o illumina.bam -
 ```
@@ -90,14 +92,14 @@ docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
 For large references, build the index once and reuse it. **Pass the same preset when building the index** since indexing parameters are baked in:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
+podman run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
   -x map-ont -d /ftmp/ref-ont.mmi /ftmp/reference.fna
 ```
 
 Then use the index in place of the FASTA:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
+podman run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest \
   -ax map-ont -t 8 /ftmp/ref-ont.mmi /ftmp/query.fastq.gz > alignment.sam
 ```
 

@@ -5,16 +5,18 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
     install:
       - id: apt
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
 ---
 
 # Clustal Omega Multiple Sequence Alignment Skill Given One File With Un-aligned Or Aligned Sequences
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 This skill generates high-quality Multiple Sequence Alignments (MSAs) of proteins, DNA, or RNA by executing Clustal Omega. It scales efficiently from a few sequences up to massive datasets using the mBed guide tree algorithm.
 
@@ -53,10 +55,10 @@ b. **Validate arguments and fill missing inputs:**
 c. **Determine optional flags based on user request:**
    - Append any requested optional parameters (e.g., `--infmt`, `--outfmt`, `--iter`, `--guidetree-out`, `--distmat-out`, `--dealign`, `--seqtype`) from **Additional Useful Parameters**.
 
-d. **Substitute all extracted variables and run the Docker command:**
+d. **Substitute all extracted variables and run the Podman command:**
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/clustalo \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/clustalo \
 clustalo \
 -i <INPUT_FILE> \
 -o <OUTPUT_FILE> \
@@ -94,7 +96,7 @@ These can be added to the `clustalo` command:
 **Example with (`--infmt`), (`--outfmt`), (`--iter`), (`--guidetree-out`), and(`--distmat-out`) :**
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/clustalo \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/clustalo \
   clustalo \
   -i unaligned_seqs.phy \
   -o alignment.phy \

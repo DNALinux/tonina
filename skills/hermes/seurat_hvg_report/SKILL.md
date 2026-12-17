@@ -5,12 +5,14 @@ version: 1.0.0
 platforms: [linux]
 metadata:
   hermes:
-    tags: [bioinformatics, scrna-seq, seurat, r, hvg, reporting, visualization, docker]
+    tags: [bioinformatics, scrna-seq, seurat, r, hvg, reporting, visualization, podman]
     category: bioinformatics
     requires_toolsets: [terminal]
 ---
 
 # Seurat HVG Report (Action 5 verification & reporting)
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 Reads each `<condition>_norm.rds` (which already carries a VST-selected variable-feature set), and produces: a ranked HVG table with VST statistics per condition, VariableFeaturePlot PNGs (plain + labeled), and a cross-condition membership matrix showing which genes are shared vs condition-unique. Purely a reporting/verification step — it does not recompute anything.
 
@@ -23,7 +25,7 @@ Companion code: `scripts/action_5_hvg_report.R` (shipped with this skill).
 **Input requirements:**
 - `<condition>_norm.rds` objects in the data directory, created by `seurat-normalize-hvg` (each must have a non-empty variable-feature set)
 - `samples.tsv` manifest still present (defines the conditions)
-- Docker with the `dnalinux/scrnaseq_r_workflow:latest` image available
+- Podman (or Docker) with the `dnalinux/scrnaseq_r_workflow:latest` image available
 - A host data directory to mount as `/data`
 
 **Appropriate scenarios:**
@@ -66,14 +68,14 @@ Present the report knobs, then ask e.g.: *"Keep the report defaults, or change a
 ### 4. Run the report
 
 ```bash
-docker run --rm -v "$DATA_DIR":/data \
+podman run --rm -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript /data/action_5_hvg_report.R
 ```
 
 With a user-confirmed override (example: label the top 15 genes):
 
 ```bash
-docker run --rm -e TOP_N_LABELS=15 \
+podman run --rm -e TOP_N_LABELS=15 \
   -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript /data/action_5_hvg_report.R
 ```
@@ -124,7 +126,7 @@ done
 Content check inside the container:
 
 ```bash
-docker run --rm -v "$DATA_DIR":/data \
+podman run --rm -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript -e '
     library(Seurat)
     files <- list.files("/data", pattern = "_norm\\.rds$", full.names = TRUE)

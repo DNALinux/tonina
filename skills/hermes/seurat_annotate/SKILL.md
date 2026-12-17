@@ -5,12 +5,14 @@ version: 1.1.0
 platforms: [linux]
 metadata:
   hermes:
-    tags: [bioinformatics, scrna-seq, seurat, r, annotation, markers, docker]
+    tags: [bioinformatics, scrna-seq, seurat, r, annotation, markers, podman]
     category: bioinformatics
     requires_toolsets: [terminal]
 ---
 
 # Seurat Cell-Type Annotation (Action 10)
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 Scores known marker programs per cluster and assigns candidate cell-type labels to the integrated object. Marker sets are declared in a file, not hardcoded, so the skill stays reusable across tissues. Weak or conflicting labels are flagged for review rather than forced.
 
@@ -25,7 +27,7 @@ Knowledge content shipped with this skill: `references/markers-skin.tsv` — a v
 **Input requirements:**
 - `integrated_clustered.rds` in the data directory, created by `seurat-cluster`
 - `markers.tsv` in the data directory declaring the marker sets (columns: `set`, `gene`)
-- Docker with the `dnalinux/scrnaseq_r_workflow:latest` image available
+- Podman (or Docker) with the `dnalinux/scrnaseq_r_workflow:latest` image available
 
 **Appropriate scenarios:**
 - Labeling cell clusters using known marker panels
@@ -135,7 +137,7 @@ The agent should also show the user the marker sets loaded from `markers.tsv` an
 ### 5. Run Action 10
 
 ```bash
-docker run --rm -v "$DATA_DIR":/data \
+podman run --rm -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript /data/action_10_annotate.R
 ```
 
@@ -181,7 +183,7 @@ ls -lh "$DATA_DIR"/integrated_annotated.rds \
 Content check inside the container (self-contained one-shot):
 
 ```bash
-docker run --rm -v "$DATA_DIR":/data \
+podman run --rm -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript -e '
     library(Seurat)
     o <- readRDS("/data/integrated_annotated.rds")

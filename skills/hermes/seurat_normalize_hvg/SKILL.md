@@ -5,12 +5,14 @@ version: 1.0.0
 platforms: [linux]
 metadata:
   hermes:
-    tags: [bioinformatics, scrna-seq, seurat, r, normalization, hvg, docker]
+    tags: [bioinformatics, scrna-seq, seurat, r, normalization, hvg, podman]
     category: bioinformatics
     requires_toolsets: [terminal]
 ---
 
 # Seurat Normalize + Variable Features (Actions 4-5)
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 For each condition produced by `seurat-load-qc`: normalizes library size per cell (LogNormalize, scale factor 10,000) into a new `data` layer, then identifies highly variable genes with the VST method. Writes one normalized, HVG-annotated `.rds` per condition.
 
@@ -23,7 +25,7 @@ Companion code: `scripts/actions_4_to_5.R` (shipped with this skill).
 **Input requirements:**
 - `<condition>_qc.rds` objects in the data directory (one per manifest row), created by `seurat-load-qc`
 - `samples.tsv` manifest still present (defines which conditions to process)
-- Docker with the `dnalinux/scrnaseq_r_workflow:latest` image available
+- Podman (or Docker) with the `dnalinux/scrnaseq_r_workflow:latest` image available
 - A host data directory to mount as `/data`
 
 **Appropriate scenarios:**
@@ -72,14 +74,14 @@ Present this table, then ask e.g.: *"These are the normalization and variable-fe
 ### 4. Run Actions 4-5
 
 ```bash
-docker run --rm -v "$DATA_DIR":/data \
+podman run --rm -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript /data/actions_4_to_5.R
 ```
 
 With user-confirmed overrides (example: `NFEATURES=1500`):
 
 ```bash
-docker run --rm -e NFEATURES=1500 \
+podman run --rm -e NFEATURES=1500 \
   -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript /data/actions_4_to_5.R
 ```
@@ -106,7 +108,7 @@ The manifest references a condition whose QC object is absent — run `seurat-lo
 VST runs on the normalized `data` layer. These inputs come pre-QC'd but unnormalized *by design*; this script always normalizes first. Handing it an already-integrated object (with an `integrated` assay) instead of a per-sample QC object is the usual cause of confusing output.
 
 **Override did not take effect:**
-The log's first line is the audit trail — `PARAMS` shows exactly what was applied. `-e` flags must come before the image name in `docker run`; flags placed after the image name are passed to `Rscript` as arguments and do not reach the parameter readers.
+The log's first line is the audit trail — `PARAMS` shows exactly what was applied. `-e` flags must come before the image name in `podman run`; flags placed after the image name are passed to `Rscript` as arguments and do not reach the parameter readers.
 
 **`nfeatures` larger than the gene set:**
 If `NFEATURES` exceeds the number of genes with valid VST estimates, Seurat returns fewer HVGs than requested; the per-sample `HVG` log lines make this visible.
@@ -125,7 +127,7 @@ done
 Validate content inside the container (self-contained one-shot check):
 
 ```bash
-docker run --rm -v "$DATA_DIR":/data \
+podman run --rm -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript -e '
     library(Seurat)
     files <- list.files("/data", pattern = "_norm\\.rds$", full.names = TRUE)

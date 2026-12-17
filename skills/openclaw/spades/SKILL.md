@@ -5,16 +5,18 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
     install:
       - id: apt
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
 ---
 
 # SPAdes Skill
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 SPAdes is a genome assembly software used in bioinformatics.
 
@@ -44,7 +46,7 @@ This is the most common use case with standard Illumina paired-end reads:
 
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py -1 /ftmp/reads_R1.fastq.gz -2 /ftmp/reads_R2.fastq.gz -o /ftmp/output_directory
+podman run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py -1 /ftmp/reads_R1.fastq.gz -2 /ftmp/reads_R2.fastq.gz -o /ftmp/output_directory
 ```
 
 - `-1`: Forward reads
@@ -55,7 +57,7 @@ docker run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py -1 /ftmp/rea
 Using both paired-end and mate-pair libraries for better scaffolding:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py \
+podman run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py \
   --pe1-1 /ftmp/pe_reads_R1.fastq.gz --pe1-2 /ftmp/pe_reads_R2.fastq.gz \
   --mp1-1 /ftmp/mp_reads_R1.fastq.gz --mp1-2 /ftmp/mp_reads_R2.fastq.gz \
   -o /ftmp/output_directory
@@ -69,7 +71,7 @@ docker run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py \
 For single-cell sequencing data with MDA bias correction:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py --sc -1 /ftmp/sc_reads_R1.fastq.gz -2 /ftmp/sc_reads_R2.fastq.gz -o /ftmp/sc_output
+podman run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py --sc -1 /ftmp/sc_reads_R1.fastq.gz -2 /ftmp/sc_reads_R2.fastq.gz -o /ftmp/sc_output
 ```
 
 - `--sc`: Activates single-cell mode (SC-SPAdes)
@@ -79,7 +81,7 @@ docker run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py --sc -1 /ftm
 Combining Illumina short reads with PacBio or Nanopore long reads:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py \
+podman run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py \
   -1 /ftmp/illumina_R1.fastq.gz -2 /ftmp/illumina_R2.fastq.gz \
   --pacbio /ftmp/pacbio_reads.fastq.gz \
   -o /ftmp/hybrid_output
@@ -88,7 +90,7 @@ docker run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py \
 Or with Nanopore:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py \
+podman run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py \
   -1 /ftmp/illumina_R1.fastq.gz -2 /ftmp/illumina_R2.fastq.gz \
   --nanopore /ftmp/nanopore_reads.fastq.gz \
   -o /ftmp/hybrid_output
@@ -121,7 +123,7 @@ You can add these to any command:
 **Example with common parameters (bacterial isolate):**
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py \
+podman run --network=none -v $(pwd):/ftmp dnalinux/spades spades.py \
   -1 /ftmp/reads_R1.fastq.gz -2 /ftmp/reads_R2.fastq.gz \
   -o /ftmp/output_directory \
   -t 16 \

@@ -5,16 +5,18 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
     install:
       - id: apt
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
 ---
 
 # Tabix – Generic Indexer For TAB-delimited Genome Position Files
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 This skill indexes bgzipped TAB-delimited genome position files and queries them by genomic region.
 
@@ -66,7 +68,7 @@ d. **Determine optional flags based on user request:**
 This step creates an index file (`<INPUT_FILE>.tbi` or `<INPUT_FILE>.csi`). After indexing, tabix can quickly retrieve data lines overlapping regions specified in the format `chr:beginPos-endPos`. (Coordinates are 1-based and inclusive.)
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
 tabix \
 --force \
 --threads $(nproc) \
@@ -79,7 +81,7 @@ tabix \
 ### Step 2: Querying with index file
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
 tabix \
 <INPUT_FILE> \
 <REGIONS>
@@ -107,7 +109,7 @@ These can be added to the `tabix` command:
 **Example with (`--csi`) and (`--preset`):**
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
   tabix \
   --csi \
   --force \
@@ -119,7 +121,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
 **Example with (`--list-chroms`):**
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
   tabix \
   --list-chroms <INPUT_FILE>
 ```
@@ -127,7 +129,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
 **Example with (`--print-header`):**
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
   tabix \
   --print-header <INPUT_FILE>
 ```

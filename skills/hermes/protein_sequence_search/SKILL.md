@@ -16,6 +16,8 @@ metadata:
 
 # Protein Sequence Search
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Three ways to relate a protein sequence to others:
 
 - **MMseqs2** via the ColabFold API — fast homology search across UniRef and UniProtKB, the usual first choice
@@ -51,7 +53,7 @@ MMseqs2 is dramatically faster than BLAST and usually finds the same homologs. R
 The query is a FASTA file or a raw sequence string:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/protein_sequence_similarity_search/scripts/mmseqs2_search.py \
   /ftmp/query.fasta -o /ftmp/hits.md
 ```
@@ -59,7 +61,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 Add `--json` to also save the raw hits, and `--include-mgnify` to include the environmental database:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/protein_sequence_similarity_search/scripts/mmseqs2_search.py \
   /ftmp/query.fasta -o /ftmp/hits.md -j /ftmp/hits.json --include-mgnify
 ```
@@ -69,7 +71,7 @@ The Markdown output is a ranked table of hits with identity, E-value, coverage a
 ### 2. BLAST — sensitive search
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/protein_sequence_similarity_search/scripts/uniprot_blast.py \
   /ftmp/query.fasta -o /ftmp/blast.md
 ```
@@ -77,7 +79,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 Restrict the databases searched with `--databases`:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/protein_sequence_similarity_search/scripts/uniprot_blast.py \
   /ftmp/query.fasta -o /ftmp/blast.md --databases uniprotkb,uniprotkb_swissprot
 ```
@@ -87,7 +89,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 The input FASTA must contain **at least two** sequences:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/protein_sequence_msa/scripts/msa_align.py \
   /ftmp/family.fasta -o /ftmp/alignment.fasta
 ```
@@ -115,7 +117,7 @@ Use `--dry-run` to inspect the request payload without submitting a job.
 A successful MMseqs2 search ends with a hits table — the file exists and is non-empty:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/protein_sequence_similarity_search/scripts/mmseqs2_search.py \
   /ftmp/query.fasta -o /ftmp/hits.md \
   && tail -5 /ftmp/hits.md
@@ -124,7 +126,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 A Clustal Omega alignment is a FASTA with one aligned block per sequence, so the first record's header is followed by sequence lines of equal length:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/protein_sequence_msa/scripts/msa_align.py \
   /ftmp/family.fasta -o /ftmp/alignment.fasta \
   && grep -c '^>' /ftmp/alignment.fasta

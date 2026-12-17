@@ -5,13 +5,13 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker", "unzip"]
+      bins: ["podman", "unzip"]
     install:
-      - id: apt-docker
+      - id: apt-podman
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
       - id: apt-unzip
         kind: apt
         package: unzip
@@ -26,32 +26,34 @@ metadata:
 
 # NCBI Datasets
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 NCBI Datasets is a CLI for searching NCBI and downloading genomes, genes, proteins, RNAs, annotations and taxonomy data. It exposes two binaries: `datasets` (search/download) and `dataformat` (convert the bundled JSONL reports into TSV/CSV).
 
-This skill targets the `dnalinux/ncbi-datasets:latest` docker image. The container needs internet access (default Docker networking is fine - do **not** pass `--network=host` or `--network=none`).
+This skill targets the `dnalinux/ncbi-datasets:latest` container image. The container needs internet access (default container networking is fine - do **not** pass `--network=host` or `--network=none`).
 
 ## Datasets Usage
 
-When the user needs to download a genome, use the ncbi-datasets docker container.
+When the user needs to download a genome, use the ncbi-datasets container.
 
 If the user provides a genome accession, download it directly:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
   /datasets download genome accession GCA_000005845.2 --filename /ftmp/GCA_000005845.2.zip
 ```
 
 If the user provides a genome name, find the accession first with the `summary` subcommand:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
   /datasets summary genome taxon 'Escherichia coli' --reference
 ```
 
 `summary` returns JSON. Pipe it through `jq` to extract a single field, e.g. the first reported accession:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
   /datasets summary genome taxon 'Escherichia coli' --reference \
   | jq -r '.reports[0].accession'
 ```
@@ -63,7 +65,7 @@ If there are multiple genomes that match the name, ask the user which one to dow
 If the user provided an ambiguous name, like "E. coli", you will get a list of candidate taxids:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
   /datasets summary genome taxon 'E. coli' --reference
 ```
 
@@ -92,7 +94,7 @@ In this case, ask the user which taxon they want, then re-run with the unambiguo
 By default `datasets download genome` only includes the genome FASTA. To include annotations or proteins, pass a comma-separated `--include` list:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
   /datasets download genome accession GCF_000005845.2 \
   --include genome,gff3,protein,cds \
   --filename /ftmp/ecoli.zip
@@ -105,11 +107,11 @@ Common `--include` values: `genome`, `rna`, `protein`, `cds`, `gff3`, `gtf`, `gb
 For very large datasets (e.g. the human reference) prefer the two-step dehydrated workflow, which downloads only metadata first and then fetches sequence data over HTTPS in parallel:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
   /datasets download genome accession GCF_000001405.40 \
   --dehydrated --filename /ftmp/human.zip
 unzip /ftmp/human.zip -d /ftmp/human
-docker run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
   /datasets rehydrate --directory /ftmp/human
 ```
 
@@ -118,14 +120,14 @@ docker run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
 Download all RNAs / proteins / CDS for a gene symbol:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
   /datasets download gene symbol BRCA1 --taxon human --filename /ftmp/brca1.zip
 ```
 
 Query taxonomy:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
   /datasets summary taxonomy taxon human
 ```
 
@@ -134,7 +136,7 @@ docker run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
 Every downloaded zip contains an `assembly_data_report.jsonl` (or equivalent) under `ncbi_dataset/data/`. The companion `dataformat` tool turns it into TSV:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/ncbi-datasets:latest \
   /dataformat tsv genome \
   --inputfile /ftmp/ecoli/ncbi_dataset/data/assembly_data_report.jsonl \
   --fields accession,assminfo-name,organism-name,assmstats-total-sequence-len

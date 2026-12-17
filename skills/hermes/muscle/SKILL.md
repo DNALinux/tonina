@@ -12,6 +12,8 @@ metadata:
 
 # MUSCLE Multiple Sequence Alignment
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 MUSCLE generates high-quality multiple sequence alignments (MSAs) of proteins, DNA, or RNA. It offers two main algorithms: standard PPP/Ensemble for maximum accuracy, and Super5 for large datasets.
 
 ## When to Use
@@ -37,7 +39,7 @@ MUSCLE generates high-quality multiple sequence alignments (MSAs) of proteins, D
 Use for small-to-medium datasets requiring maximum precision:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
   muscle \
   -align /ftmp/sequences.fasta \
   -output /ftmp/alignment.fasta
@@ -52,7 +54,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
 Use for large sequence sets (>1,000 sequences):
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
   muscle \
   -super5 /ftmp/sequences.fasta \
   -output /ftmp/alignment.afa \
@@ -70,7 +72,7 @@ Generate stratified ensemble and measure dispersion to verify robustness:
 
 **Step 3a: Generate stratified ensemble:**
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
   muscle \
   -align /ftmp/sequences.fasta \
   -stratified \
@@ -79,7 +81,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
 
 **Step 3b: Measure ensemble dispersion:**
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
   muscle \
   -disperse /ftmp/ensemble.efa
 ```

@@ -12,6 +12,8 @@ metadata:
 
 # Tabix - Genome Position File Indexer
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Tabix indexes bgzipped TAB-delimited genome position files (BED, GFF, VCF, SAM) and enables fast retrieval of data lines overlapping specified genomic regions.
 
 ## When to Use
@@ -41,7 +43,7 @@ available sequence names, then ask the user which chromosome and range to query.
 Create an index file for fast region retrieval:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
   tabix \
   --force \
   --threads $(nproc) \
@@ -59,7 +61,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
 Retrieve data lines overlapping a genomic region:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
   tabix \
   file.vcf.gz \
   chr1:1000000-2000000
@@ -72,7 +74,7 @@ becomes `chr1:10000000-20000000`), otherwise the command breaks.
 
 Multiple regions (space-separated):
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
   tabix \
   file.vcf.gz \
   chr1 chr2:500-1500 chr3
@@ -83,7 +85,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
 Show available sequences in the index:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
   tabix \
   --list-chroms \
   file.vcf.gz
@@ -94,7 +96,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
 Include header lines in output:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/tabix \
   tabix \
   --print-header \
   file.vcf.gz \

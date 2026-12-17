@@ -5,16 +5,18 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
     install:
       - id: apt
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
 ---
 
 # bedGraph to bigWig Conversion Skill
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 This skill converts a text-based bedGraph file into a binary bigWig (.bw) file using the UCSC utility bedGraphToBigWig. This conversion reduces file size dramatically and enables rapid, remote, and interactive visualization in genome browsers (like the UCSC Genome Browser, IGV, or JBrowse) without loading the entire dataset into memory.
 
@@ -45,7 +47,7 @@ This approach is *not* suitable for:
 The bedGraphToBigWig utility strictly requires the input bedGraph file to be sorted. You can easily sort it using standard Linux commands:
 
 ```bash
-docker run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 sh -c \ "LC_COLLATE=C sort -k1,1 -k2,2n input.bedGraph > sorted.bedGraph"
+podman run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 sh -c \ "LC_COLLATE=C sort -k1,1 -k2,2n input.bedGraph > sorted.bedGraph"
 ```
 
 ### Step 2: Prepare the Chromosome Sizes File
@@ -57,22 +59,22 @@ The tool needs to know the exact boundary limits of each chromosome. If you do n
 If you have your reference genome indexed with samtools faidx,
 
 ```bash
-docker run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 sh -c \ "cut -f1,2 reference.fa.fai > chrom.sizes"
+podman run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 sh -c \ "cut -f1,2 reference.fa.fai > chrom.sizes"
 ```
 
 # Option B: Download from UCSC (e.g., for Human hg38)
 If you are using a standard reference genome like Human hg38,
 
 ```bash
-docker run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 sh -c \ "wget -qO- http://hgdownload.cse.ucsc.edu/goldenpath/hg38/bigZips/hg38.chrom.sizes > chrom.sizes"
+podman run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 sh -c \ "wget -qO- http://hgdownload.cse.ucsc.edu/goldenpath/hg38/bigZips/hg38.chrom.sizes > chrom.sizes"
 ```
 
 ### Step 3: Run the bedGraphToBigWig Conversion
 
-Execute the Docker container to perform the conversion:
+Execute the container to perform the conversion:
 
 ```bash
-docker run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 bedGraphToBigWig \\
+podman run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 bedGraphToBigWig \\
   /data/sorted.bedGraph \\
   /data/chrom.sizes \\
   /data/output.bw
@@ -99,7 +101,7 @@ These can be added to the `bedGraphToBigWig` command:
 **Example with custom block size:**
 
 ```bash
-docker run --rm -v $(pwd):/data -w /data bedgraphtobigwig:2.10 bedGraphToBigWig \\
+podman run --rm -v $(pwd):/data -w /data bedgraphtobigwig:2.10 bedGraphToBigWig \\
   -blockSize=512 \\
   /data/sorted.bedGraph \\
   /data/chrom.sizes \\

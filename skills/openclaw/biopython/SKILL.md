@@ -8,13 +8,13 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
     install:
       - id: apt
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
     envVars:
     - name: NCBI_EMAIL
       required: false
@@ -25,6 +25,8 @@ metadata:
 ---
 
 # Biopython: Computational Molecular Biology in Python
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 This skill is a comprehensive set of freely available Python tools for biological computation. It provides functionality for sequence manipulation, file I/O, database access, structural bioinformatics, phylogenetics, and many other bioinformatics tasks.
 
@@ -76,7 +78,7 @@ Use this workflow when you have:
 For NCBI database access, always set your email address (required by NCBI). For reusable software, set a stable `Entrez.tool` value and register the tool/email with NCBI. For higher rate limits (10 req/s instead of 3 req/s), read only `NCBI_API_KEY` from the environment — do not hardcode keys or load unrelated environment variables:
 
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 import os
 from Bio import Entrez
 
@@ -97,7 +99,7 @@ Follow these principles when writing Biopython code:
 
 1. **Import modules explicitly**
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import SeqIO, Entrez
 from Bio.Seq import Seq
 EOF
@@ -105,7 +107,7 @@ EOF
 
 2. **Set Entrez email** when using NCBI databases; load only `NCBI_API_KEY` from the environment if present
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 import os
 from Bio import Entrez
 
@@ -121,7 +123,7 @@ EOF
 
 4. **Handle files properly** - Close handles after use or use context managers
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 with open("file.fasta") as handle:
     records = SeqIO.parse(handle, "fasta")
 EOF
@@ -129,7 +131,7 @@ EOF
 
 5. **Use iterators for large files** - Avoid loading everything into memory
 ```bash
-docker run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
 for record in SeqIO.parse("large_file.fasta", "fasta"):
     # Process one record at a time
 EOF
@@ -137,7 +139,7 @@ EOF
 
 6. **Handle errors gracefully** - Network operations and file parsing can fail
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 from urllib.error import HTTPError
 
 try:
@@ -155,7 +157,7 @@ EOF
 ### Step 1- Read and parse FASTA files with Bio.SeqIO
 
 ```bash
-docker run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
 from Bio import SeqIO
 
 # Read sequences from FASTA file
@@ -169,7 +171,7 @@ EOF
 ### Step 1: Format Conversion (GenBank to FASTA)
 
 ```bash
-docker run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
 from Bio import SeqIO
 
 # Convert GenBank to FASTA
@@ -182,7 +184,7 @@ EOF
 ### Step 1: Pairwise Alignment with Bio.Align
 
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import Align
 
 # Pairwise alignment
@@ -198,7 +200,7 @@ EOF
 ### Step 1: Search PubMed and fetch records with Bio.Entrez
 
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import Entrez
 Entrez.email = "your.email@example.com"
 
@@ -215,7 +217,7 @@ EOF
 ### Step 1: Run BLAST Search and Display top hits with Bio.Blast
 
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio.Blast import NCBIWWW, NCBIXML
 
 # Run BLAST search
@@ -233,7 +235,7 @@ EOF
 ### Step 1: Parse protein structures and Calculate distance between alpha carbons with Bio.PDB
 
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio.PDB import PDBParser
 
 # Parse structure
@@ -252,7 +254,7 @@ EOF
 ### Step 1: Read and visualize tree with Bio.Phylo
 
 ```bash
-docker run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
 from Bio import Phylo
 
 # Read and visualize tree
@@ -270,7 +272,7 @@ EOF
 ### Pattern 1: Fetch Sequence from GenBank
 
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import Entrez, SeqIO
 
 Entrez.email = "your.email@example.com"
@@ -288,7 +290,7 @@ EOF
 ### Pattern 2: Sequence Analysis Pipeline
 
 ```bash
-docker run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
 
 from Bio import SeqIO
 from Bio.SeqUtils import gc_fraction
@@ -308,7 +310,7 @@ EOF
 ### Pattern 3: BLAST and Fetch Top Hits
 
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio.Blast import NCBIWWW, NCBIXML
 from Bio import Entrez, SeqIO
 
@@ -333,7 +335,7 @@ EOF
 ### Pattern 4: Build Phylogenetic Tree from Sequences
 
 ```bash
-docker run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
 
 from Bio import AlignIO, Phylo
 from Bio.Phylo.TreeConstruction import DistanceCalculator, DistanceTreeConstructor

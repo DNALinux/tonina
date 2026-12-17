@@ -5,10 +5,12 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
 ---
 
 # Fastp Skill
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 Fastp performs adapter trimming, quality filtering, and QC for Illumina short reads (NovaSeq, MGI).
 

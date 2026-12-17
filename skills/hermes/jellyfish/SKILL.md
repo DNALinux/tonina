@@ -12,6 +12,8 @@ metadata:
 
 # Jellyfish - K-mer Counting
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Jellyfish counts k-mers in DNA sequences using memory-efficient hash tables. It's orders of magnitude faster and uses less memory than other k-mer counting tools.
 
 ## When to Use
@@ -34,7 +36,7 @@ Jellyfish counts k-mers in DNA sequences using memory-efficient hash tables. It'
 Basic k-mer counting with canonical representation:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
   jellyfish count \
   -m 21 \
   -s 100M \
@@ -61,7 +63,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 Pipe gzipped files through zcat:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
   bash -c 'zcat reads.fastq.gz | jellyfish count /dev/fd/0 -m 21 -s 100M -o mer_counts.jf'
 ```
 
@@ -70,7 +72,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 Use Bloom filter to reduce memory:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
   jellyfish count \
   -m 25 \
   -s 3G \
@@ -84,7 +86,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 Visualize k-mer frequency distribution:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
   jellyfish histo mer_counts.jf
 ```
 
@@ -93,7 +95,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 Check count of a specific sequence:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
   jellyfish query mer_counts.jf AACGTTG
 ```
 
@@ -102,7 +104,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 Export to human-readable FASTA format:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
   jellyfish dump mer_counts.jf > mer_counts_dumps.fa
 ```
 
@@ -111,7 +113,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 Count only k-mers present in a whitelist:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
   jellyfish count \
   -m 20 \
   -s 100M \
@@ -142,11 +144,11 @@ Jellyfish doesn't read gzipped files directly. Use `zcat file.gz | jellyfish cou
 ls -lh mer_counts.jf
 
 # View histogram
-docker run --rm -v $(pwd):/ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp dnalinux/jellyfish \
   jellyfish histo mer_counts.jf | head -20
 
 # Count distinct k-mers
-docker run --rm -v $(pwd):/ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp dnalinux/jellyfish \
   jellyfish dump -c mer_counts.jf | wc -l
 ```
 

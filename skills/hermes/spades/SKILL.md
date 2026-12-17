@@ -12,6 +12,8 @@ metadata:
 
 # SPAdes Genome Assembly
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 SPAdes is a de novo genome assembler designed for bacterial and small eukaryotic genomes. It handles Illumina short reads, PacBio/Nanopore long reads, and supports specialized modes for single-cell, metagenomic, plasmid, and transcriptome assembly.
 
 ## When to Use
@@ -41,7 +43,7 @@ SPAdes is a de novo genome assembler designed for bacterial and small eukaryotic
 Most common use case with standard Illumina paired-end reads:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
+podman run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
   -1 /ftmp/reads_R1.fastq.gz \
   -2 /ftmp/reads_R2.fastq.gz \
   -o /ftmp/output_directory
@@ -57,7 +59,7 @@ docker run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
 Use both paired-end and mate-pair libraries for better scaffolding:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
+podman run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
   --pe1-1 /ftmp/pe_reads_R1.fastq.gz --pe1-2 /ftmp/pe_reads_R2.fastq.gz \
   --mp1-1 /ftmp/mp_reads_R1.fastq.gz --mp1-2 /ftmp/mp_reads_R2.fastq.gz \
   -o /ftmp/output_directory
@@ -73,7 +75,7 @@ docker run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
 For single-cell sequencing data with MDA bias correction:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
+podman run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
   --sc \
   -1 /ftmp/sc_reads_R1.fastq.gz \
   -2 /ftmp/sc_reads_R2.fastq.gz \
@@ -88,7 +90,7 @@ Combining Illumina short reads with PacBio or Nanopore long reads:
 
 **PacBio:**
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
+podman run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
   -1 /ftmp/illumina_R1.fastq.gz -2 /ftmp/illumina_R2.fastq.gz \
   --pacbio /ftmp/pacbio_reads.fastq.gz \
   -o /ftmp/hybrid_output
@@ -96,7 +98,7 @@ docker run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
 
 **Nanopore:**
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
+podman run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
   -1 /ftmp/illumina_R1.fastq.gz -2 /ftmp/illumina_R2.fastq.gz \
   --nanopore /ftmp/nanopore_reads.fastq.gz \
   -o /ftmp/hybrid_output
@@ -109,7 +111,7 @@ docker run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
 For high-coverage bacterial isolates, use `--isolate` mode:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
+podman run --network=none -v $(pwd):/ftmp dnalinux/spades:4.2.0-src spades.py \
   -1 /ftmp/reads_R1.fastq.gz -2 /ftmp/reads_R2.fastq.gz \
   -o /ftmp/output_directory \
   -t 16 \

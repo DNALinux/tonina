@@ -12,6 +12,8 @@ metadata:
 
 # Clustal Omega Multiple Sequence Alignment
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Clustal Omega generates high-quality multiple sequence alignments (MSAs) of proteins, DNA, or RNA. It scales efficiently from a few sequences to massive datasets using the mBed guide tree algorithm.
 
 ## When to Use
@@ -34,7 +36,7 @@ Clustal Omega generates high-quality multiple sequence alignments (MSAs) of prot
 For unaligned sequences in FASTA format:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/clustalo \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/clustalo \
   clustalo \
   -i /ftmp/sequences.fasta \
   -o /ftmp/aligned_output.fa \
@@ -53,7 +55,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/clustalo \
 Generate additional outputs for phylogenetic analysis:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/clustalo \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/clustalo \
   clustalo \
   -i /ftmp/unaligned_seqs.fasta \
   -o /ftmp/alignment.fasta \
@@ -74,7 +76,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/clustalo \
 For aligned sequences, convert to HMM and align new sequences:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/clustalo \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/clustalo \
   clustalo \
   -i /ftmp/existing_alignment.fasta \
   -o /ftmp/new_alignment.fasta \

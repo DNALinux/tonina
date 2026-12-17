@@ -5,16 +5,18 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
     install:
       - id: apt
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
 ---
 
 # PEAR - Paired-End reAd mergeR Skill 
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 This skill evaluates all possible paired-end read overlaps and without requiring the target fragment size as input. In addition, it implements a statistical test for minimizing false-positive results. Together with a highly optimized implementation, it can merge millions of paired end reads within a couple of minutes on a standard desktop computer.
 
@@ -41,7 +43,7 @@ This approach is **not** suitable for:
 ### Step 1: Merge
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/pear \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/pear \
 pear \
 -f forward_reads.fq.gz \
 -r reverse_reads.fq.gz \
@@ -83,7 +85,7 @@ These can be added to the `pear` command:
 - If your dataset uses **Phred 64** quality scoring instead of the standard Phred 33, and you want to enforce a stricter **minimum overlap of 20 base pairs** while trimming low-quality ends (score below 15), run:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/pear \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/pear \
 pear \
 -f forward_reads.fq.gz \
 -r reverse_reads.fq.gz \

@@ -2,6 +2,8 @@
 
 This directory contains bioinformatics **Skills** in the Hermes format. Each subdirectory holds a self-contained skill documented in its `SKILL.md` file, which includes machine-readable metadata (including a `description`) enabling Hermes-capable agents to discover and execute the tool.
 
+Container commands use `podman` (Tonina runs rootless Podman). On a host without Podman (for example Docker Desktop), substitute `docker` for `podman` — all flags used are identical.
+
 These skills follow the Hermes format (`metadata.hermes`), with the fuller `When to Use` / `Procedure` / `Pitfalls` / `Verification` structure. The OpenClaw variants (more concise, action-oriented) live under `skills/openclaw/`.
 
 There are 27 skills in this directory.
@@ -15,7 +17,7 @@ There are 27 skills in this directory.
 - **`clustalo`** — Multiple sequence alignment for protein and DNA/RNA sequences ([SKILL.md](clustalo/SKILL.md))
 - **`cvtree`** — Generate phylogenetic trees from whole-genome sequences using composition vector analysis ([SKILL.md](cvtree/SKILL.md))
 - **`fastp`** — Ultrafast all-in-one preprocessing and quality control for Illumina short-read FASTQ data ([SKILL.md](fastp/SKILL.md))
-- **`fastqc`** — Quality control analysis for high-throughput sequencing data using FastQC docker container ([SKILL.md](fastqc/SKILL.md))
+- **`fastqc`** — Quality control analysis for high-throughput sequencing data using FastQC container ([SKILL.md](fastqc/SKILL.md))
 - **`gatk`** — Variant discovery in high-throughput sequencing data - SNP and indel calling for germline and somatic variants ([SKILL.md](gatk/SKILL.md))
 - **`geo_download`** — Download the processed supplementary files of any GEO sample (GSM accession), e.g. 10x scRNA-seq count matrices (features.tsv.gz, barcodes.tsv.gz, matrix.mtx.gz) ([SKILL.md](geo_download/SKILL.md))
 - **`jellyfish`** — Fast, memory-efficient counting of k-mers in DNA sequences ([SKILL.md](jellyfish/SKILL.md))

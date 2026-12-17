@@ -5,16 +5,18 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
     install:
       - id: apt
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
 ---
 
 # Jellyfish - k-mer DNA Counting Skill 
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 This skill does fast, memory-efficient counting of k-mers in DNA.
 
@@ -33,7 +35,7 @@ This approach is **not** suitable for:
 - **DNA files** — FASTA or FASTQ files containing DNA sequences (`.fasta` or `.fa`) or (`.fastq` or `.fq`).
 - Note: Jellyfish count natively accepts FASTA, FASTQ, SAM, BAM, and CRAM files. Compressed FASTA/FASTQ files must be decompressed and streamed via a pipe. By reading from pipes, jellyfish can read compressed files, like this:
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 bash -c '
 zcat *.fastq.gz | jellyfish count /dev/fd/0 -m 21 -s 100M -o mer_counts.jf
 '
@@ -64,7 +66,7 @@ Select a specific operational path to jump directly to its complete configuratio
 ### Step 1: Count All K-mers
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 jellyfish \
 count \
 -m 21 \
@@ -110,7 +112,7 @@ reads.fasta
 ### Step 1: Compute Histogram
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 jellyfish \
 histo mer_counts.jf
 ```
@@ -120,7 +122,7 @@ histo mer_counts.jf
 ### Step 1: Query Counts Of Particular K-mer
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 jellyfish \
 query mer_counts.jf AACGTTG
 ```
@@ -130,7 +132,7 @@ query mer_counts.jf AACGTTG
 ### Step 1: Output All Counts For All K-mers
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 jellyfish \
 dump mer_counts.jf > mer_counts_dumps.fa
 ```
@@ -142,7 +144,7 @@ dump mer_counts.jf > mer_counts_dumps.fa
 - Note: The drawback of this method is some percentage of the k -mer that should not be reported (because they occur only once) are reported. This is due to the random nature of the Bloom filter data structure. The percentage is <1% by default and can be changed with the `--bf-fp` switch.
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 jellyfish \
 count \
 -m 25 \
@@ -164,7 +166,7 @@ homo_sapiens.fa
 
 #### Step 1a: Create a Bloom counter from the reads with jellyfish bc
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 jellyfish \
 bc \
 -m 25 \
@@ -178,7 +180,7 @@ homo_sapiens.fa
 - Note: Due to the bloom counter, only the k-mers which have been seen twice in the first pass will be inserted in the hash.
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 jellyfish \
 count \
 -m 25 \
@@ -215,7 +217,7 @@ These can be added to the `jellyfish count` command:
 appear in the output with count 0.
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/jellyfish \
 jellyfish \
 count \
 -m 20 \

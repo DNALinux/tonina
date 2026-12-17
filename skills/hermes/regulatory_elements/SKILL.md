@@ -12,6 +12,8 @@ metadata:
 
 # Regulatory Elements
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Four sources for transcription factor binding and regulatory annotation:
 
 - **JASPAR** — curated transcription factor position weight matrices and their motifs
@@ -45,7 +47,7 @@ Do not use this skill for gene expression values — the `gene_expression` skill
 ### 1. JASPAR — find a transcription factor
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/jaspar_database/scripts/jaspar_api.py \
   resolve_tf_id --name "TP53" --tax-id 9606
 ```
@@ -53,7 +55,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 This prints the matching matrix IDs (for example `MA0106.1` for TP53). Fetch the position weight matrix with:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/jaspar_database/scripts/jaspar_api.py \
   get_tf_pwm --matrix-id MA0106.3
 ```
@@ -63,7 +65,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 ### 2. UCSC — list tracks
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ucsc_conservation_and_tfbs/scripts/list_tracks.py \
   --search "CTCF" --output /ftmp/tracks.json
 ```
@@ -73,7 +75,7 @@ Returns a `tracks` array with each track's `track` name, `shortLabel`, `longLabe
 ### 3. UCSC — conservation at a region
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ucsc_conservation_and_tfbs/scripts/get_conservation.py \
   --coordinates "chr17:7661779-7677434" --output /ftmp/conservation.json
 ```
@@ -83,7 +85,7 @@ Fetches both phyloP100way (site-level) and phastCons100way (window-level) scores
 ### 4. UCSC — binding site signal at a region
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ucsc_conservation_and_tfbs/scripts/get_tfbs.py \
   --coordinates "chr17:7661779-7677434" --tracks "ENCFF704JSE" \
   --output /ftmp/tfbs.json
@@ -94,11 +96,11 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 ### 5. UniBind — browse and download binding sites
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/unibind_database/scripts/unibind_api.py \
   list_datasets --output /ftmp/datasets.json
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/unibind_database/scripts/unibind_api.py \
   list_tfs --output /ftmp/tfs.json
 ```
@@ -106,7 +108,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 Each dataset record carries a `dataset_id`, the `tf_name` and the total number of peaks. Download a dataset's sites as BED or FASTA:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/unibind_database/scripts/unibind_api.py \
   download_tfbs EXP059548.KC167_developmental_stage_6-12h_embryo.ABD-A \
   --output-dir /ftmp/unibind --format bed
@@ -119,7 +121,7 @@ Other subcommands: `list_species`, `list_collections`, `list_cell_lines`, `list_
 By coordinates:
 
 ```bash
-docker run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
+podman run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
   -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/encode_ccres_database/scripts/screen_api.py \
   search --chromosome chr11 --start 5205263 --end 5207263 \
@@ -129,12 +131,12 @@ docker run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
 Details for a known cCRE, and the genes linked to it:
 
 ```bash
-docker run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
+podman run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
   -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/encode_ccres_database/scripts/screen_api.py \
   details EH38E2941922 --output /ftmp/details.json
 
-docker run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
+podman run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
   -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/encode_ccres_database/scripts/screen_api.py \
   linked-genes EH38E2941922 --output /ftmp/linked.json
@@ -143,7 +145,7 @@ docker run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
 And the biosamples with cCRE annotations:
 
 ```bash
-docker run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
+podman run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
   -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/encode_ccres_database/scripts/screen_api.py \
   biosamples --output /ftmp/biosamples.json
@@ -152,7 +154,7 @@ docker run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
 The ENCODE portal itself is a separate query interface:
 
 ```bash
-docker run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
+podman run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
   -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/encode_ccres_database/scripts/encode_portal_api.py \
   search "type=Experiment&target.label=ZNF549" --output /ftmp/experiments.json
@@ -181,7 +183,7 @@ docker run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
 A JASPAR resolution prints the matrix IDs it found:
 
 ```bash
-docker run --rm dnalinux/science-api:1.4.0 \
+podman run --rm dnalinux/science-api:1.4.0 \
   python /skills/jaspar_database/scripts/jaspar_api.py \
   resolve_tf_id --name "TP53" --tax-id 9606
 ```
@@ -189,7 +191,7 @@ docker run --rm dnalinux/science-api:1.4.0 \
 A UCSC track listing reports how many tracks matched:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ucsc_conservation_and_tfbs/scripts/list_tracks.py \
   --search "CTCF" --output /ftmp/tracks.json \
   && jq '.matchCount' /ftmp/tracks.json
@@ -198,7 +200,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 A UniBind dataset listing carries the total count:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/unibind_database/scripts/unibind_api.py \
   list_datasets --output /ftmp/datasets.json \
   && jq '.count' /ftmp/datasets.json
@@ -207,7 +209,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 A SCREEN detail lookup returns the cCRE record under `data`:
 
 ```bash
-docker run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
+podman run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
   -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/encode_ccres_database/scripts/screen_api.py \
   details EH38E2941922 --output /ftmp/details.json \

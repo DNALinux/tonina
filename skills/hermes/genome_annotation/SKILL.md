@@ -22,6 +22,8 @@ metadata:
 
 # Genome Annotation
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Two complementary sources for gene models and sequences:
 
 - **Ensembl REST** — gene models, transcripts, exon structure, coordinates, sequence and variant effect prediction
@@ -59,7 +61,7 @@ Ensembl is the better source for gene structure; NCBI is the better source for s
 ### 1. Ensembl — resolve a gene symbol
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ensembl_database/scripts/ensembl_api.py \
   resolve-gene BRCA1 --output /ftmp/resolved.json
 ```
@@ -69,11 +71,11 @@ Accepts a symbol, an alias or a RefSeq ID. The record carries the ENSG, biotype,
 ### 2. Ensembl — gene summary and transcripts
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ensembl_database/scripts/ensembl_api.py \
   gene-summary ENSG00000012048 --output /ftmp/summary.json
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ensembl_database/scripts/ensembl_api.py \
   transcripts ENSG00000012048 --output /ftmp/transcripts.json
 ```
@@ -83,19 +85,19 @@ The transcript listing nests each transcript under `Transcript`, with its exons,
 ### 3. Ensembl — structure, protein and sequence
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ensembl_database/scripts/ensembl_api.py \
   transcript-structure ENST00000269305 --output /ftmp/structure.json
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ensembl_database/scripts/ensembl_api.py \
   protein-info ENST00000269305 --output /ftmp/protein.json
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ensembl_database/scripts/ensembl_api.py \
   protein-sequence ENST00000269305 --output /ftmp/protein.fasta
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ensembl_database/scripts/ensembl_api.py \
   get-sequence 17:7661779-7687550 --output /ftmp/sequence.txt
 ```
@@ -105,11 +107,11 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 ### 4. Ensembl — variant effect and cross-references
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ensembl_database/scripts/ensembl_api.py \
   vep 17:7676154:G:A --output /ftmp/vep.json
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ensembl_database/scripts/ensembl_api.py \
   map-id ENSG00000141510 --external-db Uniprot_gn --output /ftmp/xrefs.json
 ```
@@ -119,11 +121,11 @@ VEP accepts a variant as `chr:pos:ref:alt` or an rsID.
 ### 5. NCBI — fetch sequences
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ncbi_sequence_fetch/scripts/ncbi_fetch.py \
   fetch-protein P04637 --output /ftmp/protein.json
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ncbi_sequence_fetch/scripts/ncbi_fetch.py \
   fetch-nucleotide NM_000546 --output /ftmp/nucleotide.json
 ```
@@ -133,12 +135,12 @@ Both return a list of records with `accession`, `header`, `sequence` and `length
 ### 6. NCBI — search and follow links
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ncbi_sequence_fetch/scripts/ncbi_fetch.py \
   search "tp53[gene] AND human[orgn]" -d protein --retmax 5 \
   --output /ftmp/search.json
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ncbi_sequence_fetch/scripts/ncbi_fetch.py \
   elink NM_000546 --dbfrom nuccore --db protein \
   --output /ftmp/links.json
@@ -173,7 +175,7 @@ Other subcommands: `cds-translate`, `gene-protein` (needs `--organism`), `locus-
 An Ensembl resolution reports the gene it found:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ensembl_database/scripts/ensembl_api.py \
   resolve-gene BRCA1 --output /ftmp/resolved.json \
   && jq -r '.id' /ftmp/resolved.json
@@ -182,7 +184,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 An NCBI search returns the total hit count:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ncbi_sequence_fetch/scripts/ncbi_fetch.py \
   search "tp53[gene] AND human[orgn]" -d protein --retmax 3 \
   --output /ftmp/search.json \
@@ -192,7 +194,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 An NCBI sequence fetch returns the accession and length:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/ncbi_sequence_fetch/scripts/ncbi_fetch.py \
   fetch-protein P04637 --output /ftmp/protein.json \
   && jq '.[0] | {accession, length}' /ftmp/protein.json

@@ -6,16 +6,18 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
     install:
       - id: apt
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
 ---
 
 # CVTree - Composition Vector Tree Skill 
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 This skill is the implementation of an alignment-free algorithm to generate a dissimilarity matrix from comparatively large collection of DNA or Amino Acid sequences, preferably whole-genome data, for phylogenetic studies.
 
@@ -65,7 +67,7 @@ Select a specific operational path to jump directly to its complete configuratio
 ### Step 1: Get Phylogenetic Tree 
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/cvtree \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/cvtree \
 cvtree \
 -i <GENOME_LIST_FILE> \
 -k <K_VALUES> \
@@ -81,7 +83,7 @@ cvtree \
 ### Step 1: View Composition Vector Data
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/cvtree \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/cvtree \
 cvdump \
 -i <CVFILE> \
 -g faa \
@@ -113,7 +115,7 @@ These can be added to the `cvtree` command:
 **Example with Custom directories, custom output names and custom genome file type:**
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/cvtree \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/cvtree \
 cvtree \
 -i <GENOME_LIST_FILE> \
 -k <K_VALUES> \

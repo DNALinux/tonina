@@ -5,12 +5,14 @@ version: 1.0.0
 platforms: [linux]
 metadata:
   hermes:
-    tags: [bioinformatics, scrna-seq, seurat, r, clustering, tsne, docker]
+    tags: [bioinformatics, scrna-seq, seurat, r, clustering, tsne, podman]
     category: bioinformatics
     requires_toolsets: [terminal]
 ---
 
 # Seurat Latent Space + Clustering + t-SNE (Actions 8-9)
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 On the integrated object: scales the integrated assay, computes PCA, builds the nearest-neighbor graph, scans clustering resolutions toward a user-confirmed target cluster count, and computes t-SNE. Produces the clustered object plus review plots (elbow, t-SNE by cluster and by condition) that gate the annotation step.
 
@@ -22,7 +24,7 @@ Companion code: `scripts/action_8_9_cluster.R` (shipped with this skill).
 
 **Input requirements:**
 - `integrated.rds` in the data directory, created by `seurat-integrate-rpca` with `RUN_INTEGRATION=yes`
-- Docker with the `dnalinux/scrnaseq_r_workflow:latest` image available
+- Podman (or Docker) with the `dnalinux/scrnaseq_r_workflow:latest` image available
 - Enough container headroom for PCA/graph/t-SNE (16 GB recommended for ~10k cells)
 
 **Appropriate scenarios:**
@@ -68,14 +70,14 @@ Present this table, then ask e.g.: *"These are the clustering parameters that wi
 ### 4. Run Actions 8-9
 
 ```bash
-docker run --rm --memory="16g" -v "$DATA_DIR":/data \
+podman run --rm --memory="16g" -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript /data/action_8_9_cluster.R
 ```
 
 With overrides (example: tighter dims window justified by the elbows):
 
 ```bash
-docker run --rm --memory="16g" -e CLUSTER_DIMS=1:15 -e TSNE_DIMS=1:15 \
+podman run --rm --memory="16g" -e CLUSTER_DIMS=1:15 -e TSNE_DIMS=1:15 \
   -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript /data/action_8_9_cluster.R
 ```
@@ -116,7 +118,7 @@ Run `seurat-integrate-rpca` first with `RUN_INTEGRATION=yes`; the no-integration
 `FindClusters` over several resolutions plus t-SNE on ~10k cells is moderately heavy; keep `--memory="16g"` and expect minutes, not seconds.
 
 **Override did not take effect:**
-The `PARAMS` line at the top of the log is the audit trail. `-e` flags belong before the image name in `docker run`; anything after the image name goes to `Rscript` as arguments.
+The `PARAMS` line at the top of the log is the audit trail. `-e` flags belong before the image name in `podman run`; anything after the image name goes to `Rscript` as arguments.
 
 ## Verification
 
@@ -131,7 +133,7 @@ ls -lh "$DATA_DIR"/integrated_clustered.rds "$DATA_DIR"/integrated_elbow.png \
 Content check inside the container (self-contained one-shot):
 
 ```bash
-docker run --rm -v "$DATA_DIR":/data \
+podman run --rm -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript -e '
     library(Seurat)
     o <- readRDS("/data/integrated_clustered.rds")

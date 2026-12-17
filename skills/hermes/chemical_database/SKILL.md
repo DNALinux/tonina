@@ -12,6 +12,8 @@ metadata:
 
 # Chemical Database
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Two complementary small-molecule resources:
 
 - **PubChem** — the NIH compound repository: identifiers, computed properties, synonyms, safety data, pharmacology and structure search
@@ -45,7 +47,7 @@ PubChem answers "what is this molecule"; ChEMBL answers "what does this molecule
 ### 1. PubChem — resolve a name to an identifier
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/pubchem_database/scripts/pubchem_api.py \
   resolve --name "aspirin" --output /ftmp/resolved.json
 ```
@@ -53,7 +55,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 Or from an InChI:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/pubchem_database/scripts/pubchem_api.py \
   resolve --inchi "InChI=1S/C9H8O4/c1-6(10)13-8-5-3-2-4-7(8)9(11)12/h2-5H,1H3,(H,11,12)" \
   --output /ftmp/resolved.json
@@ -64,15 +66,15 @@ The response nests the CID under `identifiers.IdentifierList.CID` and initial pr
 ### 2. PubChem — properties, synonyms, safety, pharmacology
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/pubchem_database/scripts/pubchem_api.py \
   properties --cid 2244 --output /ftmp/props.json
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/pubchem_database/scripts/pubchem_api.py \
   safety --cid 2244 --output /ftmp/safety.json
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/pubchem_database/scripts/pubchem_api.py \
   synonyms --cid 2244 --output /ftmp/synonyms.json
 ```
@@ -82,7 +84,7 @@ Other subcommands: `pharmacology`, `view`, `xrefs` (cross-references to other da
 ### 3. ChEMBL — search compounds and targets
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/chembl_database/scripts/chembl_api.py \
   molecule --search "aspirin" --limit 10 --output /ftmp/molecules.json
 ```
@@ -90,7 +92,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 Targets work the same way:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/chembl_database/scripts/chembl_api.py \
   target --search "EGFR" --limit 10 --output /ftmp/targets.json
 ```
@@ -98,7 +100,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 ### 4. ChEMBL — bioactivity
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/chembl_database/scripts/chembl_api.py \
   activity --search "aspirin" --limit 20 --output /ftmp/activities.json
 ```
@@ -106,7 +108,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 ### 5. ChEMBL — fetch by identifier, and filter
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/chembl_database/scripts/chembl_api.py \
   molecule --id CHEMBL25 --output /ftmp/aspirin.json
 ```
@@ -134,7 +136,7 @@ Batch fetch uses semicolon-separated IDs with `--ids`. Where free-text search is
 A PubChem resolve returns the CID:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/pubchem_database/scripts/pubchem_api.py \
   resolve --name "aspirin" --output /ftmp/resolved.json \
   && jq '.identifiers.IdentifierList.CID[0]' /ftmp/resolved.json
@@ -143,7 +145,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 A ChEMBL search returns the results under `molecules`, `targets` or `activities`, alongside the license notice:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/chembl_database/scripts/chembl_api.py \
   molecule --search "aspirin" --limit 3 --output /ftmp/molecules.json \
   && jq '.molecules | length' /ftmp/molecules.json

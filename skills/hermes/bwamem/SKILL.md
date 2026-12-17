@@ -12,6 +12,8 @@ metadata:
 
 # BWA-MEM Alignment
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 BWA-MEM maps short reads against large reference genomes (e.g., human). It performs local/end-to-end alignment, handles paired-end reads, and tolerates chimeric sequences. Suitable for 70bp–few megabase query lengths.
 
 ## When to Use
@@ -41,7 +43,7 @@ Use BWA-MEM when you have:
 BWA requires an indexed reference. Skip if `.bwt`, `.sa`, `.pac`, `.ann`, `.amb` files exist alongside your FASTA.
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bwa \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bwa \
   index /ftmp/reference.fasta
 ```
 
@@ -52,7 +54,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bwa \
 ### 2. Align paired-end reads
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bwa \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bwa \
   mem -t $(nproc) reference.fasta reads_R1.fastq.gz reads_R2.fastq.gz > aligned_reads.sam
 ```
 
@@ -69,10 +71,10 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bwa \
 BWA-MEM outputs SAM format. Use `samtools` to convert, sort, and index:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/samtools \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/samtools \
   samtools sort -@ $(nproc) -o aligned_sorted.bam aligned_reads.sam
 
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/samtools \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/samtools \
   samtools index aligned_sorted.bam
 ```
 

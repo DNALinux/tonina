@@ -8,10 +8,10 @@
 # Outputs: integrated_annotated.rds, celltype_evidence.csv, tsne_celltypes.png,
 #          sessionInfo_annotate.txt
 #
-# Parameters via environment variables (docker run -e NAME=value):
+# Parameters via environment variables (podman run -e NAME=value):
 #   MIN_MARKERS (2), NBIN (24), SCORE_SEED (1)
 #
-#   docker run --rm -v "$DATA_DIR":/data \
+#   podman run --rm -v "$DATA_DIR":/data \
 #     dnalinux/scrnaseq_r_workflow:latest Rscript /data/action_10_annotate.R
 
 library(Seurat)
@@ -19,7 +19,7 @@ library(Matrix)
 
 msg <- function(...) message(sprintf(...))
 
-# ---- Parameters (defaults; overridable via docker run -e NAME=value) -------
+# ---- Parameters (defaults; overridable via podman run -e NAME=value) -------
 DATA_DIR <- "/data"
 RDS_IN   <- file.path(DATA_DIR, "integrated_clustered.rds")
 MANIFEST <- file.path(DATA_DIR, "markers.tsv")

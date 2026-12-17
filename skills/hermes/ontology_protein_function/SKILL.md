@@ -12,6 +12,8 @@ metadata:
 
 # Ontology and Protein Function
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Three resources for functional annotation:
 
 - **QuickGO** — the Gene Ontology itself: term search, term relationships, and the annotations linking gene products to GO terms with evidence codes
@@ -46,7 +48,7 @@ InterPro also returns GO terms for a protein, so it can answer both questions at
 ### 1. QuickGO — search GO terms
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/quickgo_database/scripts/quickgo_tool.py \
   go search --query "apoptosis" --limit 10 --output /ftmp/terms.json
 ```
@@ -56,7 +58,7 @@ Returns `results` alongside `numberOfHits` and `pageInfo`.
 ### 2. QuickGO — term relationships
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/quickgo_database/scripts/quickgo_tool.py \
   go terms --ids GO:0005634 --relation ancestors --output /ftmp/ancestors.json
 ```
@@ -66,7 +68,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 ### 3. QuickGO — annotations
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/quickgo_database/scripts/quickgo_tool.py \
   annotation search --geneProductId "UniProtKB:P04637" \
   --aspect biological_process --limit 20 --output /ftmp/annotations.json
@@ -79,7 +81,7 @@ Filter by `--goId`, `--taxonId`, `--evidenceCode`, `--qualifier`, `--aspect` (`b
 By UniProt accession, with the source database:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/interpro_database/scripts/interpro_client.py \
   fetch protein --source_db reviewed --limit 3 \
   --query_params tax_id=9606 --output /ftmp/proteins.jsonl
@@ -88,7 +90,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 For a specific accession, `--source_db` and `--accession` must be given together:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/interpro_database/scripts/interpro_client.py \
   fetch entry --source_db pfam --accession PF00008 --limit 10 \
   --output /ftmp/pfam.jsonl
@@ -110,7 +112,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 ### 5. OLS — search terms
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/embl_ebi_ols/scripts/search_ols.py \
   --query "cell" --rows 10 --output /ftmp/ols.json
 ```
@@ -120,7 +122,7 @@ Returns `terms`, `total_found`, `results_count`, `pagination` and `status`.
 ### 6. OLS — term details and hierarchy
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/embl_ebi_ols/scripts/get_term.py \
   --obo_id GO:0005634 --output /ftmp/term.json
 ```
@@ -130,7 +132,7 @@ Returns the term under `term`. Add `--relations` for the hierarchy, or `--iri` i
 ### 7. OLS — browse ontologies
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/embl_ebi_ols/scripts/get_ontology.py \
   --id go --output /ftmp/ontologies.json
 ```
@@ -162,7 +164,7 @@ Omit `--id` to list all available ontologies. Other scripts: `get_individual.py`
 A QuickGO search reports the total hit count:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/quickgo_database/scripts/quickgo_tool.py \
   go search --query "apoptosis" --limit 3 --output /ftmp/terms.json \
   && jq '.numberOfHits' /ftmp/terms.json
@@ -171,7 +173,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 An InterPro fetch returns one JSON object per line:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/interpro_database/scripts/interpro_client.py \
   fetch protein --source_db reviewed --limit 3 \
   --query_params tax_id=9606 --output /ftmp/proteins.jsonl \
@@ -181,7 +183,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 An OLS term lookup returns the term under `term`:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/embl_ebi_ols/scripts/get_term.py \
   --obo_id GO:0005634 --output /ftmp/term.json \
   && jq -r '.term.label' /ftmp/term.json

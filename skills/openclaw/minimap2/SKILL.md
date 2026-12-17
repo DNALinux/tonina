@@ -5,20 +5,22 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
     install:
       - id: apt
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
 ---
 
 # Minimap2 Skill
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Minimap2 is a versatile sequence alignment program that aligns DNA sequences against a reference genome or other sequences.
 
-This skill uses the `dnalinux/minimap2:latest` docker image. The image has `minimap2` as its entrypoint, so flags go directly after the image name.
+This skill uses the `dnalinux/minimap2:latest` container image. The image has `minimap2` as its entrypoint, so flags go directly after the image name.
 
 ## When to use it
 
@@ -26,7 +28,7 @@ The decision between BWA, BWA-MEM2 and minimap2 is primarily driven by read leng
 
 ## Minimap2 Usage
 
-The docker command mounts your current directory to `/ftmp` inside the container. All file paths in the examples below are relative to `/ftmp/`, which maps to wherever you run the command from. `--network=none` is safe here because minimap2 is fully local (no internet required).
+The podman command mounts your current directory to `/ftmp` inside the container. All file paths in the examples below are relative to `/ftmp/`, which maps to wherever you run the command from. `--network=none` is safe here because minimap2 is fully local (no internet required).
 
 Minimap2 transparently reads gzip'd FASTA and FASTQ - no need to decompress first.
 
@@ -60,32 +62,32 @@ Minimap2 defaults to **3** threads. On a modern host pass `-t $(nproc)` (or a sp
 PAF output (no base-level alignment):
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -x map-ont -t 8 /ftmp/reference.fna /ftmp/query.fastq.gz > mapping.paf
+podman run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -x map-ont -t 8 /ftmp/reference.fna /ftmp/query.fastq.gz > mapping.paf
 ```
 
 PAF with CIGAR:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -cx map-ont -t 8 /ftmp/reference.fna /ftmp/query.fastq.gz > align.paf
+podman run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -cx map-ont -t 8 /ftmp/reference.fna /ftmp/query.fastq.gz > align.paf
 ```
 
 SAM output:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -ax map-ont -t 8 /ftmp/reference.fna /ftmp/query.fastq.gz > alignment.sam
+podman run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -ax map-ont -t 8 /ftmp/reference.fna /ftmp/query.fastq.gz > alignment.sam
 ```
 
 SAM piped into `samtools` for a sorted, indexed BAM (requires `samtools` on the host or in another container):
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -ax map-ont -t 8 /ftmp/reference.fna /ftmp/query.fastq.gz | samtools sort -@ 4 -o alignment.bam -
+podman run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -ax map-ont -t 8 /ftmp/reference.fna /ftmp/query.fastq.gz | samtools sort -@ 4 -o alignment.bam -
 samtools index alignment.bam
 ```
 
 Short-read paired-end Illumina:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -ax sr -t 8 /ftmp/reference.fna /ftmp/R1.fastq.gz /ftmp/R2.fastq.gz | samtools sort -@ 4 -o illumina.bam -
+podman run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -ax sr -t 8 /ftmp/reference.fna /ftmp/R1.fastq.gz /ftmp/R2.fastq.gz | samtools sort -@ 4 -o illumina.bam -
 ```
 
 ### Reusing a pre-built index
@@ -93,13 +95,13 @@ docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -ax sr -t 8 /
 For large references, build the index once and reuse it. **Pass the same preset when building the index**, since indexing parameters (`-k`, `-w`, `-H`, `-I`) are baked in and cannot be changed at mapping time:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -x map-ont -d /ftmp/ref-ont.mmi /ftmp/reference.fna
+podman run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -x map-ont -d /ftmp/ref-ont.mmi /ftmp/reference.fna
 ```
 
 Then use the index in place of the FASTA:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -ax map-ont -t 8 /ftmp/ref-ont.mmi /ftmp/query.fastq.gz > alignment.sam
+podman run --network=none -v $(pwd):/ftmp dnalinux/minimap2:latest -ax map-ont -t 8 /ftmp/ref-ont.mmi /ftmp/query.fastq.gz > alignment.sam
 ```
 
 If you run minimap2 for different data types (ONT, HiFi, short reads, assemblies, splice), keep separate indexes per preset (e.g. `ref-ont.mmi`, `ref-hifi.mmi`, `ref-sr.mmi`). This is in contrast to BWA, which uses one index regardless of query data type.

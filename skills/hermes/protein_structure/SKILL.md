@@ -12,6 +12,8 @@ metadata:
 
 # Protein Structure
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Three sources of three-dimensional structure:
 
 - **PDB** — experimentally determined structures from the Protein Data Bank, with metadata and coordinate files
@@ -47,7 +49,7 @@ AlphaFold covers far more proteins than PDB, so check it when PDB has nothing.
 The search takes a JSON query object and a return type:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/pdb_database/scripts/search_pdb.py \
   --query '{"query":{"type":"terminal","service":"text","parameters":{"attribute":"rcsb_polymer_entity_container_identifiers.reference_sequence_identifiers.database_accession","operator":"exact_match","value":"P04637"}},"return_type":"entry"}' \
   --return_type entry --rows 5 --output /ftmp/structures.json
@@ -58,7 +60,7 @@ The response carries `total_count` and a `result_set` of identifiers and scores.
 ### 2. PDB — metadata via GraphQL
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/pdb_database/scripts/fetch_pdb_metadata.py \
   --query '{ entry(entry_id: "4HHB") { rcsb_id struct { title } rcsb_entry_info { resolution_combined polymer_entity_count_protein } } }' \
   --output /ftmp/metadata.json
@@ -69,7 +71,7 @@ The result nests under `data`. The GraphQL schema is browsable at https://data.r
 ### 3. PDB — download coordinates
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/pdb_database/scripts/download_coordinate_files.py \
   --format mmcif --ids 4HHB --output_dir /ftmp/structures
 ```
@@ -79,7 +81,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 ### 4. AlphaFold — fetch a model
 
 ```bash
-docker run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
+podman run --rm -e POLITE_HTTP_USER_AGENT="tonina/1.0 (https://dnalinux.com)" \
   -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/alphafold_database_fetch_and_analyze/scripts/fetch_structure.py \
   P04637 -o /ftmp/alphafold
@@ -92,7 +94,7 @@ Writes three files into the output directory: the model (`AF-P04637-F1-model_v6.
 pLDDT, per-residue confidence:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/alphafold_database_fetch_and_analyze/scripts/analyze_plddt.py \
   /ftmp/alphafold/AF-P04637-F1-metadata.json
 ```
@@ -100,7 +102,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 PAE, for domain boundaries:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/alphafold_database_fetch_and_analyze/scripts/analyze_pae.py \
   /ftmp/alphafold/AF-P04637-F1-predicted_aligned_error_v6.json
 ```
@@ -110,7 +112,7 @@ Both print a **human-readable report to stdout**, not JSON.
 ### 6. Foldseek — structural similarity search
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/foldseek_structural_search/scripts/search.py \
   /ftmp/structures/pdb_00004hhb.cif --databases "afdb-swissprot" \
   --output /ftmp/foldseek.json
@@ -147,7 +149,7 @@ gunzip -k structures/pdb_00004hhb.cif.gz
 A PDB search returns a total count alongside the result set:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/pdb_database/scripts/search_pdb.py \
   --query '{"query":{"type":"terminal","service":"text","parameters":{"attribute":"rcsb_polymer_entity_container_identifiers.reference_sequence_identifiers.database_accession","operator":"exact_match","value":"P04637"}},"return_type":"entry"}' \
   --return_type entry --count-only --output /ftmp/count.json \
@@ -163,7 +165,7 @@ ls /ftmp/alphafold/AF-P04637-F1-*
 A pLDDT analysis prints the global score:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/alphafold_database_fetch_and_analyze/scripts/analyze_plddt.py \
   /ftmp/alphafold/AF-P04637-F1-metadata.json | grep "Global pLDDT"
 ```
@@ -171,7 +173,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 A Foldseek search returns a `results` array:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/foldseek_structural_search/scripts/search.py \
   /ftmp/structures/pdb_00004hhb.cif --databases "afdb-swissprot" \
   --output /ftmp/foldseek.json \

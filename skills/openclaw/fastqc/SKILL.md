@@ -1,14 +1,16 @@
 ---
 name: fastqc
-description: Quality control analysis for high-throughput sequencing data using FastQC docker container
+description: Quality control analysis for high-throughput sequencing data using FastQC container
 metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
 ---
 
 # FastQC Skill
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 FastQC analyzes sequencing quality, adapters, contamination, and GC content.
 
@@ -20,7 +22,7 @@ FastQC analyzes sequencing quality, adapters, contamination, and GC content.
 
 ## FastQC Usage
 
-Use `dnalinux/fastqc` Docker container. Mounts current directory to `/ftmp`.
+Use the `dnalinux/fastqc` container. Mounts current directory to `/ftmp`.
 
 ```bash
 podman run --rm --network=none -v $(pwd):/ftmp dnalinux/fastqc:latest sh -c \

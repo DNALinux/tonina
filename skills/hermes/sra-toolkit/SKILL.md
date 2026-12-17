@@ -12,6 +12,8 @@ metadata:
 
 # SRA Toolkit - Sequence Read Archive Downloader
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 The SRA Toolkit downloads and converts data from NCBI's Sequence Read Archive. This skill uses `fasterq-dump` to convert SRA accessions (SRR, ERR, DRR) to FASTQ format.
 
 ## When to Use
@@ -34,7 +36,7 @@ The SRA Toolkit downloads and converts data from NCBI's Sequence Read Archive. T
 Initialize default config to avoid interactive prompts:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest vdb-config --restore-defaults
+podman run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest vdb-config --restore-defaults
 ```
 
 ### 2. Download with prefetch (recommended for large accessions)
@@ -43,11 +45,11 @@ For large accessions or unreliable networks:
 
 ```bash
 # Download .sra archive
-docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
   prefetch SRR15536067 -O /ftmp
 
 # Convert to FASTQ
-docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
   fasterq-dump /ftmp/SRR15536067 --outdir /ftmp
 ```
 
@@ -56,7 +58,7 @@ docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
 For small/fast accessions:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
   fasterq-dump SRR15536067 --outdir /ftmp
 ```
 
@@ -77,7 +79,7 @@ Default mode (`--split-3`) produces:
 For large files, point temp to fast storage:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
   fasterq-dump SRR15536067 --outdir /ftmp -t /ftmp/scratch
 ```
 
@@ -94,7 +96,7 @@ gzip -f SRR15536067_1.fastq SRR15536067_2.fastq
 Pipe directly to another tool:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
   fasterq-dump -Z SRR15536067 | head
 ```
 
@@ -122,7 +124,7 @@ ls -lh SRR*.fastq
 wc -l SRR15536067_1.fastq
 
 # Validate archive (if downloaded with prefetch)
-docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
   vdb-validate /ftmp/SRR15536067
 ```
 

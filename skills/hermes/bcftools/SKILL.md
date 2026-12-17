@@ -12,6 +12,8 @@ metadata:
 
 # BCFtools Consensus Assembly
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 BCFtools consensus generates personalized pseudo-genome assemblies by applying variant calls (SNPs and Indels from a VCF file) onto a reference genome. The result is a sample-specific FASTA sequence reflecting the individual's genomic variants.
 
 ## When to Use
@@ -40,8 +42,8 @@ Use this workflow when you have:
 Each VCF must be indexed before merging or querying. Skip if `.vcf.gz.tbi` files already exist:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/bcftools:1.23.1 index /ftmp/snps_filtered.vcf.gz
-docker run --rm -v $(pwd):/ftmp dnalinux/bcftools:1.23.1 index /ftmp/indels_filtered.vcf.gz
+podman run --rm -v $(pwd):/ftmp dnalinux/bcftools:1.23.1 index /ftmp/snps_filtered.vcf.gz
+podman run --rm -v $(pwd):/ftmp dnalinux/bcftools:1.23.1 index /ftmp/indels_filtered.vcf.gz
 ```
 
 **Output:** `.tbi` (tabix) index file alongside each `.vcf.gz` file.
@@ -51,7 +53,7 @@ docker run --rm -v $(pwd):/ftmp dnalinux/bcftools:1.23.1 index /ftmp/indels_filt
 Combine separate SNP and Indel files into a single sorted, deduplicated VCF:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 concat -a --rm-dups all \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 concat -a --rm-dups all \
   /ftmp/snps_filtered.vcf.gz \
   /ftmp/indels_filtered.vcf.gz \
   -O z -o /ftmp/combined_filtered.vcf.gz
@@ -66,7 +68,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 concat -a --rm
 Then index the merged file:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 index combined_filtered.vcf.gz
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 index combined_filtered.vcf.gz
 ```
 
 **Skip Steps 1-2** if your variants are already in a single, indexed VCF file.
@@ -76,7 +78,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 index combined
 List the samples present in the VCF to confirm exact identifiers:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 query -l combined_filtered.vcf.gz
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 query -l combined_filtered.vcf.gz
 ```
 
 ### 4. Index the reference FASTA
@@ -84,7 +86,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 query -l combi
 BCFtools consensus requires the reference to be indexed with `samtools faidx`:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/samtools samtools faidx reference.fa
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/samtools samtools faidx reference.fa
 ```
 
 **Output:** `reference.fa.fai` index file.
@@ -99,7 +101,7 @@ Run `bcftools consensus` once per sample:
 
 **Single sample:**
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 consensus \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 consensus \
   -f /ftmp/reference.fa \
   -s "SAMPLE_NAME" \
   -o /ftmp/SAMPLE_NAME_assembly.fasta \
@@ -109,7 +111,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 consensus \
 **Multiple samples (loop):**
 ```bash
 for SAMPLE in Sample1 Sample2 Sample3 Sample4; do
-  docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 consensus \
+  podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 consensus \
     -f /ftmp/reference.fa \
     -s "${SAMPLE}" \
     -o /ftmp/${SAMPLE}_assembly.fasta \

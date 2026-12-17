@@ -5,16 +5,18 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
     install:
       - id: apt
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
 ---
 
 # UniProt Database Access
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 Programmatic access to UniProtKB (the curated knowledgebase), UniParc (the non-redundant sequence archive) and UniRef (clustered sequence sets). Use for protein discovery, cross-referencing, functional annotation and low-level database lookups.
 
@@ -48,14 +50,14 @@ The `dnalinux/science-api:1.4.0` container carries the upstream `uniprot_tools.p
 Count before you fetch:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py count "taxonomy_id:9606"
 ```
 
 Search:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py \
   search "gene:p53 AND reviewed:true" --limit 5
 ```
@@ -65,14 +67,14 @@ Flags: `--dataset` (`uniprotkb`, `uniparc`, `unipref`), `--format` (`json`, `tsv
 Retrieve one entry:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py get P04637
 ```
 
 Stream a large result set:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py \
   stream "taxonomy_id:9606 AND reviewed:true" --format tsv --fields accession,gene_names \
   > human_reviewed.tsv
@@ -81,7 +83,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 Map identifiers:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py \
   map "P04637" --from_db UniProtKB_AC-ID --to_db Gene_Name
 ```
@@ -89,7 +91,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 SPARQL, for exact sequence matches and counting:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py sparql \
   'PREFIX up: <http://purl.uniprot.org/core/> SELECT ?protein WHERE { ?protein a up:Protein ; up:reviewed true . } LIMIT 5'
 ```
@@ -97,7 +99,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 Filter the JSON with the `jp` filter shipped in the image:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   sh -c 'python /skills/uniprot_database/scripts/uniprot_tools.py search "insulin" --limit 5 | jp "results[].primaryAccession"'
 ```
 
@@ -106,7 +108,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
 The script prints to stdout — it has no `--output` flag. Redirect to a file in the mounted directory to keep a result set:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/science-api:1.4.0 \
   python /skills/uniprot_database/scripts/uniprot_tools.py \
   search "insulin" --limit 5 > uniprot.json
 ```

@@ -12,6 +12,8 @@ metadata:
 
 # bedGraph to bigWig Conversion
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Converts text-based bedGraph files into binary bigWig (.bw) files using the UCSC bedGraphToBigWig utility. This dramatically reduces file size and enables rapid visualization in genome browsers (UCSC, IGV, JBrowse).
 
 ## When to Use
@@ -36,7 +38,7 @@ Converts text-based bedGraph files into binary bigWig (.bw) files using the UCSC
 ### 1. Sort the bedGraph file (if needed)
 
 ```bash
-docker run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 sh -c \
+podman run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 sh -c \
   "LC_COLLATE=C sort -k1,1 -k2,2n input.bedGraph > sorted.bedGraph"
 ```
 
@@ -46,20 +48,20 @@ Skip if already sorted.
 
 **Option A: From reference FASTA index:**
 ```bash
-docker run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 sh -c \
+podman run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 sh -c \
   "cut -f1,2 reference.fa.fai > chrom.sizes"
 ```
 
 **Option B: Download from UCSC (e.g., hg38):**
 ```bash
-docker run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 sh -c \
+podman run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 sh -c \
   "wget -qO- http://hgdownload.cse.ucsc.edu/goldenpath/hg38/bigZips/hg38.chrom.sizes > chrom.sizes"
 ```
 
 ### 3. Convert to bigWig
 
 ```bash
-docker run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 \
+podman run --rm -v $(pwd):/data -w /data dnalinux/bedGraphToBigWig:2.10 \
   bedGraphToBigWig \
   /data/sorted.bedGraph \
   /data/chrom.sizes \

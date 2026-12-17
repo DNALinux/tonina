@@ -12,6 +12,8 @@ metadata:
 
 # CVTree - Composition Vector Phylogeny
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 CVTree generates phylogenetic trees from whole-genome sequences using an alignment-free algorithm. It creates a dissimilarity matrix from DNA or amino acid sequences using composition vectors.
 
 ## When to Use
@@ -44,7 +46,7 @@ Place genome FASTA files in a directory, named to match the list.
 ### 2. Run CVTree
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/cvtree \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/cvtree \
   cvtree \
   -i genome_list.txt \
   -k 5 6 7 \
@@ -59,7 +61,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/cvtree \
 ### 3. View composition vector data
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/cvtree \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/cvtree \
   cvdump \
   -i input.cv \
   -g faa \

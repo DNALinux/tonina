@@ -5,12 +5,14 @@ version: 1.0.0
 platforms: [linux]
 metadata:
   hermes:
-    tags: [bioinformatics, scrna-seq, seurat, r, integration, rpca, docker]
+    tags: [bioinformatics, scrna-seq, seurat, r, integration, rpca, podman]
     category: bioinformatics
     requires_toolsets: [terminal]
 ---
 
 # Seurat Integration Features + RPCA Anchors (Actions 6-7)
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 Selects shared integration features across the normalized per-sample objects, runs scaled per-sample PCA on them (saving elbow plots for review), and — when the user confirms — performs RPCA anchor finding and integration into one combined object. 
 
@@ -71,14 +73,14 @@ Present this table, then ask e.g.: *"Integration setup below — including wheth
 ### 4. Run Actions 6-7
 
 ```bash
-docker run --rm --memory="16g" -v "$DATA_DIR":/data \
+podman run --rm --memory="16g" -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript /data/action_6_7_integrate.R
 ```
 
 With overrides (example: skip integration):
 
 ```bash
-docker run --rm --memory="16g" -e RUN_INTEGRATION=no \
+podman run --rm --memory="16g" -e RUN_INTEGRATION=no \
   -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript /data/action_6_7_integrate.R
 ```
@@ -105,13 +107,13 @@ Before interpreting integration results, open the elbow PNGs on the host — thi
 Informational. A shared integration feature can be flat inside one QC'd sample; PCA drops it for that run only.
 
 **Container killed / out of memory during anchors or integration:**
-RPCA on multi-thousand-cell samples is the heaviest step in the chain. Raise the docker memory limit (`--memory="16g"` or more) and rerun; everything before `INTEGRATE` is cheap and re-runs quickly.
+RPCA on multi-thousand-cell samples is the heaviest step in the chain. Raise the container memory limit (`--memory="16g"` or more) and rerun; everything before `INTEGRATE` is cheap and re-runs quickly.
 
 **`RUN_INTEGRATION=no` leaves no `integrated.rds`:**
 By design — the deliverables then are the per-sample `<condition>_prepped.rds` (scaled PCA states) plus the feature list and elbow plots. Downstream clustering skills require the `integrated.rds` (run=yes) path.
 
 **Override did not take effect:**
-First log line is the audit trail (`PARAMS`). `-e` flags must come before the image name in `docker run`; flags after the image are passed to `Rscript` as arguments and never reach the parameter readers.
+First log line is the audit trail (`PARAMS`). `-e` flags must come before the image name in `podman run`; flags after the image are passed to `Rscript` as arguments and never reach the parameter readers.
 
 **`Missing input file: *_norm.rds`:**
 Run `seurat-normalize-hvg` first, with the same manifest.
@@ -129,7 +131,7 @@ ls -lh "$DATA_DIR"/integrated.rds         # only when RUN_INTEGRATION=yes
 Content check inside the container (self-contained one-shot, integration path):
 
 ```bash
-docker run --rm -v "$DATA_DIR":/data \
+podman run --rm -v "$DATA_DIR":/data \
   dnalinux/scrnaseq_r_workflow:latest Rscript -e '
     library(Seurat)
     feats <- readLines("/data/integration_features.txt")

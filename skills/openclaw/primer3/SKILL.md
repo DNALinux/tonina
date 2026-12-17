@@ -5,20 +5,22 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
     install:
       - id: apt
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
 ---
 
 # Primer3 Skill
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Primer3 is the industry-standard software tool for designing PCR primers.
 
-This skill targets **Primer3 2.6.1** (pinned via the `dnalinux/primer3:2.6.1` docker tag). Behavior of advanced flags (e.g. thermodynamic alignment defaults) may differ in newer releases.
+This skill targets **Primer3 2.6.1** (pinned via the `dnalinux/primer3:2.6.1` container image tag). Behavior of advanced flags (e.g. thermodynamic alignment defaults) may differ in newer releases.
 
 ## Primer3 Usage
 
@@ -54,7 +56,7 @@ This is the way to run primer3:
 Provided the input file is named `inputfile` the command is:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/primer3:2.6.1 /bin/bash -c "cd /ftmp/ && primer3_core < /ftmp/inputfile"
+podman run --network=none -v $(pwd):/ftmp dnalinux/primer3:2.6.1 /bin/bash -c "cd /ftmp/ && primer3_core < /ftmp/inputfile"
 ```
 
 If the user provides this sequence:
@@ -92,10 +94,10 @@ PRIMER_EXPLAIN_FLAG=1
 =
 ```
 
-Then run primer3 using Docker calling this file:
+Then run primer3 using Podman calling this file:
 
 ```bash
-docker run --network=none -v $(pwd):/ftmp dnalinux/primer3:2.6.1 /bin/bash -c "cd /ftmp/ && primer3_core < /ftmp/inputfile"
+podman run --network=none -v $(pwd):/ftmp dnalinux/primer3:2.6.1 /bin/bash -c "cd /ftmp/ && primer3_core < /ftmp/inputfile"
 ```
 
 If using `example` in the `SEQUENCE_ID` file, you should have files like this:

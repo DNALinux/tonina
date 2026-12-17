@@ -5,10 +5,12 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
 ---
 
 # BWA-MEM Alignment Skill
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 Maps Illumina paired-end reads to large reference genomes. Handles local/end-to-end alignment, paired-end reads, chimeric sequences.
 
@@ -27,7 +29,7 @@ Maps Illumina paired-end reads to large reference genomes. Handles local/end-to-
 Skip if `.bwt`, `.sa`, `.pac`, `.ann`, `.amb` files exist.
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bwa \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bwa \
   index /ftmp/reference.fasta
 ```
 
@@ -36,7 +38,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bwa \
 ### Step 2: Align reads
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bwa \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bwa \
   mem -t $(nproc) reference.fasta reads_R1.fastq.gz reads_R2.fastq.gz > aligned_reads.sam
 ```
 

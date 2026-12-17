@@ -12,6 +12,8 @@ metadata:
 
 # Samtools - SAM/BAM/CRAM Utilities
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Samtools is a suite of utilities for manipulating alignments in SAM, BAM, and CRAM formats. It converts between formats, sorts, merges, indexes, and retrieves reads in any region swiftly.
 
 ## When to Use
@@ -36,24 +38,24 @@ Samtools is a suite of utilities for manipulating alignments in SAM, BAM, and CR
 First check if @SQ lines are present in the header:
 
 ```bash
-docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools \
+podman run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools \
   samtools view -H input.sam | grep -i '^@SQ'
 ```
 
 **If @SQ lines present:**
 ```bash
-docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
+podman run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
   view -b -o output.bam input.sam
 ```
 
 **If @SQ lines absent, use reference:**
 ```bash
 # Index reference first
-docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
+podman run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
   faidx reference.fasta
 
 # Convert with reference
-docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
+podman run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
   view -b -t reference.fasta.fai -o output.bam --threads $(nproc) input.sam
 ```
 
@@ -63,11 +65,11 @@ BAM files must be sorted before indexing:
 
 ```bash
 # Sort
-docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
+podman run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
   sort -m 768M -o output.sorted.bam --threads $(nproc) input.bam
 
 # Index
-docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
+podman run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
   index --threads $(nproc) output.sorted.bam
 ```
 
@@ -78,7 +80,7 @@ docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
 CRAM requires a reference FASTA:
 
 ```bash
-docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
+podman run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
   view -C -T reference.fasta -o output.cram input.bam --threads $(nproc)
 ```
 
@@ -86,26 +88,26 @@ docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
 
 **Flagstat (simple stats):**
 ```bash
-docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
+podman run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
   flagstat input.bam -O default -@ $(nproc)
 ```
 
 **Idxstats (per-reference stats):**
 ```bash
-docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
+podman run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
   idxstats input.bam
 ```
 
 **Depth (coverage):**
 ```bash
-docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
+podman run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
   depth input.bam
 ```
 
 ### 5. Merge BAM files
 
 ```bash
-docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
+podman run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
   merge --threads $(nproc) output.bam input1.bam input2.bam input3.bam
 ```
 
@@ -114,7 +116,7 @@ docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
 ### 6. Pileup generation
 
 ```bash
-docker run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
+podman run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools:1.24-src \
   mpileup --count-orphans --no-BAQ --max-depth 0 \
   --fasta-ref reference.fasta --min-BQ 0 \
   --excl-flags 0 --disable-overlap-removal input.bam
@@ -139,15 +141,15 @@ Converting to/from CRAM always requires the reference FASTA via `-T`.
 Quick validation:
 ```bash
 # Check BAM is valid
-docker run --rm -v $(pwd):/ftmp dnalinux/samtools \
+podman run --rm -v $(pwd):/ftmp dnalinux/samtools \
   samtools quickcheck -v output.bam
 
 # View header
-docker run --rm -v $(pwd):/ftmp dnalinux/samtools \
+podman run --rm -v $(pwd):/ftmp dnalinux/samtools \
   samtools view -H output.bam
 
 # Count reads
-docker run --rm -v $(pwd):/ftmp dnalinux/samtools \
+podman run --rm -v $(pwd):/ftmp dnalinux/samtools \
   samtools view -c output.bam
 ```
 

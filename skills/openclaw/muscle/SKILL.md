@@ -5,16 +5,18 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
     install:
       - id: apt
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
 ---
 
 # MUSCLE Multiple Sequence Alignment Skill
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 This skill generates high-quality Multiple Sequence Alignments (MSAs) of proteins, DNA, or RNA by executing MUSCLE. 
 
@@ -45,7 +47,7 @@ Determine which algorithm to use based on the input size:
 *Use for default or small-to-medium sequence sets (<1,000 sequences) where maximum precision is required.*
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \ 
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \ 
   muscle \
   -align sequences.fasta \
   -output alignment.fasta
@@ -58,7 +60,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
 *Use for large sequence sets (>1,000 sequences) where `-align` becomes too slow or consumes excess memory.*
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
   muscle \
   -super5 sequences.fasta \
   -output alignment.afa \
@@ -77,7 +79,7 @@ To verify whether an alignment is robust or contains errors, construct a stratif
 ### Step 2A: Generate Stratified Ensemble (.efa)
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
   muscle \
   -align sequences.fasta \
   -stratified \
@@ -87,7 +89,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
 ### Step 2B: Measure Ensemble Dispersion
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
   muscle \
   -disperse ensemble.efa 
 ```
@@ -117,7 +119,7 @@ These can be added to the `muscle` command if `-super5` is used:
 **Example with (`-perturb`) and (`-perm`):**
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/muscle \
   muscle \
   -super5 sequences.fasta \
   -output replicate.@.afa \

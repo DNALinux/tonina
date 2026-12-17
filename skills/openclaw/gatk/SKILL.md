@@ -5,16 +5,18 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
     install:
       - id: apt
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
 ---
 
 # GATK - Genome Analysis Toolkit Skill 
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 This skill is a genomic analysis toolkit focused on variant discovery. It is the industry standard for identifying SNPs and indels in germline DNA and RNAseq data. Its scope is now expanding to include somatic short variant calling, and to tackle copy number (CNV) and structural variation (SV). In addition to the variant callers themselves, the GATK also includes many utilities to perform related tasks such as processing and quality control of high-throughput sequencing data, and bundles the popular Picard toolkit.
 
@@ -59,7 +61,7 @@ c. **Determine optional flags based on user request:**
 
 #### Step 1a: Generate FASTA sequence dictionary file
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   CreateSequenceDictionary \
   --REFERENCE reference.fasta \
@@ -75,7 +77,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
 - Do it separately for each respective VCF.
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   IndexFeatureFile \
   -I <REFERENCE_VCFS>
@@ -88,13 +90,13 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
 - Do not run, example only
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   IndexFeatureFile \
   -I variants/1000g_gold_standard.indels.filtered.vcf
 ```
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   IndexFeatureFile \
   -I variants/GCF.38.filtered.renamed.vcf
@@ -105,7 +107,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
 **Warning:The tool is optimized to run on queryname-grouped alignments (that is, all reads with the same queryname are together in the input file). If provided coordinate-sorted alignments, the tool will spend additional time first queryname sorting the reads internally. This can result in the tool being up to 2x slower processing under some circumstances.**
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   MarkDuplicatesSpark \
   --input Sample1.aligned_reads.bam \
@@ -122,7 +124,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
 
 ```bash
 for SAMPLE in Sample1 Sample2 Sample3 Sample4; do
-  docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+  podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   MarkDuplicatesSpark \
   --input "${SAMPLE}".aligned_reads.bam \
@@ -143,7 +145,7 @@ mkdir bqsr
 #### Step 3b: Run GATK Base Recalibrator 
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   BaseRecalibrator \
   --input Sample1.marked_duplicates.bam \
@@ -159,7 +161,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
 ```bash
 for SAMPLE in Sample1 Sample2 Sample3; 
 do
-  docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+  podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   BaseRecalibrator \
   --reference reference.fasta \
@@ -173,7 +175,7 @@ done
 #### Step 3c: Run GATK Apply BQSR
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   ApplyBQSR \
   --input Sample1.marked_duplicates.bam \
@@ -188,7 +190,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
 ```bash
 for SAMPLE in Sample1 Sample2 Sample3; 
 do
-  docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+  podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   ApplyBQSR \
   --input "${SAMPLE}".marked_duplicates.bam \
@@ -205,7 +207,7 @@ mkdir variants
 ```
 #### Step 4b:
 ```bash
-  docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+  podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   HaplotypeCaller \
   --reference reference.fasta \
@@ -224,7 +226,7 @@ mkdir variants
 ```bash
 for SAMPLE in Sample1 Sample2 Sample3; 
 do
-  docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+  podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   HaplotypeCaller \
   --input bqsr/"${SAMPLE}".recalibrated.bam \
@@ -238,7 +240,7 @@ done
 
 #### Step 5a: Generate a database, specifically GenomicsDB 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   GenomicsDBImport \
   --variant variants/Sample1.HC.g.vcf \
@@ -253,7 +255,7 @@ docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
 #### Step 5b: Perform joint genotyping on GenomicsDB workspace created with GenomicsDBImport/Retrieve the combined VCF from the database 
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   --java-options "-Xmx4g" \
   GenotypeGVCFs \
@@ -298,7 +300,7 @@ The assembled haplotypes and locally realigned reads will be written as BAM to t
 ```bash
 for SAMPLE in Sample1 Sample2 Sample3 Sample4; 
 do
-  docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
+  podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/gatk \
   gatk \
   HaplotypeCaller \
   --input bqsr/"${SAMPLE}".recalibrated.bam \

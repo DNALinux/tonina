@@ -1,6 +1,6 @@
 ---
 name: fastqc
-description: Quality control analysis for high-throughput sequencing data using FastQC docker container
+description: Quality control analysis for high-throughput sequencing data using FastQC container
 version: 1.0.0
 platforms: [macos, linux]
 metadata:
@@ -11,6 +11,8 @@ metadata:
 ---
 
 # FastQC Quality Control
+
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
 FastQC analyzes high-throughput sequencing data to identify quality issues, adapter contamination, GC bias, and other problems before biological analysis.
 
@@ -35,7 +37,7 @@ Use FastQC at two points in your sequencing workflow:
 
 ### 1. Run FastQC on FASTQ files
 
-Use the `dnalinux/fastqc` Docker container. The container mounts your current directory to `/ftmp`.
+Use the `dnalinux/fastqc` container. The container mounts your current directory to `/ftmp`.
 
 ```bash
 podman run --rm --network=none -v $(pwd):/ftmp dnalinux/fastqc:latest sh -c \
@@ -90,7 +92,7 @@ mkdir -p tmp/
 The `--nogroup` flag disables base grouping for reads >50bp, showing every base individually. This can crash on very long reads (Nanopore, PacBio) and produce enormous plots. Avoid unless analyzing short, fixed-length reads.
 
 **Multiple files pattern matching:**
-When using wildcards (`*.fastq`), ensure they're inside the Docker container's `/ftmp` path, not the host path:
+When using wildcards (`*.fastq`), ensure they're inside the container's `/ftmp` path, not the host path:
 ```bash
 # Correct
 /ftmp/sra-output/*.fastq

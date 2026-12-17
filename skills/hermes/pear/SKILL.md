@@ -12,6 +12,8 @@ metadata:
 
 # PEAR - Paired-End reAd mergeR
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 PEAR merges overlapping paired-end FASTQ reads (Illumina-style forward/reverse pairs) into single assembled sequences. It evaluates all possible overlaps without requiring the target fragment size as input and implements a statistical test to minimize false-positive results.
 
 ## When to Use
@@ -36,7 +38,7 @@ PEAR merges overlapping paired-end FASTQ reads (Illumina-style forward/reverse p
 ### 1. Merge paired-end reads
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/pear \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/pear \
   pear \
   -f forward_reads.fq.gz \
   -r reverse_reads.fq.gz \
@@ -66,7 +68,7 @@ merged_reads.unassembled.reverse.fastq  # Unmerged reverse reads
 For stricter merging with quality filtering:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/pear \
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/pear \
   pear \
   -f forward_reads.fq.gz \
   -r reverse_reads.fq.gz \

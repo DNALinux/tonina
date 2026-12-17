@@ -5,20 +5,22 @@ metadata:
   openclaw:
     emoji: "🧬"
     requires:
-      bins: ["docker"]
+      bins: ["podman"]
     install:
       - id: apt
         kind: apt
-        package: podman-docker
-        bins: ["podman", "docker"]
-        label: "Install Docker"
+        package: podman
+        bins: ["podman"]
+        label: "Install Podman"
 ---
 
 # SRA Toolkit Skill
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 The SRA Toolkit is a set of NCBI programs for downloading, validating and converting data from the SRA (Sequence Read Archive) database. This skill focuses on the consumer-side workflow: turning an SRA accession into FASTQ/FASTA files with `fasterq-dump`.
 
-This skill uses the `dnalinux/sra-toolkit:latest` docker image (current upstream release of the SRA Toolkit). Run `docker run --rm dnalinux/sra-toolkit:latest fasterq-dump --version` to print the exact version in your local image.
+This skill uses the `dnalinux/sra-toolkit:latest` container image (current upstream release of the SRA Toolkit). Run `podman run --rm dnalinux/sra-toolkit:latest fasterq-dump --version` to print the exact version in your local image.
 
 > **Note:** Unlike most other skills in this collection, the container requires network access (it talks to NCBI, AWS and GCP). Do **not** pass `--network=none`.
 
@@ -34,7 +36,7 @@ Submission of new data to SRA is **not** done with these tools - it is handled b
 
 ## SRA Toolkit Usage
 
-The docker command mounts your current directory to `/ftmp` inside the container. All paths in the examples below are relative to `/ftmp/`, which maps to wherever you run the command from.
+The podman command mounts your current directory to `/ftmp` inside the container. All paths in the examples below are relative to `/ftmp/`, which maps to wherever you run the command from.
 
 `fasterq-dump` is the successor to the older `fastq-dump`. It is significantly faster but **not** a drop-in replacement: options and defaults differ. The only mandatory argument is the accession (or path to a local `.sra` file).
 
@@ -43,7 +45,7 @@ The docker command mounts your current directory to `/ftmp` inside the container
 The first invocation of any SRA tool can prompt about cloud usage / telemetry and stall in non-interactive contexts. To avoid that in scripts, initialize a default config inside the container (one-time):
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest vdb-config --restore-defaults
+podman run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest vdb-config --restore-defaults
 ```
 
 ### Recommended workflow: prefetch then fasterq-dump
@@ -51,8 +53,8 @@ docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest vdb-config --restore
 For large accessions or unreliable networks, NCBI recommends downloading the `.sra` archive first with `prefetch`, then converting locally:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest prefetch SRR15536067 -O /ftmp
-docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest fasterq-dump /ftmp/SRR15536067 --outdir /ftmp
+podman run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest prefetch SRR15536067 -O /ftmp
+podman run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest fasterq-dump /ftmp/SRR15536067 --outdir /ftmp
 ```
 
 ### One-shot download with fasterq-dump
@@ -60,7 +62,7 @@ docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest fasterq-dump /ftmp/S
 For a small/fast accession you can skip `prefetch` - `fasterq-dump` will fetch and convert in one step:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest fasterq-dump SRR15536067 --outdir /ftmp
+podman run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest fasterq-dump SRR15536067 --outdir /ftmp
 ```
 
 ### Expected output files
@@ -77,7 +79,7 @@ If the output files already exist, the tool exits with an error. Pass `-f/--forc
 `fasterq-dump` needs scratch space roughly **10x** the size of the final FASTQ. By default it uses the current working directory. Override with `-t/--temp` and point it at a host-mounted path so it lands on a fast disk (and is not lost to the container):
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
   fasterq-dump SRR15536067 --outdir /ftmp -t /ftmp/scratch
 ```
 
@@ -98,7 +100,7 @@ Alternatively use the older `fastq-dump --gzip SRR15536067` if you prefer compre
 Use `-Z/--stdout` to pipe FASTQ directly into a downstream tool without an intermediate file:
 
 ```bash
-docker run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
+podman run --rm -v $(pwd):/ftmp dnalinux/sra-toolkit:latest \
   fasterq-dump -Z SRR15536067 | head
 ```
 

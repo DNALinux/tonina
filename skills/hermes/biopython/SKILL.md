@@ -12,6 +12,8 @@ metadata:
 
 # Biopython - Computational Molecular Biology in Python
 
+> **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
+
 Biopython is a comprehensive set of Python tools for biological computation: sequence manipulation, file I/O, database access, structural bioinformatics, phylogenetics, and more.
 
 ## When to Use
@@ -31,7 +33,7 @@ Biopython is a comprehensive set of Python tools for biological computation: seq
 ### 1. Read and parse FASTA files
 
 ```bash
-docker run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
 from Bio import SeqIO
 
 for record in SeqIO.parse("sequences.fasta", "fasta"):
@@ -42,7 +44,7 @@ EOF
 ### 2. Convert GenBank to FASTA
 
 ```bash
-docker run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
 from Bio import SeqIO
 
 SeqIO.convert("input.gb", "genbank", "output.fasta", "fasta")
@@ -52,7 +54,7 @@ EOF
 ### 3. Search PubMed via Entrez
 
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import Entrez
 Entrez.email = "your.email@example.com"
 
@@ -66,7 +68,7 @@ EOF
 ### 4. Run BLAST search
 
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio.Blast import NCBIWWW, NCBIXML
 
 result_handle = NCBIWWW.qblast("blastn", "nt", "ATCGATCGATCG")
@@ -80,7 +82,7 @@ EOF
 ### 5. Pairwise alignment
 
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import Align
 
 aligner = Align.PairwiseAligner()
@@ -93,7 +95,7 @@ EOF
 ### 6. Parse PDB structures
 
 ```bash
-docker run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio.PDB import PDBParser
 
 parser = PDBParser(QUIET=True)
@@ -108,7 +110,7 @@ EOF
 ### 7. Read and visualize phylogenetic tree
 
 ```bash
-docker run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
 from Bio import Phylo
 
 tree = Phylo.read("tree.nwk", "newick")
@@ -137,10 +139,10 @@ Use context managers (`with open(...)`) to ensure handles are closed.
 
 ```bash
 # Test Biopython installation
-docker run --rm dnalinux/biopython /biopython/bin/python -c "from Bio import SeqIO; print('OK')"
+podman run --rm dnalinux/biopython /biopython/bin/python -c "from Bio import SeqIO; print('OK')"
 
 # Check version
-docker run --rm dnalinux/biopython /biopython/bin/python -c "import Bio; print(Bio.__version__)"
+podman run --rm dnalinux/biopython /biopython/bin/python -c "import Bio; print(Bio.__version__)"
 ```
 
 ## Key Modules

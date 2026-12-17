@@ -94,7 +94,7 @@ function ArtifactThumbnail({
       onClick={onOpen}
       aria-label={`Open image preview for ${canonicalPath(artifact.path)}`}
       title="Open image preview"
-      className="group relative block h-16 w-16 shrink-0 overflow-hidden rounded-md border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+      className="group relative block h-16 w-16 shrink-0 overflow-hidden rounded-md border border-slate-200 bg-white dark:border-slate-700"
     >
       {failed ? (
         <span className="flex h-full w-full items-center justify-center text-slate-400">

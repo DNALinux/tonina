@@ -60,7 +60,7 @@ export function ImagePreviewDialog({
             {canonicalPath(artifact.path)} · {formatBytes(artifact.size_bytes)}
             {artifact.format ? ` · ${artifact.format}` : ""}
           </p>
-          <div className="flex min-h-[240px] items-center justify-center overflow-auto rounded-md bg-slate-950 p-2">
+          <div className="flex min-h-[240px] items-center justify-center overflow-auto rounded-md bg-white p-2">
             {failed ? (
               <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-950/40 p-3 text-xs text-amber-200">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

@@ -31,6 +31,22 @@ class ContainerResult:
 _ARCH_MAP = {"aarch64": "arm64", "x86_64": "amd64", "armv7l": "arm"}
 
 
+def _qualify_image_ref(ref: str) -> str:
+    """Fully qualify short image names so Podman never needs a search list.
+
+    Catalog entries use Docker Hub references such as ``dnalinux/fastqc:tag``
+    and ``python:3.12-slim``. Podman refuses unqualified short names when no
+    unqualified-search-registries are configured, so resolve them explicitly.
+    """
+    name = ref.split("@", 1)[0]
+    first = name.split("/", 1)[0]
+    if "/" in name and ("." in first or ":" in first or first == "localhost"):
+        return ref
+    if "/" in name:
+        return f"docker.io/{ref}"
+    return f"docker.io/library/{ref}"
+
+
 class PodmanClient:
     def __init__(self, binary: str | None = None):
         self.binary = binary or settings.DNALINUX_PODMAN_BINARY
@@ -44,10 +60,12 @@ class PodmanClient:
         return result.stdout.strip()
 
     def image_exists(self, ref: str) -> bool:
+        ref = _qualify_image_ref(ref)
         result = self._run([self.binary, "image", "exists", ref], timeout=30)
         return result.returncode == 0
 
     def inspect_image(self, ref: str) -> dict:
+        ref = _qualify_image_ref(ref)
         result = self._run(
             [self.binary, "image", "inspect", ref, "--format", "json"], timeout=60
         )
@@ -62,6 +80,7 @@ class PodmanClient:
         return payload[0]
 
     def pull(self, ref: str) -> dict:
+        ref = _qualify_image_ref(ref)
         result = self._run([self.binary, "pull", ref], timeout=1800)
         if result.returncode != 0:
             raise PodmanError(result.stderr.strip() or f"Could not pull {ref}")
@@ -165,7 +184,7 @@ class PodmanClient:
         ]
         for key, value in sorted((env or {}).items()):
             command.extend(["--env", f"{key}={value}"])
-        command.extend([image, *argv])
+        command.extend([_qualify_image_ref(image), *argv])
 
         stdout_handle = None
         if stdout_rel:

@@ -173,6 +173,56 @@ def test_render_pdf_includes_text_when_uncompressed(conversation, workspace, use
         assert expected in pdf
 
 
+def test_export_includes_result_graphics_pages(
+    conversation, workspace, user, workspace_root
+):
+    from PIL import Image
+
+    plan = AnalysisPlan.objects.create(
+        workspace=workspace,
+        user=user,
+        conversation=conversation,
+        goal="Run single-cell QC",
+        status=AnalysisPlan.Status.APPROVED,
+        steps=[{"id": "qc", "index": 0, "tool_slug": "seurat", "display": "Seurat"}],
+    )
+    run = AnalysisRun.objects.create(
+        plan=plan,
+        workspace=workspace,
+        user=user,
+        status=AnalysisRun.Status.COMPLETED,
+    )
+    image_path = workspace_root / workspace.directory_name / "data" / "elbow.png"
+    image_path.parent.mkdir(parents=True, exist_ok=True)
+    image = Image.new("RGBA", (200, 100), (0, 0, 0, 0))
+    for x in range(20, 180):
+        image.putpixel((x, 50), (0, 0, 0, 255))
+    image.save(image_path)
+    file_obj = WorkspaceFile.objects.create(
+        workspace=workspace, path="data/elbow.png", size_bytes=image_path.stat().st_size
+    )
+    RunArtifact.objects.create(
+        run=run,
+        workspace_file=file_obj,
+        output_group="elbow_plots",
+        path="data/elbow.png",
+        size_bytes=file_obj.size_bytes,
+        format="png",
+        validation={"ok": True, "checks": []},
+    )
+
+    data = build_conversation_export(conversation)
+    assert len(data["graphics"]) == 1
+    assert data["graphics"][0]["path"] == "data/elbow.png"
+    assert data["graphics"][0]["image_base64"]
+
+    pdf = render_pdf(data, compress=False)
+    assert pdf.startswith(b"%PDF-")
+    assert b"Result graphics" in pdf
+    assert b"/workspace/data/elbow.png" in pdf
+    assert pdf.count(b"/Subtype /Image") == 1
+
+
 def test_export_empty_conversation(
     auth_client, conversation, workspace, user
 ):

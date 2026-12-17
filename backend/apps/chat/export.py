@@ -5,6 +5,7 @@ HTML, JSON, ...) can be registered later without changing collection logic.
 """
 from __future__ import annotations
 
+import base64
 import html
 import io
 import re
@@ -14,6 +15,7 @@ from pathlib import Path
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.text import slugify
+from PIL import Image as PILImage
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -21,6 +23,8 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
+    Image as RLImage,
+    PageBreak,
     Paragraph,
     Preformatted,
     SimpleDocTemplate,
@@ -104,6 +108,41 @@ def _run_summary(run, steps, artifacts) -> str:
     return summary
 
 
+_IMAGE_EXTENSIONS = {"png", "jpg", "jpeg"}
+
+
+def _is_image_artifact(path: str, artifact_format: str | None) -> bool:
+    extension = (path.rsplit(".", 1)[-1] if "." in path else "").lower()
+    declared = (artifact_format or "").lower()
+    return extension in _IMAGE_EXTENSIONS or declared in _IMAGE_EXTENSIONS
+
+
+def _encode_result_image(workspace, path: str) -> str | None:
+    """Load an image artifact and composite it onto white, as base64 PNG.
+
+    R/ggplot output commonly has a transparent background with dark strokes;
+    flattening onto white keeps the plot visible in PDF viewers and dark UIs.
+    """
+    from services.paths import resolve_workspace_path
+
+    try:
+        _, host = resolve_workspace_path(
+            workspace, path, allow_empty=False, must_exist=True
+        )
+        if not host.is_file():
+            return None
+        with PILImage.open(host) as image:
+            image.load()
+            rgba = image.convert("RGBA")
+            flattened = PILImage.new("RGB", rgba.size, (255, 255, 255))
+            flattened.paste(rgba, mask=rgba.getchannel("A"))
+            output = io.BytesIO()
+            flattened.save(output, format="PNG")
+        return base64.b64encode(output.getvalue()).decode("ascii")
+    except Exception:  # noqa: BLE001 - an unreadable artifact is skipped honestly
+        return None
+
+
 def build_conversation_export(conversation) -> dict:
     """Collect everything the PDF needs for one conversation."""
     from apps.runs.models import AnalysisPlan
@@ -133,8 +172,10 @@ def build_conversation_export(conversation) -> dict:
         .order_by("created_at", "id")
     )
     results = []
+    graphics = []
     run_count = 0
     artifact_count = 0
+    workspace = conversation.workspace
     for plan in plans:
         plan_steps = []
         for index, step in enumerate(plan.steps or []):
@@ -177,6 +218,22 @@ def build_conversation_export(conversation) -> dict:
                 }
                 for artifact in artifacts
             ]
+            for artifact in artifacts:
+                if not _is_image_artifact(artifact.path, artifact.format):
+                    continue
+                graphics.append(
+                    {
+                        "artifact_id": str(artifact.id),
+                        "path": artifact.path,
+                        "output_group": artifact.output_group,
+                        "format": artifact.format,
+                        "size_bytes": artifact.size_bytes,
+                        "goal": plan.goal,
+                        "run_id": str(run.id),
+                        "run_short_id": str(run.id)[:8],
+                        "image_base64": _encode_result_image(workspace, artifact.path),
+                    }
+                )
             runs.append(
                 {
                     "id": str(run.id),
@@ -222,6 +279,7 @@ def build_conversation_export(conversation) -> dict:
         "exported_at": _iso(timezone.now()),
         "messages": exported_messages,
         "results": results,
+        "graphics": graphics,
         "overview": {
             "prompts": prompt_count,
             "answers": answer_count,
@@ -531,11 +589,33 @@ def _format_parameters(parameters: dict) -> str:
     )
 
 
+def _result_image_flowable(graphic: dict, max_width: float, max_height: float):
+    encoded = graphic.get("image_base64")
+    if not encoded:
+        return None
+    try:
+        payload = base64.b64decode(encoded)
+        with PILImage.open(io.BytesIO(payload)) as image:
+            width, height = image.size
+        if width <= 0 or height <= 0:
+            return None
+        scale = min(max_width / width, max_height / height)
+        flowable = RLImage(
+            io.BytesIO(payload),
+            width=width * scale,
+            height=height * scale,
+        )
+        flowable.hAlign = "CENTER"
+        return flowable
+    except Exception:  # noqa: BLE001 - render an honest placeholder instead
+        return None
+
+
 def render_pdf(data: dict, *, compress: bool = True) -> bytes:
     """Render the export data as a PDF document."""
     buffer = io.BytesIO()
     styles = _styles()
-    page_width, _ = A4
+    page_width, _page_height = A4
     margin = 18 * mm
     content_width = page_width - 2 * margin
 
@@ -767,6 +847,49 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
             else:
                 story.append(
                     Paragraph("No artifacts were registered for this run.", styles["Meta"])
+                )
+
+    # --- Result graphics (one image per page at the end) ---
+    graphics = data.get("graphics") or []
+    if graphics:
+        story.append(PageBreak())
+        story.append(Paragraph("Result graphics", styles["Heading1"]))
+        max_image_height = _page_height - 78 * mm
+        for index, graphic in enumerate(graphics, start=1):
+            if index > 1:
+                story.append(PageBreak())
+            goal = graphic.get("goal") or "Untitled plan"
+            story.append(
+                Paragraph(
+                    _escape(f"Result graphic {index}: {goal}"),
+                    styles["Heading2"],
+                )
+            )
+            path = graphic.get("path") or ""
+            meta_bits = [f"/workspace/{path.lstrip('/')}"]
+            if graphic.get("output_group"):
+                meta_bits.append(str(graphic["output_group"]))
+            if graphic.get("format"):
+                meta_bits.append(str(graphic["format"]))
+            if graphic.get("run_short_id"):
+                meta_bits.append(f"Run {graphic['run_short_id']}")
+            if graphic.get("size_bytes") is not None:
+                meta_bits.append(_format_bytes(graphic["size_bytes"]))
+            story.append(
+                Paragraph(_escape(" · ".join(meta_bits)), styles["Meta"])
+            )
+            flowable = _result_image_flowable(
+                graphic, content_width, max_image_height
+            )
+            if flowable is not None:
+                story.append(Spacer(1, 6))
+                story.append(flowable)
+            else:
+                story.append(
+                    Paragraph(
+                        "Image preview unavailable for this artifact.",
+                        styles["Meta"],
+                    )
                 )
 
     title = data.get("title") or "Conversation export"

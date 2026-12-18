@@ -206,6 +206,7 @@ export interface RunStep {
   inputs: Record<string, unknown>;
   input_paths: Record<string, string[]>;
   outputs: Record<string, string[]>;
+  command: string[];
   resources: Record<string, unknown>;
   network: boolean;
   image_tag: string;

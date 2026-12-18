@@ -90,6 +90,15 @@ def test_executes_and_registers_artifacts(workspace, user):
     run.refresh_from_db()
     assert step.status == RunStep.Status.COMPLETED
     assert step.exit_code == 0
+    assert step.command == [
+        "fastqc",
+        "--outdir",
+        "/workspace/results/fastqc",
+        "-t",
+        "1",
+        "/workspace/data/r1.fastq",
+        "/workspace/data/r2.fastq",
+    ]
     assert step.validation["ok"] is True
     assert run.status == AnalysisRun.Status.COMPLETED
     assert run.artifacts.count() == 4

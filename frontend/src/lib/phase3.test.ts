@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canonicalPath,
+  formatCommand,
   formatParameters,
   isImageArtifact,
   isRunActive,
@@ -22,6 +23,7 @@ function step(validation: RunStep["validation"]): RunStep {
     inputs: {},
     input_paths: {},
     outputs: {},
+    command: [],
     resources: {},
     network: false,
     image_tag: "0.12.1",
@@ -57,6 +59,10 @@ describe("phase 3 helpers", () => {
     );
     expect(formatParameters({ threads: 2 })).toBe("threads=2");
     expect(formatParameters({})).toBe("defaults");
+    expect(
+      formatCommand(["via-align", "/workspace/data/a.cif", "-o", "/workspace/out file.tsv"]),
+    ).toBe("via-align /workspace/data/a.cif -o '/workspace/out file.tsv'");
+    expect(formatCommand([])).toBe("");
   });
 
   it("detects PNG and JPEG artifacts for image previews", () => {

@@ -997,6 +997,23 @@ def prepare(adapter: str, context: AdapterContext) -> None:
 # --- argv -----------------------------------------------------------------
 
 
+def step_command(step) -> list[str]:
+    """Return the argv executed for a run step, falling back for older rows."""
+    recorded = getattr(step, "command", None) or []
+    if recorded:
+        return [str(part) for part in recorded]
+    try:
+        spec = build_command(
+            step.tool_version.adapter,
+            step.parameters or {},
+            step.input_paths or {},
+            step.outputs or {},
+        )
+    except Exception:  # noqa: BLE001 - historical rows may lack contract fields
+        return []
+    return [str(part) for part in spec.argv]
+
+
 def build_command(
     adapter: str, parameters: dict, inputs: dict[str, list[str]], outputs: dict[str, list[str]]
 ) -> CommandSpec:

@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from .adapters import step_command
 from .models import AnalysisPlan, AnalysisRun, RunArtifact, RunStep
 
 
@@ -64,6 +65,7 @@ class PlanSerializer(serializers.ModelSerializer):
 class RunStepSerializer(serializers.ModelSerializer):
     tool_version_id = serializers.UUIDField(read_only=True)
     tool_display = serializers.CharField(source="tool_version.display_name", read_only=True)
+    command = serializers.SerializerMethodField()
 
     class Meta:
         model = RunStep
@@ -78,6 +80,7 @@ class RunStepSerializer(serializers.ModelSerializer):
             "inputs",
             "input_paths",
             "outputs",
+            "command",
             "resources",
             "network",
             "image_tag",
@@ -92,6 +95,9 @@ class RunStepSerializer(serializers.ModelSerializer):
             "completed_at",
         ]
         read_only_fields = fields
+
+    def get_command(self, obj):
+        return step_command(obj)
 
 
 class RunArtifactSerializer(serializers.ModelSerializer):

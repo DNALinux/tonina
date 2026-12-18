@@ -125,6 +125,7 @@ class RunStep(models.Model):
     inputs = models.JSONField(default=dict)
     input_paths = models.JSONField(default=dict, blank=True)
     outputs = models.JSONField(default=dict, blank=True)
+    command = models.JSONField(default=list, blank=True)
     resources = models.JSONField(default=dict, blank=True)
     network = models.BooleanField(default=False)
     image_tag = models.CharField(max_length=120, blank=True, default="")

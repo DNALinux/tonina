@@ -65,6 +65,18 @@ export function formatParameters(parameters: Record<string, unknown>): string {
   return entries.map(([key, value]) => `${key}=${JSON.stringify(value)}`).join(", ");
 }
 
+const SAFE_COMMAND_ARG = /^[A-Za-z0-9_./:=+,@%-]+$/;
+
+export function formatCommand(command: string[] | undefined): string {
+  if (!command || command.length === 0) return "";
+  return command
+    .map((arg) => {
+      if (arg && SAFE_COMMAND_ARG.test(arg)) return arg;
+      return `'${arg.replace(/'/g, "'\\''")}'`;
+    })
+    .join(" ");
+}
+
 export function isImageArtifact(path: string, format?: string): boolean {
   const extension = path.split(".").pop()?.toLowerCase() ?? "";
   const declaredFormat = (format ?? "").toLowerCase();

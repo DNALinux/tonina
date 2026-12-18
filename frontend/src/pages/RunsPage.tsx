@@ -16,6 +16,7 @@ import { useRunSocket } from "../hooks/useRunSocket";
 import type { ChatSocketEvent } from "../hooks/useChatSocket";
 import {
   canonicalPath,
+  formatCommand,
   isImageArtifact,
   isRunActive,
   runStatusTone,
@@ -57,6 +58,16 @@ function StepCard({ step, liveLog }: { step: RunStep; liveLog: string }) {
       <p className="mono mt-1 text-[10px] text-slate-400">
         {step.step_key} · {step.image_tag} · {step.image_digest.slice(0, 23)}…
       </p>
+      {step.command?.length ? (
+        <div className="mt-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            Command
+          </p>
+          <pre className="mono mt-1 overflow-x-auto whitespace-pre-wrap break-words rounded border border-slate-200 bg-slate-50 p-2 text-[10px] text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200">
+            {formatCommand(step.command)}
+          </pre>
+        </div>
+      ) : null}
       {step.error ? (
         <div className="mt-2 flex items-start gap-1.5 rounded border border-red-200 bg-red-50 p-2 text-[11px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />

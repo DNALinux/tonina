@@ -47,6 +47,7 @@ def _seed_result(conversation, workspace, user):
     tool = ToolDefinition.objects.create(slug="fastqc-export-test", name="FastQC")
     version = ToolVersion.objects.create(
         tool=tool,
+        adapter="fastqc",
         version="0.12.1",
         display_name="FastQC 0.12.1",
         image_repository="docker.io/biocontainers/fastqc",
@@ -59,6 +60,14 @@ def _seed_result(conversation, workspace, user):
         tool_version=version,
         status=RunStep.Status.COMPLETED,
         exit_code=0,
+        command=[
+            "fastqc",
+            "--outdir",
+            "/workspace/results/fastqc",
+            "-t",
+            "2",
+            "/workspace/data/reads.fastq.gz",
+        ],
         validation={
             "ok": True,
             "checks": [{"check": "exists", "ok": True}],
@@ -115,6 +124,14 @@ def test_export_data_collects_prompts_answers_and_results(conversation, workspac
     assert result["runs"][0]["id"] == str(run.id)
     assert result["runs"][0]["summary"].startswith("Completed: 1 of 1 step completed, 1 artifact.")
     assert result["runs"][0]["steps"][0]["exit_code"] == 0
+    assert result["runs"][0]["steps"][0]["command"] == [
+        "fastqc",
+        "--outdir",
+        "/workspace/results/fastqc",
+        "-t",
+        "2",
+        "/workspace/data/reads.fastq.gz",
+    ]
     assert result["runs"][0]["steps"][0]["validation_summary"] == "1 check passed"
     assert result["runs"][0]["artifacts"][0]["path"] == "results/fastqc/report.html"
 
@@ -169,6 +186,7 @@ def test_render_pdf_includes_text_when_uncompressed(conversation, workspace, use
         b"Unique answer marker",
         b"QC the RNA-seq reads",
         b"results/fastqc/report.html",
+        b"fastqc --outdir /workspace/results/fastqc -t 2 /workspace/data/reads.fastq.gz",
     ):
         assert expected in pdf
 

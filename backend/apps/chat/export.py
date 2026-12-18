@@ -825,6 +825,7 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
                     )
                 )
                 if step.get("command"):
+                    story.append(Paragraph("Command", styles["Label"]))
                     story.append(
                         Preformatted(
                             _wrap_code(_escape(shlex.join(step["command"]))),

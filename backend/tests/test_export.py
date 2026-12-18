@@ -186,6 +186,7 @@ def test_render_pdf_includes_text_when_uncompressed(conversation, workspace, use
         b"Unique answer marker",
         b"QC the RNA-seq reads",
         b"results/fastqc/report.html",
+        b"Command",
         b"fastqc --outdir /workspace/results/fastqc -t 2 /workspace/data/reads.fastq.gz",
     ):
         assert expected in pdf

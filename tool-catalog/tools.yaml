@@ -1,4 +1,4 @@
-catalog_revision: "2026.12.16-1"
+catalog_revision: "2026.12.18-1"
 tools:
   - slug: fastqc
     name: FastQC
@@ -794,3 +794,254 @@ tools:
           - name: downloaded_files
             cardinality: many
             description: All .gz supplementary files for the sample.
+
+  - slug: via-align
+    name: via-align
+    category: structural-alignment
+    description: Pairwise protein structure alignment and superposition, folder search, and all-against-all structural comparison.
+    versions:
+      - version: "0.3.1-align"
+        display_name: "via-align Pairwise Alignment 0.3.1"
+        upstream_version: "0.3.1"
+        image: dnalinux/via-align
+        tag: "0.3.1-conda"
+        digest: "sha256:656fa47d6f034c2f8957b6226ec9e043062287cbe07c9011bd26e89e7c17f9f8"
+        adapter: via_align
+        support_status: available
+        network: false
+        resources: {memory_gb: 4, cpu: 1, wall_time_seconds: 3600}
+        smoke_command: ["via-align", "version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            query_chain:
+              type: string
+              pattern: '^[A-Za-z0-9]{1,4}$'
+              description: Optional chain identifier selected from the query structure.
+            target_chain:
+              type: string
+              pattern: '^[A-Za-z0-9]{1,4}$'
+              description: Optional chain identifier selected from the target structure.
+            input_kind:
+              type: string
+              enum: [auto, predicted, solved]
+              default: auto
+              description: Structure kind for both inputs; predicted reads pLDDT from the B column.
+            query_kind:
+              type: string
+              enum: [auto, predicted, solved]
+              default: auto
+            target_kind:
+              type: string
+              enum: [auto, predicted, solved]
+              default: auto
+            threads:
+              type: integer
+              minimum: 1
+              maximum: 16
+              default: 1
+        slots:
+          - name: query
+            required: true
+            cardinality: one
+            description: Query protein structure (PDB or mmCIF, plain or .gz).
+          - name: target
+            required: true
+            cardinality: one
+            description: Target protein structure (PDB or mmCIF, plain or .gz).
+        output_groups:
+          - name: alignment_tsv
+            cardinality: one
+            description: Complete tab-separated pairwise alignment results, including aligned sequences and residue pairs.
+      - version: "0.3.1-superpose"
+        display_name: "via-align Pairwise Superposition 0.3.1"
+        upstream_version: "0.3.1"
+        image: dnalinux/via-align
+        tag: "0.3.1-conda"
+        digest: "sha256:656fa47d6f034c2f8957b6226ec9e043062287cbe07c9011bd26e89e7c17f9f8"
+        adapter: via_align_superpose
+        support_status: available
+        network: false
+        resources: {memory_gb: 4, cpu: 1, wall_time_seconds: 3600}
+        smoke_command: ["via-align", "version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            query_chain:
+              type: string
+              pattern: '^[A-Za-z0-9]{1,4}$'
+              description: Optional chain identifier selected from the query structure.
+            target_chain:
+              type: string
+              pattern: '^[A-Za-z0-9]{1,4}$'
+              description: Optional chain identifier selected from the target structure.
+            input_kind:
+              type: string
+              enum: [auto, predicted, solved]
+              default: auto
+              description: Structure kind for both inputs; predicted reads pLDDT from the B column.
+            query_kind:
+              type: string
+              enum: [auto, predicted, solved]
+              default: auto
+            target_kind:
+              type: string
+              enum: [auto, predicted, solved]
+              default: auto
+            threads:
+              type: integer
+              minimum: 1
+              maximum: 16
+              default: 1
+        slots:
+          - name: query
+            required: true
+            cardinality: one
+            description: Query protein structure (PDB or mmCIF, plain or .gz).
+          - name: target
+            required: true
+            cardinality: one
+            description: Target protein structure (PDB or mmCIF, plain or .gz).
+        output_groups:
+          - name: alignment_tsv
+            cardinality: one
+            description: Complete tab-separated alignment and superposition table, including matrix fit columns.
+          - name: superposed_pdb
+            cardinality: one
+            description: Superposed PDB with the query as chain A and target as chain B.
+      - version: "0.3.1-search"
+        display_name: "via-align Folder Search 0.3.1"
+        upstream_version: "0.3.1"
+        image: dnalinux/via-align
+        tag: "0.3.1-conda"
+        digest: "sha256:656fa47d6f034c2f8957b6226ec9e043062287cbe07c9011bd26e89e7c17f9f8"
+        adapter: via_align_search
+        support_status: available
+        network: false
+        resources: {memory_gb: 8, cpu: 2, wall_time_seconds: 7200}
+        smoke_command: ["via-align", "version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            query_chain:
+              type: string
+              pattern: '^[A-Za-z0-9]{1,4}$'
+              description: Optional chain identifier selected from the query structure.
+            input_kind:
+              type: string
+              enum: [auto, predicted, solved]
+              default: auto
+              description: Structure kind for all inputs; predicted reads pLDDT from the B column.
+            query_kind:
+              type: string
+              enum: [auto, predicted, solved]
+              default: auto
+            target_kind:
+              type: string
+              enum: [auto, predicted, solved]
+              default: auto
+            threads:
+              type: integer
+              minimum: 1
+              maximum: 16
+              default: 1
+            min_z:
+              type: string
+              pattern: '^(off|[0-9]+(\.[0-9]+)?)$'
+              default: "4"
+              description: Lowest Z-score kept; use off for no Z filter.
+            min_score:
+              type: number
+              minimum: -1000
+              maximum: 1000
+              description: Lowest search score kept; not allowed with exhaustive.
+            max_hits:
+              type: integer
+              minimum: 0
+              maximum: 100000
+              description: Maximum hits aligned per query (0 means all).
+            sort:
+              type: string
+              enum: [score, z, both]
+              default: both
+            exhaustive:
+              type: boolean
+              default: false
+              description: Align query against every target and rank by Z; slower, Z-only ranking.
+            adjust:
+              type: string
+              enum: ["on", "off"]
+              default: "on"
+        slots:
+          - name: query
+            required: true
+            cardinality: one
+            description: Query protein structure (PDB or mmCIF, plain or .gz).
+          - name: targets
+            required: true
+            cardinality: many
+            description: Target protein structures searched as a folder (PDB or mmCIF, plain or .gz).
+        output_groups:
+          - name: hits_tsv
+            cardinality: one
+            description: Complete tab-separated search hits, ordered by score+z by default.
+      - version: "0.3.1-all-vs-all"
+        display_name: "via-align All-vs-All 0.3.1"
+        upstream_version: "0.3.1"
+        image: dnalinux/via-align
+        tag: "0.3.1-conda"
+        digest: "sha256:656fa47d6f034c2f8957b6226ec9e043062287cbe07c9011bd26e89e7c17f9f8"
+        adapter: via_align_all_vs_all
+        support_status: available
+        network: false
+        resources: {memory_gb: 16, cpu: 4, wall_time_seconds: 14400}
+        smoke_command: ["via-align", "version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            input_kind:
+              type: string
+              enum: [auto, predicted, solved]
+              default: auto
+              description: Structure kind for all inputs; predicted reads pLDDT from the B column.
+            threads:
+              type: integer
+              minimum: 1
+              maximum: 16
+              default: 1
+            min_z:
+              type: string
+              pattern: '^(off|[0-9]+(\.[0-9]+)?)$'
+              default: "4"
+              description: Lowest Z-score kept; use off for no Z filter.
+            min_score:
+              type: number
+              minimum: -1000
+              maximum: 1000
+              description: Lowest search score kept.
+            max_hits:
+              type: integer
+              minimum: 0
+              maximum: 100000
+              description: Maximum hits aligned per query (0 means all).
+            sort:
+              type: string
+              enum: [score, z, both]
+              default: both
+            adjust:
+              type: string
+              enum: ["on", "off"]
+              default: "on"
+        slots:
+          - name: structures
+            required: true
+            cardinality: many
+            description: Protein structures to compare all against all (PDB or mmCIF, plain or .gz).
+        output_groups:
+          - name: hits_tsv
+            cardinality: one
+            description: Complete tab-separated all-against-all comparison table.

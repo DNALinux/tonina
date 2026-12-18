@@ -60,6 +60,36 @@ _SEURAT_SCRIPTS = {
 }
 _SRA_ADAPTERS = {"sra_prefetch", "sra_fasterq_paired", "sra_fasterq_single"}
 _GEO_ADAPTER = "geo_download"
+_VIA_ADAPTERS = {
+    "via_align",
+    "via_align_superpose",
+    "via_align_search",
+    "via_align_all_vs_all",
+}
+_VIA_STRUCTURE_RE = re.compile(r"\.(?:pdb|ent|cif|mmcif)(?:\.gz)?$", re.IGNORECASE)
+_VIA_CHAIN_RE = re.compile(r"^[A-Za-z0-9]{1,4}$")
+_VIA_TSV_COLUMNS = {
+    "query",
+    "target",
+    "score",
+    "z",
+    "aligned",
+    "rmsd",
+    "identity",
+    "query_length",
+    "target_length",
+    "query_start",
+    "query_end",
+    "target_start",
+    "target_end",
+    "blocks",
+    "residues",
+    "query_alignment",
+    "target_alignment",
+    "score_plus_z",
+    "cover",
+}
+_VIA_SUPERPOSE_COLUMNS = {"fit_pairs", "fit_rmsd", "rotation", "shift"}
 _ACCESSION_RE = re.compile(r"^(SRR|ERR|DRR)[0-9]{5,12}$")
 _GSM_RE = re.compile(r"^GSM[0-9]{4,9}$")
 _GEO_FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*\.gz$")
@@ -190,6 +220,154 @@ def _geo_list_files(accession: str) -> list[str]:
             "the sample may not have processed data."
         )
     return sorted(names)
+
+
+def _via_structure_ext(rel: str) -> str:
+    name = display_name(rel)
+    match = _VIA_STRUCTURE_RE.search(name)
+    if not match:
+        raise AdapterError(
+            f"Structure file {name!r} must be PDB or mmCIF "
+            "(.pdb, .ent, .cif, .mmcif), optionally .gz."
+        )
+    return match.group(0).lower()
+
+
+def _via_output_stem(rel: str) -> str:
+    name = display_name(rel)
+    if name.lower().endswith(".gz"):
+        name = name[:-3]
+    lower = name.lower()
+    for suffix in (".mmcif", ".pdb", ".ent", ".cif"):
+        if lower.endswith(suffix):
+            name = name[: -len(suffix)]
+            break
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("._-")
+    return (safe or "structure")[:80]
+
+
+def _via_staged_names(paths: list[str]) -> list[str]:
+    """Sanitized, collision-free staged filenames preserving structure extensions."""
+    used: set[str] = set()
+    names: list[str] = []
+    for path in paths:
+        ext = _via_structure_ext(path)
+        stem = _via_output_stem(path)
+        name = f"{stem}{ext}"
+        counter = 2
+        while name in used:
+            name = f"{stem}_{counter}{ext}"
+            counter += 1
+        used.add(name)
+        names.append(name)
+    return names
+
+
+def _via_chain(chain, key: str) -> str | None:
+    if chain is None:
+        return None
+    value = str(chain).strip()
+    if not value:
+        return None
+    if not _VIA_CHAIN_RE.fullmatch(value):
+        raise AdapterError(f"{key} must be a 1-4 character alphanumeric chain identifier.")
+    return value
+
+
+def _via_with_chain(path: str, chain: str | None) -> str:
+    return f"{path}:{chain}" if chain else path
+
+
+def _via_kind_args(parameters: dict) -> list[str]:
+    args: list[str] = []
+    for key, flag in (
+        ("input_kind", "--input-kind"),
+        ("query_kind", "--query-kind"),
+        ("target_kind", "--target-kind"),
+    ):
+        value = str(parameters.get(key) or "auto").strip()
+        if value not in {"auto", "predicted", "solved"}:
+            raise AdapterError(f"{key} must be auto, predicted, or solved.")
+        if value != "auto":
+            args.extend([flag, value])
+    return args
+
+
+def _via_hit_args(parameters: dict, *, allow_exhaustive: bool) -> list[str]:
+    args: list[str] = []
+    exhaustive = bool(parameters.get("exhaustive", False))
+    if exhaustive and not allow_exhaustive:
+        raise AdapterError("exhaustive is not available for this operation.")
+    if exhaustive:
+        if "min_score" in parameters:
+            raise AdapterError("exhaustive cannot be combined with min_score.")
+        sort = str(parameters.get("sort") or "both")
+        if sort != "both":
+            raise AdapterError(
+                "exhaustive ranks hits by Z; leave sort at 'both' or omit it."
+            )
+        args.append("--exhaustive")
+    min_z = str(parameters.get("min_z", "4")).strip()
+    if min_z != "off" and not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", min_z):
+        raise AdapterError("min_z must be a non-negative number or 'off'.")
+    args.extend(["--min-z", min_z])
+    if not exhaustive and parameters.get("min_score") is not None:
+        args.extend(["--min-score", str(parameters["min_score"])])
+    if parameters.get("max_hits") is not None:
+        args.extend(["--max-hits", str(int(parameters["max_hits"]))])
+    if not exhaustive:
+        args.extend(["--sort", str(parameters.get("sort") or "both")])
+    args.extend(["--adjust", str(parameters.get("adjust") or "on")])
+    args.extend(["--threads", str(_threads(parameters))])
+    return args
+
+
+def _via_stage_dir(adapter: str) -> str:
+    if adapter in {"via_align", "via_align_superpose"}:
+        return _result("via_align", "staging", "pair")
+    if adapter == "via_align_search":
+        return _result("via_align", "staging", "search")
+    if adapter == "via_align_all_vs_all":
+        return _result("via_align", "staging", "all_vs_all")
+    raise AdapterError(f"No via-align staging directory for adapter {adapter!r}.")
+
+
+def _via_search_targets_dir() -> str:
+    return _result("via_align", "staging", "search_targets")
+
+
+def _via_stage_files(context: AdapterContext, rel_dir: str, files: list[tuple[str, str]]) -> None:
+    _, host_dir = resolve_workspace_path(
+        context.workspace, rel_dir, allow_empty=False
+    )
+    if host_dir.exists():
+        shutil.rmtree(host_dir)
+    host_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(host_dir, 0o777)
+    except OSError:
+        pass
+    for source_rel, filename in files:
+        _, source = resolve_workspace_path(
+            context.workspace, source_rel, allow_empty=False, must_exist=True
+        )
+        target = host_dir / filename
+        shutil.copyfile(source, target)
+        try:
+            os.chmod(target, 0o644)
+        except OSError:
+            pass
+
+
+def _via_validate_inputs(inputs: dict, slot: str, *, single: bool) -> list[str]:
+    paths = _values(inputs, slot)
+    if not paths:
+        raise AdapterError(f"Slot {slot!r} requires at least one structure file.")
+    if single and len(paths) != 1:
+        raise AdapterError(f"Slot {slot!r} must resolve to exactly one path.")
+    for path in paths:
+        _via_structure_ext(path)
+    return paths
 
 
 def _read_tsv(workspace, rel: str) -> list[dict]:
@@ -378,6 +556,41 @@ def compute_outputs(
             "scaffolds": [_result("spades", "scaffolds.fasta")],
         }
 
+    if adapter in {"via_align", "via_align_superpose"}:
+        query = _via_validate_inputs(inputs, "query", single=True)[0]
+        target = _via_validate_inputs(inputs, "target", single=True)[0]
+        _via_chain(parameters.get("query_chain"), "query_chain")
+        _via_chain(parameters.get("target_chain"), "target_chain")
+        _via_kind_args(parameters)
+        q_name, t_name = _via_staged_names([query, target])
+        q_stem = _via_output_stem(q_name)
+        t_stem = _via_output_stem(t_name)
+        alignment = _result("via_align", f"{q_stem}_vs_{t_stem}.tsv")
+        if adapter == "via_align":
+            return {"alignment_tsv": [alignment]}
+        pdb = _result(
+            "via_align",
+            "superposed",
+            f"{q_stem}_vs_{t_stem}",
+            f"{q_stem}+{t_stem}.pdb",
+        )
+        return {"alignment_tsv": [alignment], "superposed_pdb": [pdb]}
+
+    if adapter == "via_align_search":
+        query = _via_validate_inputs(inputs, "query", single=True)[0]
+        _via_validate_inputs(inputs, "targets", single=False)
+        _via_chain(parameters.get("query_chain"), "query_chain")
+        _via_kind_args(parameters)
+        _via_hit_args(parameters, allow_exhaustive=True)
+        q_stem = _via_output_stem(query)
+        return {"hits_tsv": [_result("via_align", f"{q_stem}_search.tsv")]}
+
+    if adapter == "via_align_all_vs_all":
+        _via_validate_inputs(inputs, "structures", single=False)
+        _via_kind_args(parameters)
+        _via_hit_args(parameters, allow_exhaustive=False)
+        return {"hits_tsv": [_result("via_align", "all_vs_all.tsv")]}
+
     if adapter == "seurat_load_qc":
         manifest = _one(inputs, "manifest")
         conditions = _conditions(workspace, manifest, require_matrix=True)
@@ -535,6 +748,40 @@ def prepare(adapter: str, context: AdapterContext) -> None:
             if candidate.exists():
                 candidate.unlink()
         shutil.copyfile(source, target)
+        return
+
+    if adapter in {"via_align", "via_align_superpose"}:
+        query = _one(context.inputs, "query")
+        target = _one(context.inputs, "target")
+        _via_stage_files(
+            context,
+            _via_stage_dir(adapter),
+            list(zip([query, target], _via_staged_names([query, target]))),
+        )
+        return
+
+    if adapter == "via_align_search":
+        query = _one(context.inputs, "query")
+        _via_stage_files(
+            context,
+            _via_stage_dir(adapter),
+            [(query, _via_staged_names([query])[0])],
+        )
+        targets = _values(context.inputs, "targets")
+        _via_stage_files(
+            context,
+            _via_search_targets_dir(),
+            list(zip(targets, _via_staged_names(targets))),
+        )
+        return
+
+    if adapter == "via_align_all_vs_all":
+        structures = _values(context.inputs, "structures")
+        _via_stage_files(
+            context,
+            _via_stage_dir(adapter),
+            list(zip(structures, _via_staged_names(structures))),
+        )
         return
 
     if adapter in _SEURAT_SCRIPTS:
@@ -708,6 +955,64 @@ def build_command(
             mount_subdir="data",
             env=_seurat_env(adapter, parameters),
         )
+
+    if adapter in {"via_align", "via_align_superpose"}:
+        query = _one(inputs, "query")
+        target = _one(inputs, "target")
+        stage = _via_stage_dir(adapter)
+        q_name, t_name = _via_staged_names([query, target])
+        query_arg = _container(join_relative(stage, q_name))
+        target_arg = _container(join_relative(stage, t_name))
+        query_arg = _via_with_chain(
+            query_arg, _via_chain(parameters.get("query_chain"), "query_chain")
+        )
+        target_arg = _via_with_chain(
+            target_arg, _via_chain(parameters.get("target_chain"), "target_chain")
+        )
+        argv = ["via-align", query_arg, target_arg, "--alignment", "--residues"]
+        argv.extend(_via_kind_args(parameters))
+        argv.extend(["--threads", str(_threads(parameters))])
+        if adapter == "via_align_superpose":
+            superposed = outputs["superposed_pdb"][0]
+            superpose_dir = superposed.rsplit("/", 1)[0]
+            argv.extend(["--superpose", _container(superpose_dir), "--matrix"])
+        argv.extend(["-o", _container(outputs["alignment_tsv"][0])])
+        return CommandSpec(argv)
+
+    if adapter == "via_align_search":
+        query = _one(inputs, "query")
+        stage = _via_stage_dir(adapter)
+        query_arg = _container(
+            join_relative(stage, _via_staged_names([query])[0])
+        )
+        query_arg = _via_with_chain(
+            query_arg, _via_chain(parameters.get("query_chain"), "query_chain")
+        )
+        argv = [
+            "via-align",
+            query_arg,
+            _container(_via_search_targets_dir()),
+            "--alignment",
+            "--residues",
+            "--no-cache",
+        ]
+        argv.extend(_via_hit_args(parameters, allow_exhaustive=True))
+        argv.extend(_via_kind_args(parameters))
+        argv.extend(["-o", _container(outputs["hits_tsv"][0])])
+        return CommandSpec(argv)
+
+    if adapter == "via_align_all_vs_all":
+        argv = [
+            "via-align",
+            _container(_via_stage_dir(adapter)),
+            "--alignment",
+            "--residues",
+            "--no-cache",
+        ]
+        argv.extend(_via_hit_args(parameters, allow_exhaustive=False))
+        argv.extend(_via_kind_args(parameters))
+        argv.extend(["-o", _container(outputs["hits_tsv"][0])])
+        return CommandSpec(argv)
 
     if adapter == _GEO_ADAPTER:
         accession = _geo_accession(parameters)
@@ -1056,6 +1361,74 @@ def validate_outputs(
                     ok = bool(first)
                     message = "Non-empty text output." if ok else "Empty text output."
                 add(f"{group}:{rel}:text", ok, message)
+            elif adapter in _VIA_ADAPTERS and rel.endswith(".tsv"):
+                try:
+                    with host.open(
+                        "r", encoding="utf-8", errors="replace"
+                    ) as handle:
+                        header_line = handle.readline().rstrip("\r\n")
+                        first_row = handle.readline().rstrip("\r\n")
+                except OSError as exc:
+                    add(f"{group}:{rel}:tsv", False, str(exc))
+                else:
+                    header = header_line.split("\t") if header_line else []
+                    expected = set(_VIA_TSV_COLUMNS)
+                    if adapter == "via_align_superpose":
+                        expected |= _VIA_SUPERPOSE_COLUMNS
+                    missing = expected - set(header)
+                    add(
+                        f"{group}:{rel}:tsv_header",
+                        not missing,
+                        "Expected TSV columns present."
+                        if not missing
+                        else "Missing TSV columns: " + ", ".join(sorted(missing)),
+                    )
+                    if first_row:
+                        columns_ok = len(first_row.split("\t")) == len(header)
+                        add(
+                            f"{group}:{rel}:tsv_columns",
+                            columns_ok,
+                            "Result row matches header width."
+                            if columns_ok
+                            else "Result row width does not match the header.",
+                        )
+                    elif adapter in {"via_align", "via_align_superpose"}:
+                        add(
+                            f"{group}:{rel}:tsv_rows",
+                            False,
+                            "Pairwise alignment produced no result row.",
+                        )
+                    else:
+                        add(
+                            f"{group}:{rel}:tsv_rows",
+                            True,
+                            "Header-only table (no hits).",
+                        )
+            elif adapter == "via_align_superpose" and rel.endswith(".pdb"):
+                chains: set[str] = set()
+                remark = False
+                try:
+                    with host.open(
+                        "r", encoding="utf-8", errors="replace"
+                    ) as handle:
+                        for line in handle:
+                            if line.startswith("REMARK   1 CHAIN "):
+                                remark = True
+                            elif line.startswith("ATOM") and len(line) > 21:
+                                chains.add(line[21])
+                            if remark and {"A", "B"} <= chains:
+                                break
+                except OSError as exc:
+                    add(f"{group}:{rel}:superposed_pdb", False, str(exc))
+                else:
+                    ok = remark and {"A", "B"} <= chains
+                    add(
+                        f"{group}:{rel}:superposed_pdb",
+                        ok,
+                        "Superposed PDB contains chain A and chain B atoms."
+                        if ok
+                        else "Superposed PDB lacks chain A/B atoms or remark.",
+                    )
             elif adapter == "sra_prefetch" and rel.endswith(".sra"):
                 if container_check is not None:
                     exit_code, output = container_check(

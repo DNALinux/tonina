@@ -35,9 +35,10 @@ simulated in the UI.
   tool/image is installed or healthy.
 
 ## Tools and execution
-- **Nine tools integrated (18 versions):** FastQC, fastp, SPAdes, BWA
+- **Ten tools integrated (22 versions):** FastQC, fastp, SPAdes, BWA
   (index/mem), samtools (sort/index), Biopython, GEO download, Seurat (six
-  operations), and SRA Toolkit (prefetch + paired/single fasterq-dump). Other
+  operations), SRA Toolkit (prefetch + paired/single fasterq-dump), and
+  via-align (alignment, superposition, folder search, all-vs-all). Other
   skills are not executable until a reviewed adapter and catalog entry exist.
 - **GEO download lists NCBI at plan time.** The adapter fetches the GSM
   supplementary directory, accepts only safe `.gz` names, and declares those
@@ -55,6 +56,13 @@ simulated in the UI.
   separate paired and single fasterq-dump operations because run layout cannot
   be inferred from the accession. FASTQ output is uncompressed and can consume
   substantial workspace space.
+- **via-align exposes file-based operations only.** Inputs are staged under
+  `results/via_align/staging/` because folder search and all-vs-all take a
+  folder; each run has one query for search, only the first model and single
+  chains are compared by via-align, and pairwise results have no search score.
+  Reusable database commands (`createdb`, database `search`, indexes) are not
+  in the catalog yet because directory outputs are not chainable through file
+  slots. A miss on a fast folder search is not proof of unrelated structures.
 - **No automatic retry/resume.** Interrupted runs are reported honestly and may
   be re-proposed. A live container that outlives the runtime is adopted and
   finalized when it exits; it is never rerun.

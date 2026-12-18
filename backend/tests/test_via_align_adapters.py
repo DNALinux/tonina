@@ -1,3 +1,5 @@
+import gzip
+
 import pytest
 
 from apps.runs import adapters
@@ -20,6 +22,45 @@ def _structures(workspace):
     query = make_file(workspace, "data/query.cif", b"data_query\n")
     target = make_file(workspace, "data/target.pdb", b"ATOM query target\n")
     return query, target
+
+
+def _pdb(chain: str) -> bytes:
+    return (
+        f"ATOM      1  CA  ALA {chain}   1       0.000   0.000   0.000  1.00  0.00           C\n"
+        "END\n"
+    ).encode()
+
+
+def _pdb_multi(*chains: str) -> bytes:
+    lines = []
+    serial = 1
+    for chain in chains:
+        lines.append(
+            f"ATOM  {serial:5d}  CA  ALA {chain}   1       0.000   0.000   0.000  1.00  0.00           C\n"
+        )
+        serial += 1
+    lines.append("END\n")
+    return "".join(lines).encode()
+
+
+def _cif(chain: str) -> bytes:
+    return (
+        "data_test\n"
+        "#\n"
+        "loop_\n"
+        "_atom_site.group_PDB\n"
+        "_atom_site.id\n"
+        "_atom_site.type_symbol\n"
+        "_atom_site.label_atom_id\n"
+        "_atom_site.label_comp_id\n"
+        "_atom_site.label_asym_id\n"
+        "_atom_site.auth_atom_id\n"
+        "_atom_site.auth_comp_id\n"
+        "_atom_site.auth_asym_id\n"
+        "_atom_site.pdbx_PDB_model_num\n"
+        f"ATOM 1 C CA ALA {chain} CA ALA {chain} 1\n"
+        "#\n"
+    ).encode()
 
 
 def _payload(version, inputs, parameters=None):
@@ -99,7 +140,7 @@ def test_via_align_superpose_outputs_and_command(workspace, user):
     assert step["outputs"] == {
         "alignment_tsv": ["results/via_align/query_vs_target.tsv"],
         "superposed_pdb": [
-            "results/via_align/superposed/query_vs_target/query+target.pdb"
+            "results/via_align/superposed/query_vs_target/query+target_B.pdb"
         ],
     }
     command = adapters.build_command(
@@ -118,6 +159,45 @@ def test_via_align_superpose_outputs_and_command(workspace, user):
         "--matrix",
         "-o",
         "/workspace/results/via_align/query_vs_target.tsv",
+    ]
+
+
+def test_via_align_superpose_includes_structure_chain_labels(workspace, user):
+    query = make_file(workspace, "data/1ash.cif", _cif("A"))
+    target = make_file(workspace, "data/1mbo.pdb.gz", gzip.compress(_pdb("B")))
+    payload = _payload(
+        "0.3.1-superpose",
+        {
+            "query": {"file_id": str(query.id)},
+            "target": {"file_id": str(target.id)},
+        },
+    )
+    step = build_plan(workspace, user, payload)["steps"][0]
+    assert step["outputs"]["superposed_pdb"] == [
+        "results/via_align/superposed/1ash_vs_1mbo/1ash_A+1mbo_B.pdb"
+    ]
+
+
+def test_via_align_superpose_requires_chain_for_multichain_input(workspace, user):
+    query = make_file(workspace, "data/query.pdb", _pdb_multi("A", "B"))
+    target = make_file(workspace, "data/target.pdb", _pdb("A"))
+    payload = _payload(
+        "0.3.1-superpose",
+        {
+            "query": {"file_id": str(query.id)},
+            "target": {"file_id": str(target.id)},
+        },
+    )
+    with pytest.raises(PlanValidationError) as exc:
+        build_plan(workspace, user, payload)
+    errors = exc.value.errors
+    assert "output_contract" in {error["code"] for error in errors}
+    assert any("multiple protein chains" in error["message"] for error in errors)
+
+    payload["steps"][0]["parameters"] = {"query_chain": "A"}
+    step = build_plan(workspace, user, payload)["steps"][0]
+    assert step["outputs"]["superposed_pdb"] == [
+        "results/via_align/superposed/query_vs_target/query_A+target_A.pdb"
     ]
 
 

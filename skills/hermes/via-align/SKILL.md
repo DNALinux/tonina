@@ -125,7 +125,7 @@ podman run --rm --userns=keep-id \
   -o /ftmp/superposition.tsv
 ```
 
-Each superposition is a PDB file with the query as chain A and target as chain B. Ligands, water, and hydrogens are omitted. `--matrix` adds the rotation and shift needed to transform the original target onto the query, plus fit statistics.
+Each superposition is a PDB file with the query as chain A and target as chain B. Ligands, water, and hydrogens are omitted. `--matrix` adds the rotation and shift needed to transform the original target onto the query, plus fit statistics. Superposed files are named `<query>_<query_chain>+<target>_<target_chain>.pdb`; select chains explicitly when an input contains multiple protein chains.
 
 ## Pitfalls
 

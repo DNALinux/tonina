@@ -140,8 +140,11 @@ safe basenames so result rows keep meaningful structure and chain labels
   `score_plus_z` as `-` because no search stage runs.
 - `via-align Pairwise Superposition 0.3.1` — same inputs and parameters, plus
   `--superpose` and `--matrix`. Writes the alignment table and
-  `results/via_align/superposed/<query>_vs_<target>/<query>+<target>.pdb`
-  (query as chain A, target as chain B; ligands, water, and hydrogens omitted).
+  `results/via_align/superposed/<query>_vs_<target>/<query>_<query_chain>+<target>_<target_chain>.pdb`
+  (chain labels come from `query_chain`/`target_chain` or the single protein
+  chain in each input; structures with multiple protein chains require an
+  explicit chain parameter; query as chain A, target as chain B; ligands,
+  water, and hydrogens omitted).
 - `via-align Folder Search 0.3.1` — slots `query` and `targets` (many); stages
   the target files as a folder and writes
   `results/via_align/<query>_search.tsv`. Parameters include `min_z` (number or

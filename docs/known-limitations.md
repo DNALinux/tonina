@@ -58,8 +58,10 @@ simulated in the UI.
   substantial workspace space.
 - **via-align exposes file-based operations only.** Inputs are staged under
   `results/via_align/staging/` because folder search and all-vs-all take a
-  folder; each run has one query for search, only the first model and single
-  chains are compared by via-align, and pairwise results have no search score.
+  folder; each run has one query for search, only the first model is read by
+  via-align, pairwise results have no search score, and superposition of
+  inputs with multiple protein chains requires explicit `query_chain` and
+  `target_chain` selection so a single PDB is written.
   Reusable database commands (`createdb`, database `search`, indexes) are not
   in the catalog yet because directory outputs are not chainable through file
   slots. A miss on a fast folder search is not proof of unrelated structures.

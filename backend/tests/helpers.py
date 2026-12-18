@@ -70,6 +70,71 @@ def files_for_step(step, *, empty: bool = False, adapter: str | None = None) -> 
                     content = b"@r\nACGT\n+\nIIII\n"
             elif adapter == "geo_download":
                 content = gzip.compress(b"geo supplementary data\n")
+            elif adapter.startswith("via_align"):
+                if path.endswith(".tsv"):
+                    header = [
+                        "query",
+                        "target",
+                        "score",
+                        "z",
+                        "aligned",
+                        "rmsd",
+                        "identity",
+                        "query_length",
+                        "target_length",
+                        "query_start",
+                        "query_end",
+                        "target_start",
+                        "target_end",
+                        "blocks",
+                        "residues",
+                    ]
+                    if adapter == "via_align_superpose":
+                        header += ["fit_pairs", "fit_rmsd", "rotation", "shift"]
+                    header += [
+                        "query_alignment",
+                        "target_alignment",
+                        "score_plus_z",
+                        "cover",
+                    ]
+                    values = {
+                        "query": "query",
+                        "target": "target",
+                        "score": "30.5",
+                        "z": "20.1",
+                        "aligned": "100",
+                        "rmsd": "1.00",
+                        "identity": "90.0",
+                        "query_length": "100",
+                        "target_length": "100",
+                        "query_start": "1",
+                        "query_end": "100",
+                        "target_start": "1",
+                        "target_end": "100",
+                        "blocks": "1-1:100",
+                        "residues": "1:1",
+                        "fit_pairs": "100",
+                        "fit_rmsd": "1.00",
+                        "rotation": "1,0,0,0,1,0,0,0,1",
+                        "shift": "0,0,0",
+                        "query_alignment": "ACGT",
+                        "target_alignment": "ACGT",
+                        "score_plus_z": "50.6",
+                        "cover": "100.0",
+                    }
+                    content = (
+                        "\t".join(header)
+                        + "\n"
+                        + "\t".join(values[name] for name in header)
+                        + "\n"
+                    ).encode()
+                else:
+                    content = (
+                        b"REMARK   1 CHAIN A: query\n"
+                        b"REMARK   1 CHAIN B: target\n"
+                        b"ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+                        b"ATOM      2  CA  ALA B   1       1.000   0.000   0.000  1.00  0.00           C\n"
+                    )
             else:
                 content = b"index-data"
             files[path] = content

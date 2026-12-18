@@ -7,8 +7,8 @@ agent guidance and are not executed directly. Seurat's R scripts are reviewed
 copies vendored in `backend/apps/runs/seurat_scripts/` and are executed as a
 catalog adapter, not as arbitrary skill code.
 
-Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.16-1`
-(9 tools, 18 runnable versions).
+Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.18-1`
+(10 tools, 22 runnable versions).
 
 ## Catalog contents
 
@@ -23,6 +23,7 @@ Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.16-1`
 | GEO | `download` | GSM accession | all `.gz` supplementary files |
 | Seurat | `load-qc`, `normalize-hvg`, `hvg-report`, `integrate-rpca`, `cluster`, `annotate` | 10x trio + manifest; chained `.rds` | QC/normalized/integrated/clustered/annotated `.rds`, tables, plots |
 | SRA Toolkit 3.2.1 | `prefetch`, `fasterq-paired`, `fasterq-single` | accession; optional local `.sra` | `.sra` archive, uncompressed FASTQ |
+| via-align 0.3.1 | `align`, `superpose`, `search`, `all-vs-all` | PDB/mmCIF structures (plain or `.gz`) | alignment/hit TSV, superposed PDB |
 
 ## GEO sample download
 
@@ -121,6 +122,47 @@ FASTQ size in scratch space; the adapter creates
 
 Validation runs `vdb-validate` on `.sra` archives and checks the first FASTQ
 record for `.fastq` outputs.
+
+## via-align operations
+
+All via-align versions use `dnalinux/via-align:0.3.1-conda`
+(`sha256:656fa47d…`, amd64) with no network access. Inputs must be PDB or
+mmCIF files (`.pdb`, `.ent`, `.cif`, `.mmcif`), plain or gzip-compressed. The
+adapter copies inputs into `results/via_align/staging/` with their original
+safe basenames so result rows keep meaningful structure and chain labels
+(`1mbo_A`, `1ash_A`), and runs via-align at `/workspace` with `--alignment
+--residues` so saved TSVs include the aligned sequences and residue pairs.
+
+- `via-align Pairwise Alignment 0.3.1` — slots `query` and `target`; optional
+  `query_chain` / `target_chain`, `input_kind` (or per-side `query_kind` /
+  `target_kind`), and `threads`. Writes
+  `results/via_align/<query>_vs_<target>.tsv`. Pairwise rows have `score` and
+  `score_plus_z` as `-` because no search stage runs.
+- `via-align Pairwise Superposition 0.3.1` — same inputs and parameters, plus
+  `--superpose` and `--matrix`. Writes the alignment table and
+  `results/via_align/superposed/<query>_vs_<target>/<query>+<target>.pdb`
+  (query as chain A, target as chain B; ligands, water, and hydrogens omitted).
+- `via-align Folder Search 0.3.1` — slots `query` and `targets` (many); stages
+  the target files as a folder and writes
+  `results/via_align/<query>_search.tsv`. Parameters include `min_z` (number or
+  `off`, default `4`), `min_score`, `max_hits`, `sort`, `exhaustive`, `adjust`,
+  `threads`, and structure-kind controls. `min_score` and non-`both` `sort`
+  values are rejected with `exhaustive`, matching the CLI. Folder searches pass
+  `--no-cache` so no cache is written outside the workspace.
+- `via-align All-vs-All 0.3.1` — slot `structures` (many); stages the files as a
+  folder and writes `results/via_align/all_vs_all.tsv` with the same hit
+  filtering/thread options (except `exhaustive`).
+
+Validation checks the TSV header columns (expected base columns plus
+`fit_pairs`/`fit_rmsd`/`rotation`/`shift` for superposition), row width, and
+that pairwise operations produce a result row. Folder search and all-vs-all
+accept a header-only table when no hits pass the threshold. Superposed PDB
+outputs must contain chain A and B `ATOM` records. Structure extensions and
+chain identifiers are validated at plan time.
+
+The reusable database commands (`createdb`, `search` against a database,
+`createindex`, `extract`) are not exposed by the catalog yet; folder search and
+all-vs-all cover local structure sets.
 
 ## Not in the catalog
 

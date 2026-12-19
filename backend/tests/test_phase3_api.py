@@ -86,6 +86,7 @@ def test_plan_create_approve_and_runs(auth_client, workspace):
     run = approved.data
     assert run["status"] == "queued"
     assert len(run["steps"]) == 1
+    assert run["steps"][0]["command"][0] == "fastqc"
 
     runs = auth_client.get(f"/api/v1/runs/?workspace_id={workspace.id}")
     assert runs.status_code == 200

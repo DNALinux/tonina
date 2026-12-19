@@ -9,6 +9,7 @@ import base64
 import html
 import io
 import re
+import shlex
 import textwrap
 from pathlib import Path
 
@@ -145,6 +146,7 @@ def _encode_result_image(workspace, path: str) -> str | None:
 
 def build_conversation_export(conversation) -> dict:
     """Collect everything the PDF needs for one conversation."""
+    from apps.runs.adapters import step_command
     from apps.runs.models import AnalysisPlan
 
     messages = list(
@@ -203,6 +205,7 @@ def build_conversation_export(conversation) -> dict:
                     "exit_code": step.exit_code,
                     "error": step.error,
                     "failure_stage": step.failure_stage,
+                    "command": step_command(step),
                     "validation_summary": _validation_summary(step.validation),
                 }
                 for step in steps
@@ -821,6 +824,14 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
                         bulletText="•",
                     )
                 )
+                if step.get("command"):
+                    story.append(Paragraph("Command", styles["Label"]))
+                    story.append(
+                        Preformatted(
+                            _wrap_code(_escape(shlex.join(step["command"]))),
+                            styles["Code"],
+                        )
+                    )
             if run["artifacts"]:
                 story.append(
                     Paragraph(

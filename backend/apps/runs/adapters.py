@@ -90,6 +90,12 @@ _VIA_TSV_COLUMNS = {
     "cover",
 }
 _VIA_SUPERPOSE_COLUMNS = {"fit_pairs", "fit_rmsd", "rotation", "shift"}
+_VIA_AMINO_ACIDS = {
+    "ALA", "ARG", "ASN", "ASP", "CYS", "GLN", "GLU", "GLY", "HIS", "ILE",
+    "LEU", "LYS", "MET", "MSE", "PHE", "PRO", "PYL", "SEC", "SER", "THR",
+    "TRP", "TYR", "VAL",
+}
+_CIF_TOKEN_RE = re.compile(r"""'[^']*'|"[^"]*"|\S+""")
 _ACCESSION_RE = re.compile(r"^(SRR|ERR|DRR)[0-9]{5,12}$")
 _GSM_RE = re.compile(r"^GSM[0-9]{4,9}$")
 _GEO_FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*\.gz$")
@@ -276,6 +282,155 @@ def _via_chain(chain, key: str) -> str | None:
 
 def _via_with_chain(path: str, chain: str | None) -> str:
     return f"{path}:{chain}" if chain else path
+
+
+def _via_cif_token(token: str) -> str:
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in {"'", '"'}:
+        return token[1:-1]
+    return token
+
+
+def _via_chains_from_pdb(handle) -> list[str] | None:
+    chains: list[str] = []
+    model = 1
+    for line in handle:
+        if line.startswith("MODEL"):
+            if chains:
+                break
+            try:
+                model = int(line[5:].strip() or "1")
+            except ValueError:
+                model = 1
+            continue
+        if line.startswith("ENDMDL"):
+            if chains:
+                break
+            continue
+        if model != 1 or not line.startswith(("ATOM", "HETATM")):
+            continue
+        if len(line) < 22:
+            continue
+        residue = line[17:20].strip().upper()
+        atom = line[12:16].strip()
+        if residue not in _VIA_AMINO_ACIDS or atom != "CA":
+            continue
+        chain = line[21].strip()
+        if chain and not _VIA_CHAIN_RE.fullmatch(chain):
+            return None
+        if chain not in chains:
+            chains.append(chain)
+    return chains
+
+
+def _via_chains_from_cif(handle) -> list[str] | None:
+    chains: list[str] = []
+    tags: list[str] = []
+    collecting_tags = False
+    columns: dict[str, int] | None = None
+    token_buffer: list[str] = []
+    width = 0
+    for raw in handle:
+        line = raw.strip()
+        if columns is None:
+            if line == "loop_":
+                tags = []
+                collecting_tags = True
+                continue
+            if collecting_tags:
+                if line.startswith("_"):
+                    tags.append(line)
+                    continue
+                collecting_tags = False
+                if not tags or not tags[0].startswith("_atom_site."):
+                    tags = []
+                    continue
+                columns = {
+                    tag.split(".", 1)[1].strip(): index
+                    for index, tag in enumerate(tags)
+                }
+                width = len(tags)
+                token_buffer = []
+                if not line:
+                    continue
+            else:
+                continue
+
+        if not line or line.startswith("#"):
+            if line.startswith("#"):
+                break
+            continue
+        if line == "loop_" or line.startswith(("data_", "_")):
+            break
+
+        token_buffer.extend(_via_cif_token(token) for token in _CIF_TOKEN_RE.findall(line))
+        while len(token_buffer) >= width:
+            row = token_buffer[:width]
+            del token_buffer[:width]
+            model_index = columns.get("pdbx_PDB_model_num")
+            if model_index is not None and row[model_index].strip() not in {"1", "?", "."}:
+                continue
+            res_index = columns.get("auth_comp_id", columns.get("label_comp_id"))
+            atom_index = columns.get("auth_atom_id", columns.get("label_atom_id"))
+            chain_index = columns.get("auth_asym_id", columns.get("label_asym_id"))
+            if res_index is None or atom_index is None or chain_index is None:
+                return None
+            if row[atom_index].strip() != "CA":
+                continue
+            if row[res_index].strip().upper() not in _VIA_AMINO_ACIDS:
+                continue
+            chain = row[chain_index].strip()
+            if chain in {".", "?"}:
+                chain = ""
+            if chain and not _VIA_CHAIN_RE.fullmatch(chain):
+                return None
+            if chain not in chains:
+                chains.append(chain)
+    return chains
+
+
+def _via_structure_chains(workspace, rel: str) -> list[str] | None:
+    name = display_name(rel).lower()
+    if name.endswith(".gz"):
+        name = name[:-3]
+    is_cif = name.endswith((".cif", ".mmcif"))
+    is_pdb = name.endswith((".pdb", ".ent"))
+    if not (is_cif or is_pdb):
+        return None
+    try:
+        _, host = resolve_workspace_path(
+            workspace, rel, allow_empty=False, must_exist=True
+        )
+        opener = (
+            gzip.open
+            if display_name(rel).lower().endswith(".gz")
+            else open
+        )
+        with opener(host, "rt", encoding="utf-8", errors="replace") as handle:
+            if is_cif:
+                return _via_chains_from_cif(handle)
+            return _via_chains_from_pdb(handle)
+    except (OSError, UnicodeError, PathNotFound, InvalidPath):
+        return None
+
+
+def _via_chain_for_structure(
+    workspace, rel: str, chain, key: str
+) -> str | None:
+    explicit = _via_chain(chain, key)
+    if explicit:
+        return explicit
+    if workspace is None:
+        return None
+    chains = _via_structure_chains(workspace, rel)
+    if chains is None or not chains:
+        return None
+    if len(chains) > 1:
+        labels = ", ".join(chain or "(blank)" for chain in chains)
+        raise AdapterError(
+            f"Structure {display_name(rel)!r} contains multiple protein chains "
+            f"({labels}); set {key} to select one chain."
+        )
+    return chains[0] or None
 
 
 def _via_kind_args(parameters: dict) -> list[str]:
@@ -568,11 +723,19 @@ def compute_outputs(
         alignment = _result("via_align", f"{q_stem}_vs_{t_stem}.tsv")
         if adapter == "via_align":
             return {"alignment_tsv": [alignment]}
+        q_chain = _via_chain_for_structure(
+            workspace, query, parameters.get("query_chain"), "query_chain"
+        )
+        t_chain = _via_chain_for_structure(
+            workspace, target, parameters.get("target_chain"), "target_chain"
+        )
+        q_label = f"{q_stem}_{q_chain}" if q_chain else q_stem
+        t_label = f"{t_stem}_{t_chain}" if t_chain else t_stem
         pdb = _result(
             "via_align",
             "superposed",
             f"{q_stem}_vs_{t_stem}",
-            f"{q_stem}+{t_stem}.pdb",
+            f"{q_label}+{t_label}.pdb",
         )
         return {"alignment_tsv": [alignment], "superposed_pdb": [pdb]}
 
@@ -832,6 +995,23 @@ def prepare(adapter: str, context: AdapterContext) -> None:
 
 
 # --- argv -----------------------------------------------------------------
+
+
+def step_command(step) -> list[str]:
+    """Return the argv executed for a run step, falling back for older rows."""
+    recorded = getattr(step, "command", None) or []
+    if recorded:
+        return [str(part) for part in recorded]
+    try:
+        spec = build_command(
+            step.tool_version.adapter,
+            step.parameters or {},
+            step.input_paths or {},
+            step.outputs or {},
+        )
+    except Exception:  # noqa: BLE001 - historical rows may lack contract fields
+        return []
+    return [str(part) for part in spec.argv]
 
 
 def build_command(

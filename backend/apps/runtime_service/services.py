@@ -194,7 +194,8 @@ def process_step(step_id, client: PodmanClient | None = None) -> None:
         name = f"dnalinux-run-{str(step.id)[:8]}-{uuid.uuid4().hex[:6]}"
         step.status = RunStep.Status.RUNNING
         step.container_name = name
-        step.save(update_fields=["status", "container_name"])
+        step.command = list(command.argv)
+        step.save(update_fields=["status", "container_name", "command"])
         _step_event(step, "run.step.started", {"status": "running"})
 
         resources = step.resources or {}
@@ -433,6 +434,7 @@ def _record_provenance(step: RunStep, artifacts: list[dict]) -> None:
             "parameters": step.parameters,
             "inputs": step.inputs,
             "outputs": step.outputs,
+            "command": adapters.step_command(step),
             "exit_code": step.exit_code,
             "validation": step.validation,
             "started_at": step.started_at.isoformat() if step.started_at else None,

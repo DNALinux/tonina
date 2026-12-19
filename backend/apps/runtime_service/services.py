@@ -192,29 +192,33 @@ def process_step(step_id, client: PodmanClient | None = None) -> None:
         )
 
         name = f"dnalinux-run-{str(step.id)[:8]}-{uuid.uuid4().hex[:6]}"
-        step.status = RunStep.Status.RUNNING
-        step.container_name = name
-        step.command = list(command.argv)
-        step.save(update_fields=["status", "container_name", "command"])
-        _step_event(step, "run.step.started", {"status": "running"})
-
         resources = step.resources or {}
-        result = client.run_container(
+        container_args = dict(
             name=name,
             image=ref,
             argv=command.argv,
             host_workspace=host_workspace,
             memory_gb=float(resources.get("memory_gb", 2)),
             cpus=float(resources.get("cpu", 1)),
-            wall_time_seconds=int(resources.get("wall_time_seconds", 3600)),
             network=step.network,
-            stdout_rel=command.stdout_rel,
-            workspace=run.workspace,
-            on_log=logs.add,
-            log_limit=settings.DNALINUX_LOG_TAIL_BYTES,
             mount_point=command.mount_point,
             mount_subdir=command.mount_subdir,
             env=command.env,
+        )
+        podman_command = client.build_run_command(**container_args)
+        step.status = RunStep.Status.RUNNING
+        step.container_name = name
+        step.command = list(podman_command)
+        step.save(update_fields=["status", "container_name", "command"])
+        _step_event(step, "run.step.started", {"status": "running"})
+
+        result = client.run_container(
+            **container_args,
+            workspace=run.workspace,
+            wall_time_seconds=int(resources.get("wall_time_seconds", 3600)),
+            stdout_rel=command.stdout_rel,
+            on_log=logs.add,
+            log_limit=settings.DNALINUX_LOG_TAIL_BYTES,
         )
         logs.flush()
         step.exit_code = result.exit_code

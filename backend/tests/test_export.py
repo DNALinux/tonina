@@ -61,6 +61,11 @@ def _seed_result(conversation, workspace, user):
         status=RunStep.Status.COMPLETED,
         exit_code=0,
         command=[
+            "podman",
+            "run",
+            "--name",
+            "dnalinux-test",
+            "docker.io/biocontainers/fastqc:0.12.1",
             "fastqc",
             "--outdir",
             "/workspace/results/fastqc",
@@ -125,6 +130,11 @@ def test_export_data_collects_prompts_answers_and_results(conversation, workspac
     assert result["runs"][0]["summary"].startswith("Completed: 1 of 1 step completed, 1 artifact.")
     assert result["runs"][0]["steps"][0]["exit_code"] == 0
     assert result["runs"][0]["steps"][0]["command"] == [
+        "podman",
+        "run",
+        "--name",
+        "dnalinux-test",
+        "docker.io/biocontainers/fastqc:0.12.1",
         "fastqc",
         "--outdir",
         "/workspace/results/fastqc",
@@ -187,7 +197,8 @@ def test_render_pdf_includes_text_when_uncompressed(conversation, workspace, use
         b"QC the RNA-seq reads",
         b"results/fastqc/report.html",
         b"Command",
-        b"fastqc --outdir /workspace/results/fastqc -t 2 /workspace/data/reads.fastq.gz",
+        b"podman run --name dnalinux-test",
+        b"fastqc",
     ):
         assert expected in pdf
 

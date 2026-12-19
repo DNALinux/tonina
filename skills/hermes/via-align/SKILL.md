@@ -182,6 +182,10 @@ A query with no hits may produce no result row. Exit codes are `0` for success, 
 
 ## Citation
 
-Cite via-align version **0.3.1** and its upstream project: https://github.com/anthropics/via-align
+Cite via-align version **0.3.1** and:
+
+Scaling agentic discovery reveals anomalous biological phenomena
+Peter H. Yoon, Jonah Kallenbach, Tianyi Peng, Raul S. Molina, Chew Chai, Anqi Chen, Alex Lorenz, Januka S. Athukoralage, Peter Yin, Jacob A. Blum, Benjamin R. Doughty, Ethan B. Richman, Eli L. Moss, Morgan L. Maeder, Jonathan Hsu, Katherine Grue, Ammar Rizvi, Eric Kauderer-Abrams, Matthew G. Durrant, Nicholas T. Perry
+bioRxiv 2026.12.17.774882; doi: https://doi.org/10.64898/2026.12.17.774882
 
 Container source and build details: https://github.com/DNALinux/OmicsContainers/tree/main/containers/via-align

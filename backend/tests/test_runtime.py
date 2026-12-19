@@ -1,7 +1,6 @@
 import pytest
 
 from apps.events.models import EventRecord
-from apps.runs import adapters
 from apps.runs.models import AnalysisRun, RunArtifact, RunStep
 from apps.runs.plan_builder import approve_plan, create_plan
 from apps.runtime_service.services import (
@@ -13,7 +12,6 @@ from apps.runtime_service.services import (
 )
 
 from .helpers import FakePodmanClient, files_for_step, make_file, tool_version
-from services.podman import PodmanClient
 
 pytestmark = pytest.mark.django_db
 
@@ -92,9 +90,7 @@ def test_executes_and_registers_artifacts(workspace, user):
     run.refresh_from_db()
     assert step.status == RunStep.Status.COMPLETED
     assert step.exit_code == 0
-    assert step.command[:2] == ["podman", "run"]
-    assert step.command[3] == step.container_name
-    assert step.command[-7:] == [
+    assert step.command == [
         "fastqc",
         "--outdir",
         "/workspace/results/fastqc",
@@ -113,57 +109,6 @@ def test_executes_and_registers_artifacts(workspace, user):
         event_types
     )
     assert "artifact.created" in event_types
-
-
-def test_podman_build_run_command_records_full_invocation(tmp_path):
-    workspace_root = tmp_path / "workspace"
-    workspace_root.mkdir()
-    command = PodmanClient(binary="podman").build_run_command(
-        name="container-1",
-        image="fastqc:0.12.1",
-        argv=["fastqc", "-t", "1", "/workspace/data/r1.fastq"],
-        host_workspace=workspace_root,
-        memory_gb=4,
-        cpus=2,
-        network=False,
-        env={"B": "2", "A": "1"},
-    )
-    assert command[:4] == ["podman", "run", "--name", "container-1"]
-    assert f"{workspace_root}:/workspace:rw" in command
-    assert command[-5:] == [
-        "docker.io/library/fastqc:0.12.1",
-        "fastqc",
-        "-t",
-        "1",
-        "/workspace/data/r1.fastq",
-    ]
-    env_index = command.index("--env")
-    assert command[env_index : env_index + 4] == [
-        "--env",
-        "A=1",
-        "--env",
-        "B=2",
-    ]
-
-
-def test_legacy_inner_command_is_wrapped_with_podman(workspace, user):
-    run = _fastqc_plan(workspace, user)
-    step = claim_step()
-    inner = [
-        "fastqc",
-        "--outdir",
-        "/workspace/results/fastqc",
-        "-t",
-        "1",
-        "/workspace/data/r1.fastq",
-        "/workspace/data/r2.fastq",
-    ]
-    step.container_name = "legacy-container"
-    step.command = inner
-    step.save(update_fields=["container_name", "command"])
-    command = adapters.step_command(step)
-    assert command[:4] == ["podman", "run", "--name", "legacy-container"]
-    assert command[-7:] == inner
 
 
 def test_validation_failure_is_distinct_from_execution(workspace, user):

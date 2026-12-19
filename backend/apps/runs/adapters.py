@@ -997,27 +997,11 @@ def prepare(adapter: str, context: AdapterContext) -> None:
 # --- argv -----------------------------------------------------------------
 
 
-def _is_container_command(command: list[str]) -> bool:
-    if len(command) < 2:
-        return False
-    binary = Path(command[0]).name
-    return binary in {"docker", "podman", "podman-remote"} and command[1] in {
-        "create",
-        "run",
-    }
-
-
 def step_command(step) -> list[str]:
-    """Return the full container command executed for a run step.
-
-    Newer rows store the complete ``podman run ...`` argv. Older rows stored
-    only the inner tool argv, so rebuild the wrapper from the step's recorded
-    container name and resources; historical rows with no argv also fall back
-    to rebuilding the inner command from the stored adapter inputs/outputs.
-    """
-    recorded = [str(part) for part in (getattr(step, "command", None) or [])]
-    if _is_container_command(recorded):
-        return recorded
+    """Return the argv executed for a run step, falling back for older rows."""
+    recorded = getattr(step, "command", None) or []
+    if recorded:
+        return [str(part) for part in recorded]
     try:
         spec = build_command(
             step.tool_version.adapter,
@@ -1026,34 +1010,8 @@ def step_command(step) -> list[str]:
             step.outputs or {},
         )
     except Exception:  # noqa: BLE001 - historical rows may lack contract fields
-        return recorded
-    inner = recorded or [str(part) for part in spec.argv]
-    if not inner:
         return []
-    container_name = getattr(step, "container_name", "")
-    if not container_name:
-        return inner
-    try:
-        from services.paths import workspace_root
-        from services.podman import PodmanClient
-
-        run = step.run
-        resources = step.resources or {}
-        command = PodmanClient().build_run_command(
-            name=container_name,
-            image=f"{step.tool_version.image_repository}:{step.tool_version.image_tag}",
-            argv=inner,
-            host_workspace=workspace_root(run.workspace),
-            memory_gb=float(resources.get("memory_gb", 2)),
-            cpus=float(resources.get("cpu", 1)),
-            network=step.network,
-            mount_point=spec.mount_point,
-            mount_subdir=spec.mount_subdir,
-            env=spec.env,
-        )
-    except Exception:  # noqa: BLE001 - keep showing the inner command
-        return inner
-    return [str(part) for part in command]
+    return [str(part) for part in spec.argv]
 
 
 def build_command(

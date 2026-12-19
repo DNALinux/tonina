@@ -125,7 +125,7 @@ class PodmanClient:
 
     # --- execution --------------------------------------------------------
 
-    def build_run_command(
+    def run_container(
         self,
         *,
         name: str,
@@ -134,11 +134,18 @@ class PodmanClient:
         host_workspace: Path,
         memory_gb: float,
         cpus: float,
+        wall_time_seconds: int,
         network: bool = False,
+        stdout_rel: str | None = None,
+        workspace=None,
+        on_log=None,
+        log_limit: int | None = None,
         mount_point: str = "/workspace",
         mount_subdir: str = "",
         env: dict[str, str] | None = None,
-    ) -> list[str]:
+    ) -> ContainerResult:
+        if workspace is None:
+            raise PodmanError("workspace is required to resolve outputs.")
         if not mount_point.startswith("/") or ".." in Path(mount_point).parts:
             raise PodmanError(f"Invalid container mount point: {mount_point!r}")
         mount_host = host_workspace
@@ -178,41 +185,6 @@ class PodmanClient:
         for key, value in sorted((env or {}).items()):
             command.extend(["--env", f"{key}={value}"])
         command.extend([_qualify_image_ref(image), *argv])
-        return command
-
-    def run_container(
-        self,
-        *,
-        name: str,
-        image: str,
-        argv: list[str],
-        host_workspace: Path,
-        memory_gb: float,
-        cpus: float,
-        wall_time_seconds: int,
-        network: bool = False,
-        stdout_rel: str | None = None,
-        workspace=None,
-        on_log=None,
-        log_limit: int | None = None,
-        mount_point: str = "/workspace",
-        mount_subdir: str = "",
-        env: dict[str, str] | None = None,
-    ) -> ContainerResult:
-        if workspace is None:
-            raise PodmanError("workspace is required to resolve outputs.")
-        command = self.build_run_command(
-            name=name,
-            image=image,
-            argv=argv,
-            host_workspace=host_workspace,
-            memory_gb=memory_gb,
-            cpus=cpus,
-            network=network,
-            mount_point=mount_point,
-            mount_subdir=mount_subdir,
-            env=env,
-        )
 
         stdout_handle = None
         if stdout_rel:

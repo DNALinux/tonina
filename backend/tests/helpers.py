@@ -181,16 +181,6 @@ class FakePodmanClient:
     def resolve_digest(self, ref: str) -> str:
         return self.resolve_digests(ref)[0]
 
-    def build_run_command(self, **kwargs) -> list[str]:
-        return [
-            "podman",
-            "run",
-            "--name",
-            kwargs["name"],
-            kwargs["image"],
-            *kwargs["argv"],
-        ]
-
     def run_container(self, **kwargs) -> ContainerResult:
         self.runs.append(kwargs)
         name = kwargs["name"]

@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from .adapters import step_command
 from .models import AnalysisPlan, AnalysisRun, RunArtifact, RunStep
+from .references import references_for_steps
 
 
 class PlanSerializer(serializers.ModelSerializer):
@@ -124,6 +125,7 @@ class RunSerializer(serializers.ModelSerializer):
     steps = RunStepSerializer(many=True, read_only=True)
     plan_id = serializers.UUIDField(read_only=True)
     goal = serializers.CharField(source="plan.goal", read_only=True)
+    references = serializers.SerializerMethodField()
 
     class Meta:
         model = AnalysisRun
@@ -138,9 +140,13 @@ class RunSerializer(serializers.ModelSerializer):
             "failure_stage",
             "provenance",
             "steps",
+            "references",
             "started_at",
             "completed_at",
             "created_at",
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_references(self, obj):
+        return references_for_steps(obj.steps.all())

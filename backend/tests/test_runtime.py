@@ -111,6 +111,18 @@ def test_executes_and_registers_artifacts(workspace, user):
     assert "artifact.created" in event_types
 
 
+def test_run_references_include_skill_and_omicscontainers(workspace, user):
+    from apps.runs.serializers import RunSerializer
+
+    run = _fastqc_plan(workspace, user)
+    references = RunSerializer(run).data["references"]
+    assert references[0]["name"] == "fastqc"
+    assert "Andrews S. (2010). FastQC" in references[0]["citation"]
+    assert references[-1]["name"] == "OmicsContainers"
+    assert "OmicsContainers [Computer software]" in references[-1]["citation"]
+    assert "https://doi.org/10.5281/zenodo.25403044" in references[-1]["citation"]
+
+
 def test_validation_failure_is_distinct_from_execution(workspace, user):
     run = _fastqc_plan(workspace, user)
     step = claim_step()

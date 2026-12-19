@@ -148,6 +148,7 @@ def build_conversation_export(conversation) -> dict:
     """Collect everything the PDF needs for one conversation."""
     from apps.runs.adapters import step_command
     from apps.runs.models import AnalysisPlan
+    from apps.runs.references import references_for_steps
 
     messages = list(
         conversation.messages.filter(
@@ -250,6 +251,7 @@ def build_conversation_export(conversation) -> dict:
                     "summary": _run_summary(run, steps, artifacts),
                     "steps": run_steps,
                     "artifacts": run_artifacts,
+                    "references": references_for_steps(steps),
                 }
             )
             run_count += 1
@@ -859,6 +861,28 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
                 story.append(
                     Paragraph("No artifacts were registered for this run.", styles["Meta"])
                 )
+            references = run.get("references") or []
+            if references:
+                story.append(Paragraph("Reference", styles["Label"]))
+                for reference in references:
+                    name = reference.get("name")
+                    if name:
+                        story.append(
+                            Paragraph(
+                                _inline(f"**{name}**"),
+                                styles["Body"],
+                            )
+                        )
+                    citation = reference.get("citation") or ""
+                    for block in citation.split("\n\n"):
+                        if not block.strip():
+                            continue
+                        story.append(
+                            Paragraph(
+                                _escape(block).replace("\n", "<br/>"),
+                                styles["Body"],
+                            )
+                        )
 
     # --- Result graphics (one image per page at the end) ---
     graphics = data.get("graphics") or []

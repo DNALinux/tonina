@@ -418,6 +418,30 @@ export function RunsPage() {
                 )}
               </section>
 
+              <section className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Reference
+                </h3>
+                {(run.references ?? []).length === 0 ? (
+                  <p className="text-[11px] text-slate-400">
+                    No reference information is available for this run.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {(run.references ?? []).map((reference) => (
+                      <div key={reference.name}>
+                        <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                          {reference.name}
+                        </p>
+                        <p className="mt-0.5 whitespace-pre-wrap text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                          {reference.citation}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
               <details className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                 <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                   Provenance

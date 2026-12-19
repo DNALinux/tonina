@@ -134,6 +134,11 @@ def test_export_data_collects_prompts_answers_and_results(conversation, workspac
     ]
     assert result["runs"][0]["steps"][0]["validation_summary"] == "1 check passed"
     assert result["runs"][0]["artifacts"][0]["path"] == "results/fastqc/report.html"
+    references = result["runs"][0]["references"]
+    assert references[0]["name"] == "fastqc"
+    assert "FastQC: A quality control tool" in references[0]["citation"]
+    assert references[-1]["name"] == "OmicsContainers"
+    assert "OmicsContainers [Computer software]" in references[-1]["citation"]
 
 
 def test_export_pdf_endpoint_returns_pdf(auth_client, conversation, workspace, user):
@@ -188,6 +193,10 @@ def test_render_pdf_includes_text_when_uncompressed(conversation, workspace, use
         b"results/fastqc/report.html",
         b"Command",
         b"fastqc --outdir /workspace/results/fastqc -t 2 /workspace/data/reads.fastq.gz",
+        b"Reference",
+        b"Andrews S.",
+        b"OmicsContainers",
+        b"10.5281/zenodo.25403044",
     ):
         assert expected in pdf
 

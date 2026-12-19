@@ -221,6 +221,11 @@ export interface RunStep {
   completed_at: string | null;
 }
 
+export interface RunReference {
+  name: string;
+  citation: string;
+}
+
 export interface AnalysisRun {
   id: string;
   plan_id: string;
@@ -232,6 +237,7 @@ export interface AnalysisRun {
   failure_stage: string;
   provenance: Record<string, unknown>;
   steps: RunStep[];
+  references: RunReference[];
   started_at: string | null;
   completed_at: string | null;
   created_at: string;

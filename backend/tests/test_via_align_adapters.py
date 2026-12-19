@@ -422,6 +422,13 @@ def test_via_align_superpose_runtime_registers_artifacts(workspace, user):
         "results/via_align/query_vs_target.tsv",
         "results/via_align/superposed/query_vs_target/query+target.pdb",
     ]
+    from apps.runs.references import references_for_steps
+
+    references = references_for_steps(run.steps.all())
+    assert references[0]["name"] == "via-align"
+    assert "Scaling agentic discovery reveals anomalous biological phenomena" in references[0]["citation"]
+    assert "10.64898/2026.12.17.774882" in references[0]["citation"]
+    assert references[-1]["name"] == "OmicsContainers"
 
 
 def test_via_align_validation_allows_empty_search_with_header(workspace):

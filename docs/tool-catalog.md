@@ -7,8 +7,8 @@ agent guidance and are not executed directly. Seurat's R scripts are reviewed
 copies vendored in `backend/apps/runs/seurat_scripts/` and are executed as a
 catalog adapter, not as arbitrary skill code.
 
-Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.18-1`
-(10 tools, 22 runnable versions).
+Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.21-1`
+(10 tools, 34 runnable versions).
 
 ## Catalog contents
 
@@ -19,11 +19,62 @@ Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.18-1`
 | BWA 0.7.17 | `index`, `mem` | reference, reads, index | BWA index, SAM |
 | samtools 1.20 | `sort`, `index` | SAM/BAM | BAM, BAI |
 | SPAdes 4.2.0 | `spades` | paired FASTQ | contigs, scaffolds |
-| Biopython 1.88 | `stats` | FASTA/FASTQ | sequence statistics JSON |
+| Biopython 1.88 | `stats`, `convert`, `seq-utils`, `translate`, `align`, `tree`, `tree-report`, `pdb`, `restriction`, `motifs`, `entrez-search`, `entrez-fetch`, `blast` | sequence/alignment/structure/tree files; NCBI parameters | statistics/metrics/alignment/structure/motif/restriction/BLAST JSON, converted files, translated FASTA, Newick tree + ASCII, fetched record |
 | GEO | `download` | GSM accession | all `.gz` supplementary files |
 | Seurat | `load-qc`, `normalize-hvg`, `hvg-report`, `integrate-rpca`, `cluster`, `annotate` | 10x trio + manifest; chained `.rds` | QC/normalized/integrated/clustered/annotated `.rds`, tables, plots |
 | SRA Toolkit 3.2.1 | `prefetch`, `fasterq-paired`, `fasterq-single` | accession; optional local `.sra` | `.sra` archive, uncompressed FASTQ |
 | via-align 0.3.1 | `align`, `superpose`, `search`, `all-vs-all` | PDB/mmCIF structures (plain or `.gz`) | alignment/hit TSV, superposed PDB |
+
+## Biopython operations
+
+All Biopython versions use `dnalinux/biopython:1.88-pip`
+(`sha256:0aa7e041…`) with Biopython 1.88 at `/biopython/bin/python`.
+Local operations run without network; Entrez search/fetch and BLAST declare
+`network: true`. The server executes reviewed inline scripts through the
+Biopython adapters — arbitrary Python from a workspace is never executed — and
+outputs are written under `results/biopython/`.
+
+- `Biopython 1.88` (`stats`) — sequence statistics JSON for one or more
+  FASTA/FASTQ files (plain or gzip).
+- `Biopython 1.88 (convert)` — converts sequence or alignment files between
+  FASTA, FASTQ, GenBank, EMBL, Clustal, PHYLIP, PHYLIP-relaxed, and NEXUS;
+  `input_format: auto` detects the input; `output_format` selects the output
+  extension. FASTA-to-FASTQ conversion fails because no quality scores exist.
+- `Biopython 1.88 (sequence metrics)` — per-sequence GC fraction, molecular
+  weight, and (for short nucleotide sequences) nearest-neighbour melting
+  temperature JSON for FASTA, FASTQ, GenBank, or EMBL inputs.
+- `Biopython 1.88 (translate)` — translates nucleotide sequences to protein
+  FASTA with `table` (1–33), `cds`, and `to_stop` options (`cds` and `to_stop`
+  cannot both be true).
+- `Biopython 1.88 (pairwise alignment)` — `Bio.Align.PairwiseAligner` global
+  or local alignment of the first record in `query` and `target`, with
+  scoring parameters; output is JSON containing the score and alignment text.
+- `Biopython 1.88 (distance tree)` — reads a FASTA, Clustal, PHYLIP, or NEXUS
+  alignment and builds a `nj` or `upgma` tree using an `identity` or
+  substitution-model distance; outputs a Newick tree and an ASCII rendering.
+- `Biopython 1.88 (tree report)` — reads Newick, NEXUS, or phyloXML, reports
+  terminal taxa and total branch length, and optionally computes the distance
+  between `taxon_a` and `taxon_b`.
+- `Biopython 1.88 (structure report)` — parses PDB/mmCIF structures and reports
+  models, chain/residue/atom counts, and optionally the CA–CA distance between
+  two residue numbers on one chain.
+- `Biopython 1.88 (restriction sites)` — reports 1-based cut positions for a
+  comma-separated list of Biopython enzyme names (default `EcoRI`).
+- `Biopython 1.88 (motif analysis)` — treats each input file's equal-length
+  records as motif instances and reports consensus, degenerate consensus, and
+  position counts.
+- `Biopython 1.88 (Entrez search)` and `(Entrez fetch)` — NCBI `esearch`
+  (PubMed/nucleotide/protein/gene) and `efetch` (GenBank or FASTA output).
+  Both require an `email` parameter (NCBI policy); fetch requires an
+  `accession`.
+- `Biopython 1.88 (BLAST search)` — NCBI web BLAST of the first query record;
+  writes a hits JSON (accession, title, E-value, bit score, identity) and can
+  fetch top-hit sequences via Entrez when `fetch_hits` is true.
+
+Validation checks format markers for converted files and fetched records, JSON
+structure for statistics, metrics, alignments, trees, structures, motifs,
+restriction, Entrez, and BLAST outputs, a Newick terminator for trees, and
+FASTA headers for translated proteins.
 
 ## GEO sample download
 

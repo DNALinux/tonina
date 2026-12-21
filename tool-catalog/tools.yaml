@@ -1,4 +1,4 @@
-catalog_revision: "2026.12.18-1"
+catalog_revision: "2026.12.21-1"
 tools:
   - slug: fastqc
     name: FastQC
@@ -280,7 +280,7 @@ tools:
   - slug: biopython
     name: Biopython
     category: sequence-analysis
-    description: Sequence statistics with Biopython (not yet integrated).
+    description: Python toolkit for sequence conversion, metrics, translation, alignment, phylogenetics, structures, motifs, restriction analysis, and NCBI access.
     versions:
       - version: "1.88"
         display_name: "Biopython 1.88"
@@ -306,6 +306,433 @@ tools:
           - name: statistics
             cardinality: one
             description: Sequence statistics JSON.
+      - version: "1.88-convert"
+        display_name: "Biopython 1.88 (convert)"
+        upstream_version: "1.88"
+        image: dnalinux/biopython
+        tag: "1.88-pip"
+        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
+        adapter: biopython_convert
+        support_status: available
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            input_format:
+              type: string
+              enum: [auto, fasta, fastq, genbank, embl, clustal, phylip, phylip-relaxed, nexus]
+              default: auto
+            output_format:
+              type: string
+              enum: [fasta, fastq, genbank, embl, clustal, phylip, phylip-relaxed, nexus]
+              default: fasta
+        slots:
+          - name: input
+            required: true
+            cardinality: one
+            description: Sequence or alignment file to convert (FASTA, FASTQ, GenBank, EMBL, Clustal, PHYLIP, or NEXUS, plain or gzip).
+        output_groups:
+          - name: converted
+            cardinality: one
+            description: Converted sequence or alignment file.
+      - version: "1.88-seq-utils"
+        display_name: "Biopython 1.88 (sequence metrics)"
+        upstream_version: "1.88"
+        image: dnalinux/biopython
+        tag: "1.88-pip"
+        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
+        adapter: biopython_seq_utils
+        support_status: available
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties: {}
+        slots:
+          - name: sequences
+            required: true
+            cardinality: many
+            description: FASTA, FASTQ, GenBank, or EMBL sequence files (plain or gzip).
+        output_groups:
+          - name: metrics
+            cardinality: one
+            description: Per-sequence GC content, molecular weight, and melting temperature JSON.
+      - version: "1.88-translate"
+        display_name: "Biopython 1.88 (translate)"
+        upstream_version: "1.88"
+        image: dnalinux/biopython
+        tag: "1.88-pip"
+        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
+        adapter: biopython_translate
+        support_status: available
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            table:
+              type: integer
+              minimum: 1
+              maximum: 33
+              default: 1
+            cds:
+              type: boolean
+              default: false
+            to_stop:
+              type: boolean
+              default: false
+        slots:
+          - name: sequences
+            required: true
+            cardinality: many
+            description: Nucleotide sequence files (FASTA, FASTQ, GenBank, or EMBL, plain or gzip).
+        output_groups:
+          - name: proteins
+            cardinality: one
+            description: Translated protein sequences in FASTA format.
+      - version: "1.88-align"
+        display_name: "Biopython 1.88 (pairwise alignment)"
+        upstream_version: "1.88"
+        image: dnalinux/biopython
+        tag: "1.88-pip"
+        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
+        adapter: biopython_align
+        support_status: available
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            mode:
+              type: string
+              enum: [global, local]
+              default: global
+            match_score:
+              type: number
+              minimum: -100
+              maximum: 100
+              default: 1.0
+            mismatch_score:
+              type: number
+              minimum: -100
+              maximum: 100
+              default: 0.0
+            gap_score:
+              type: number
+              minimum: -100
+              maximum: 100
+              default: -1.0
+        slots:
+          - name: query
+            required: true
+            cardinality: one
+            description: Query sequence file (first record is aligned; FASTA, FASTQ, GenBank, or EMBL, plain or gzip).
+          - name: target
+            required: true
+            cardinality: one
+            description: Target sequence file (first record is aligned; FASTA, FASTQ, GenBank, or EMBL, plain or gzip).
+        output_groups:
+          - name: alignment
+            cardinality: one
+            description: Alignment score and aligned sequences JSON.
+      - version: "1.88-tree"
+        display_name: "Biopython 1.88 (distance tree)"
+        upstream_version: "1.88"
+        image: dnalinux/biopython
+        tag: "1.88-pip"
+        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
+        adapter: biopython_tree
+        support_status: available
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            input_format:
+              type: string
+              enum: [fasta, clustal, phylip, phylip-relaxed, nexus]
+              default: fasta
+            method:
+              type: string
+              enum: [nj, upgma]
+              default: nj
+            model:
+              type: string
+              enum: [identity, blastn, megablast, trans, blosum62, blastp, dayhoff]
+              default: identity
+        slots:
+          - name: alignment
+            required: true
+            cardinality: one
+            description: Multiple sequence alignment in FASTA, Clustal, PHYLIP, or NEXUS format (plain or gzip).
+        output_groups:
+          - name: tree_newick
+            cardinality: one
+            description: Phylogenetic tree in Newick format.
+          - name: tree_ascii
+            cardinality: one
+            description: ASCII rendering of the phylogenetic tree.
+      - version: "1.88-tree-report"
+        display_name: "Biopython 1.88 (tree report)"
+        upstream_version: "1.88"
+        image: dnalinux/biopython
+        tag: "1.88-pip"
+        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
+        adapter: biopython_tree_report
+        support_status: available
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            format:
+              type: string
+              enum: [newick, nexus, phyloxml]
+              default: newick
+            taxon_a:
+              type: string
+              minLength: 1
+              maxLength: 200
+            taxon_b:
+              type: string
+              minLength: 1
+              maxLength: 200
+        slots:
+          - name: tree
+            required: true
+            cardinality: one
+            description: Phylogenetic tree file (Newick, NEXUS, or phyloXML, plain or gzip).
+        output_groups:
+          - name: report
+            cardinality: one
+            description: Tree summary JSON with taxa, branch length, and optional tip-to-tip distance.
+      - version: "1.88-pdb"
+        display_name: "Biopython 1.88 (structure report)"
+        upstream_version: "1.88"
+        image: dnalinux/biopython
+        tag: "1.88-pip"
+        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
+        adapter: biopython_pdb
+        support_status: available
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            chain:
+              type: string
+              pattern: '^[A-Za-z0-9]{1,4}$'
+            residue_a:
+              type: integer
+              minimum: -9999
+              maximum: 99999
+            residue_b:
+              type: integer
+              minimum: -9999
+              maximum: 99999
+        slots:
+          - name: structure
+            required: true
+            cardinality: one
+            description: Protein structure file (.pdb, .ent, .cif, or .mmcif, plain or gzip).
+        output_groups:
+          - name: report
+            cardinality: one
+            description: Structure summary JSON with per-chain counts and optional CA-CA distance.
+      - version: "1.88-restriction"
+        display_name: "Biopython 1.88 (restriction sites)"
+        upstream_version: "1.88"
+        image: dnalinux/biopython
+        tag: "1.88-pip"
+        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
+        adapter: biopython_restriction
+        support_status: available
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            enzymes:
+              type: string
+              pattern: '^[A-Za-z0-9_]+(?:,[A-Za-z0-9_]+)*$'
+              maxLength: 500
+              default: "EcoRI"
+        slots:
+          - name: sequences
+            required: true
+            cardinality: many
+            description: Nucleotide sequence files (FASTA, FASTQ, GenBank, or EMBL, plain or gzip).
+        output_groups:
+          - name: sites
+            cardinality: one
+            description: Restriction enzyme cut positions JSON.
+      - version: "1.88-motifs"
+        display_name: "Biopython 1.88 (motif analysis)"
+        upstream_version: "1.88"
+        image: dnalinux/biopython
+        tag: "1.88-pip"
+        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
+        adapter: biopython_motifs
+        support_status: available
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties: {}
+        slots:
+          - name: sequences
+            required: true
+            cardinality: many
+            description: FASTA, FASTQ, GenBank, or EMBL sequence files; each file's records are equal-length motif instances (plain or gzip).
+        output_groups:
+          - name: motifs
+            cardinality: one
+            description: Motif consensus, degenerate consensus, and position counts JSON.
+      - version: "1.88-entrez-search"
+        display_name: "Biopython 1.88 (Entrez search)"
+        upstream_version: "1.88"
+        image: dnalinux/biopython
+        tag: "1.88-pip"
+        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
+        adapter: biopython_entrez_search
+        support_status: available
+        network: true
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          required: [email, term]
+          properties:
+            email:
+              type: string
+              pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+              maxLength: 254
+              description: Contact email required by NCBI policy.
+            database:
+              type: string
+              enum: [pubmed, nucleotide, protein, gene]
+              default: pubmed
+            term:
+              type: string
+              minLength: 1
+              maxLength: 500
+              description: Entrez search query.
+            retmax:
+              type: integer
+              minimum: 1
+              maximum: 100
+              default: 10
+        slots: []
+        output_groups:
+          - name: results
+            cardinality: one
+            description: Entrez search results JSON (count and ID list).
+      - version: "1.88-entrez-fetch"
+        display_name: "Biopython 1.88 (Entrez fetch)"
+        upstream_version: "1.88"
+        image: dnalinux/biopython
+        tag: "1.88-pip"
+        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
+        adapter: biopython_entrez_fetch
+        support_status: available
+        network: true
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          required: [email, accession]
+          properties:
+            email:
+              type: string
+              pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+              maxLength: 254
+              description: Contact email required by NCBI policy.
+            database:
+              type: string
+              enum: [nucleotide, protein]
+              default: nucleotide
+            accession:
+              type: string
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.]{0,62}$'
+              description: NCBI accession or record ID to fetch.
+            output_format:
+              type: string
+              enum: [genbank, fasta]
+              default: genbank
+        slots: []
+        output_groups:
+          - name: record
+            cardinality: one
+            description: Fetched sequence record (GenBank or FASTA).
+      - version: "1.88-blast"
+        display_name: "Biopython 1.88 (BLAST search)"
+        upstream_version: "1.88"
+        image: dnalinux/biopython
+        tag: "1.88-pip"
+        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
+        adapter: biopython_blast
+        support_status: available
+        network: true
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 3600}
+        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          required: [email]
+          properties:
+            email:
+              type: string
+              pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+              maxLength: 254
+              description: Contact email required by NCBI policy.
+            program:
+              type: string
+              enum: [blastn, blastp, blastx, tblastn, tblastx]
+              default: blastn
+            database:
+              type: string
+              pattern: '^[A-Za-z0-9_]{1,64}$'
+              default: nt
+              description: NCBI BLAST database name (for example nt, nr, refseq_protein, swissprot, pdb).
+            max_hits:
+              type: integer
+              minimum: 1
+              maximum: 50
+              default: 5
+            fetch_hits:
+              type: boolean
+              default: false
+              description: Fetch top-hit FASTA sequences via Entrez and include them in the hits JSON.
+        slots:
+          - name: query
+            required: true
+            cardinality: one
+            description: Query sequence file (first record is searched; FASTA, FASTQ, GenBank, or EMBL, plain or gzip).
+        output_groups:
+          - name: hits
+            cardinality: one
+            description: BLAST hits JSON (accession, title, E-value, bit score, identity, and optional sequences).
 
   - slug: seurat
     name: Seurat

@@ -70,6 +70,77 @@ def files_for_step(step, *, empty: bool = False, adapter: str | None = None) -> 
                     content = b"@r\nACGT\n+\nIIII\n"
             elif adapter == "geo_download":
                 content = gzip.compress(b"geo supplementary data\n")
+            elif adapter.startswith("biopython"):
+                if adapter == "biopython_stats":
+                    content = b'{"files": [], "total_sequences": 1, "total_bases": 4, "mean_length": 4}'
+                elif adapter == "biopython_seq_utils":
+                    content = b'{"files": [{"name": "x.fasta", "records": []}], "record_count": 1}'
+                elif adapter == "biopython_convert":
+                    suffix = path.rsplit(".", 1)[-1].lower()
+                    content = {
+                        "fasta": b">s1\nACGT\n",
+                        "fastq": b"@s1\nACGT\n+\nIIII\n",
+                        "gb": b"LOCUS       s1 4 bp DNA\n",
+                        "embl": b"ID   s1; ; ; DNA;\n",
+                        "aln": b"CLUSTAL X (1.81) multiple sequence alignment\n",
+                        "phy": b" 2 4\ns1 ACGT\ns2 ACGT\n",
+                        "nex": b"#NEXUS\nbegin data;\n",
+                    }.get(suffix, b">s1\nACGT\n")
+                elif adapter == "biopython_translate":
+                    content = b">s1\nMAIV\n"
+                elif adapter == "biopython_align":
+                    content = (
+                        b'{"query_id": "q", "target_id": "t", "mode": "global", '
+                        b'"score": 4.0, "alignment": "target 0 ACCGGT 6\\n"}'
+                    )
+                elif adapter == "biopython_tree":
+                    if path.endswith(".nwk"):
+                        content = b"(a:0,b:0.125,c:0.125);\n"
+                    else:
+                        content = b"  __ a\n |\n_|\n"
+                elif adapter == "biopython_tree_report":
+                    content = (
+                        b'{"format": "newick", "taxon_count": 2, '
+                        b'"terminal_taxa": ["a", "b"], "total_branch_length": 1.0, '
+                        b'"distance": null}'
+                    )
+                elif adapter == "biopython_pdb":
+                    content = (
+                        b'{"models": 1, "chains": [{"id": "A", "residues": 2, '
+                        b'"atoms": 2}], "residue_count": 2, "atom_count": 2, '
+                        b'"distance": null}'
+                    )
+                elif adapter == "biopython_restriction":
+                    content = (
+                        b'{"enzymes": ["EcoRI"], "files": [{"name": "x.fasta", '
+                        b'"records": []}]}'
+                    )
+                elif adapter == "biopython_motifs":
+                    content = (
+                        b'{"files": [{"name": "x.fasta", "instances": 3, '
+                        b'"consensus": "TATAA", "degenerate_consensus": "TATAA", '
+                        b'"counts": {"A": [0.0], "T": [3.0]}}]}'
+                    )
+                elif adapter == "biopython_entrez_search":
+                    content = (
+                        b'{"database": "pubmed", "term": "biopython", "count": 2, '
+                        b'"retmax": 10, "ids": ["1", "2"]}'
+                    )
+                elif adapter == "biopython_entrez_fetch":
+                    if path.endswith(".gb"):
+                        content = b"LOCUS       EU490707 4 bp DNA\n"
+                    else:
+                        content = b">EU490707\nACGT\n"
+                elif adapter == "biopython_blast":
+                    content = (
+                        b'{"program": "blastn", "database": "nt", "query_id": "q", '
+                        b'"query_length": 4, "hit_count": 1, "hits": [{"accession": '
+                        b'"EU490707", "title": "t", "length": 4, "evalue": 0.0, '
+                        b'"bit_score": 20.0, "score": 20.0, "identities": 4, '
+                        b'"align_length": 4}]}'
+                    )
+                else:
+                    content = b"{}"
             elif adapter.startswith("via_align"):
                 if path.endswith(".tsv"):
                     header = [

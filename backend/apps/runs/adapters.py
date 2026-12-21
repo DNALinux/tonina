@@ -101,6 +101,43 @@ _GSM_RE = re.compile(r"^GSM[0-9]{4,9}$")
 _GEO_FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*\.gz$")
 _CONDITION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 _GEO_MAX_LISTING_BYTES = 4 * 1024 * 1024
+_BIO_SEQ_RE = re.compile(
+    r"\.(?:fasta|fa|fna|faa|fas|ffn|frn|fastq|fq|gb|gbk|genbank|embl)(?:\.gz)?$",
+    re.IGNORECASE,
+)
+_BIO_ALIGNMENT_RE = re.compile(
+    r"\.(?:fasta|fa|fna|faa|fas|ffn|frn|clustal|aln|phy|phylip|nex|nexus)(?:\.gz)?$",
+    re.IGNORECASE,
+)
+_BIO_TREE_RE = re.compile(
+    r"\.(?:nwk|newick|tree|nex|nexus|xml)(?:\.gz)?$", re.IGNORECASE
+)
+_BIO_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_BIO_ACCESSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.]{0,62}$")
+_BIO_ENZYME_RE = re.compile(r"^[A-Za-z0-9_]+(?:,[A-Za-z0-9_]+)*$")
+_BIO_OUTPUT_EXT = {
+    "fasta": "fasta",
+    "fastq": "fastq",
+    "genbank": "gb",
+    "embl": "embl",
+    "clustal": "aln",
+    "phylip": "phy",
+    "phylip-relaxed": "phy",
+    "nexus": "nex",
+}
+_BIO_OUTPUT_FORMATS = set(_BIO_OUTPUT_EXT)
+_BIO_INPUT_FORMATS = {"auto"} | _BIO_OUTPUT_FORMATS
+_BIO_ALIGN_INPUT_FORMATS = {"fasta", "clustal", "phylip", "phylip-relaxed", "nexus"}
+_BIO_TREE_FORMATS = {"newick", "nexus", "phyloxml"}
+_BIO_TREE_MODELS = {
+    "identity",
+    "blastn",
+    "megablast",
+    "trans",
+    "blosum62",
+    "blastp",
+    "dayhoff",
+}
 
 
 def mount_point(adapter: str) -> str:
@@ -525,6 +562,134 @@ def _via_validate_inputs(inputs: dict, slot: str, *, single: bool) -> list[str]:
     return paths
 
 
+_BIO_STEM_SUFFIXES = (
+    ".fasta",
+    ".fastq",
+    ".genbank",
+    ".phylip",
+    ".clustal",
+    ".mmcif",
+    ".fasta",
+    ".fa",
+    ".fna",
+    ".faa",
+    ".fas",
+    ".ffn",
+    ".frn",
+    ".fq",
+    ".gb",
+    ".gbk",
+    ".embl",
+    ".aln",
+    ".phy",
+    ".nex",
+    ".nexus",
+    ".pdb",
+    ".ent",
+    ".cif",
+    ".nwk",
+    ".newick",
+    ".tree",
+    ".xml",
+)
+
+
+def _bio_stem(rel: str) -> str:
+    name = display_name(rel)
+    if name.lower().endswith(".gz"):
+        name = name[:-3]
+    lower = name.lower()
+    for suffix in sorted(_BIO_STEM_SUFFIXES, key=len, reverse=True):
+        if lower.endswith(suffix):
+            name = name[: -len(suffix)]
+            break
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("._-")
+    return (safe or "sequence")[:80]
+
+
+def _bio_require_ext(rel: str, pattern: re.Pattern, message: str) -> str:
+    name = display_name(rel)
+    if not pattern.search(name):
+        raise AdapterError(f"{name!r} {message}")
+    return rel
+
+
+def _bio_seq_file(rel: str) -> str:
+    return _bio_require_ext(
+        rel,
+        _BIO_SEQ_RE,
+        "must be FASTA, FASTQ, GenBank, or EMBL, optionally .gz.",
+    )
+
+
+def _bio_convert_file(rel: str) -> str:
+    if _BIO_SEQ_RE.search(display_name(rel)) or _BIO_ALIGNMENT_RE.search(
+        display_name(rel)
+    ):
+        return rel
+    raise AdapterError(
+        f"{display_name(rel)!r} must be FASTA, FASTQ, GenBank, EMBL, Clustal, "
+        "PHYLIP, or NEXUS, optionally .gz."
+    )
+
+
+def _bio_alignment_file(rel: str) -> str:
+    return _bio_require_ext(
+        rel,
+        _BIO_ALIGNMENT_RE,
+        "must be an alignment in FASTA, Clustal, PHYLIP, or NEXUS format, optionally .gz.",
+    )
+
+
+def _bio_tree_file(rel: str) -> str:
+    return _bio_require_ext(
+        rel,
+        _BIO_TREE_RE,
+        "must be a Newick, NEXUS, or phyloXML tree file, optionally .gz.",
+    )
+
+
+def _bio_structure_file(rel: str) -> str:
+    if not _VIA_STRUCTURE_RE.search(display_name(rel)):
+        raise AdapterError(
+            f"Structure file {display_name(rel)!r} must be PDB or mmCIF "
+            "(.pdb, .ent, .cif, .mmcif), optionally .gz."
+        )
+    return rel
+
+
+def _bio_email(parameters: dict) -> str:
+    email = str(parameters.get("email") or "").strip()
+    if len(email) > 254 or not _BIO_EMAIL_RE.fullmatch(email):
+        raise AdapterError("email must be a valid contact address for NCBI.")
+    return email
+
+
+def _bio_choice(
+    parameters: dict, key: str, allowed: set[str] | tuple[str, ...], default: str
+) -> str:
+    value = str(parameters.get(key, default) or default)
+    if value not in allowed:
+        raise AdapterError(f"{key} must be one of: {', '.join(sorted(allowed))}.")
+    return value
+
+
+def _bio_accession(parameters: dict) -> str:
+    accession = str(parameters.get("accession") or "").strip()
+    if not _BIO_ACCESSION_RE.fullmatch(accession) or ".." in accession:
+        raise AdapterError("accession must be a valid NCBI accession (letters, digits, underscore, dot).")
+    return accession
+
+
+def _bio_enzymes(parameters: dict) -> str:
+    value = str(parameters.get("enzymes", "EcoRI") or "EcoRI").strip()
+    if len(value) > 500 or not _BIO_ENZYME_RE.fullmatch(value):
+        raise AdapterError(
+            "enzymes must be a comma-separated list of Biopython enzyme names."
+        )
+    return value
+
+
 def _read_tsv(workspace, rel: str) -> list[dict]:
     if workspace is None:
         raise AdapterError("A workspace is required to read a TSV manifest.")
@@ -702,6 +867,175 @@ def compute_outputs(
         if not _values(inputs, "sequences"):
             raise AdapterError("Biopython requires at least one sequence file.")
         return {"statistics": [_result("biopython", "sequence_stats.json")]}
+
+    if adapter == "biopython_convert":
+        source = _one(inputs, "input")
+        _bio_convert_file(source)
+        _bio_choice(parameters, "input_format", _BIO_INPUT_FORMATS, "auto")
+        output_format = _bio_choice(
+            parameters, "output_format", _BIO_OUTPUT_FORMATS, "fasta"
+        )
+        ext = _BIO_OUTPUT_EXT[output_format]
+        return {
+            "converted": [
+                _result("biopython", f"{_bio_stem(source)}.{ext}")
+            ]
+        }
+
+    if adapter == "biopython_seq_utils":
+        sequences = _values(inputs, "sequences")
+        if not sequences:
+            raise AdapterError("Biopython requires at least one sequence file.")
+        for path in sequences:
+            _bio_seq_file(path)
+        return {"metrics": [_result("biopython", "sequence_metrics.json")]}
+
+    if adapter == "biopython_translate":
+        sequences = _values(inputs, "sequences")
+        if not sequences:
+            raise AdapterError("Biopython requires at least one sequence file.")
+        for path in sequences:
+            _bio_seq_file(path)
+        table = int(parameters.get("table", 1))
+        if table < 1 or table > 33:
+            raise AdapterError("table must be an NCBI genetic code table number (1-33).")
+        if bool(parameters.get("cds", False)) and bool(
+            parameters.get("to_stop", False)
+        ):
+            raise AdapterError("cds and to_stop cannot both be true.")
+        return {"proteins": [_result("biopython", "translated.fasta")]}
+
+    if adapter == "biopython_align":
+        query = _one(inputs, "query")
+        target = _one(inputs, "target")
+        _bio_seq_file(query)
+        _bio_seq_file(target)
+        _bio_choice(parameters, "mode", {"global", "local"}, "global")
+        return {
+            "alignment": [
+                _result(
+                    "biopython",
+                    f"{_bio_stem(query)}_vs_{_bio_stem(target)}_alignment.json",
+                )
+            ]
+        }
+
+    if adapter == "biopython_tree":
+        alignment = _one(inputs, "alignment")
+        _bio_alignment_file(alignment)
+        input_format = _bio_choice(
+            parameters,
+            "input_format",
+            _BIO_ALIGN_INPUT_FORMATS,
+            "fasta",
+        )
+        method = _bio_choice(parameters, "method", {"nj", "upgma"}, "nj")
+        model = _bio_choice(parameters, "model", _BIO_TREE_MODELS, "identity")
+        del input_format, method, model
+        stem = _bio_stem(alignment)
+        return {
+            "tree_newick": [_result("biopython", f"{stem}.nwk")],
+            "tree_ascii": [_result("biopython", f"{stem}_tree.txt")],
+        }
+
+    if adapter == "biopython_tree_report":
+        tree_path = _one(inputs, "tree")
+        _bio_tree_file(tree_path)
+        _bio_choice(parameters, "format", _BIO_TREE_FORMATS, "newick")
+        taxon_a = str(parameters.get("taxon_a") or "").strip()
+        taxon_b = str(parameters.get("taxon_b") or "").strip()
+        if bool(taxon_a) != bool(taxon_b):
+            raise AdapterError("taxon_a and taxon_b must be provided together.")
+        return {
+            "report": [
+                _result("biopython", f"{_bio_stem(tree_path)}_tree_report.json")
+            ]
+        }
+
+    if adapter == "biopython_pdb":
+        structure = _one(inputs, "structure")
+        _bio_structure_file(structure)
+        chain = parameters.get("chain")
+        if chain is not None:
+            chain = str(chain).strip()
+            if chain and not _VIA_CHAIN_RE.fullmatch(chain):
+                raise AdapterError(
+                    "chain must be a 1-4 character alphanumeric chain identifier."
+                )
+        residue_a = parameters.get("residue_a")
+        residue_b = parameters.get("residue_b")
+        if (residue_a is None) != (residue_b is None):
+            raise AdapterError("residue_a and residue_b must be provided together.")
+        return {
+            "report": [
+                _result("biopython", f"{_bio_stem(structure)}_structure.json")
+            ]
+        }
+
+    if adapter == "biopython_restriction":
+        sequences = _values(inputs, "sequences")
+        if not sequences:
+            raise AdapterError("Biopython requires at least one sequence file.")
+        for path in sequences:
+            _bio_seq_file(path)
+        _bio_enzymes(parameters)
+        return {"sites": [_result("biopython", "restriction_sites.json")]}
+
+    if adapter == "biopython_motifs":
+        sequences = _values(inputs, "sequences")
+        if not sequences:
+            raise AdapterError("Biopython requires at least one sequence file.")
+        for path in sequences:
+            _bio_seq_file(path)
+        return {"motifs": [_result("biopython", "motifs.json")]}
+
+    if adapter == "biopython_entrez_search":
+        _bio_email(parameters)
+        _bio_choice(
+            parameters,
+            "database",
+            {"pubmed", "nucleotide", "protein", "gene"},
+            "pubmed",
+        )
+        term = str(parameters.get("term") or "").strip()
+        if not term or len(term) > 500:
+            raise AdapterError("term must be a non-empty search query (up to 500 characters).")
+        retmax = int(parameters.get("retmax", 10))
+        if retmax < 1 or retmax > 100:
+            raise AdapterError("retmax must be between 1 and 100.")
+        return {"results": [_result("biopython", "entrez_search.json")]}
+
+    if adapter == "biopython_entrez_fetch":
+        _bio_email(parameters)
+        _bio_choice(parameters, "database", {"nucleotide", "protein"}, "nucleotide")
+        accession = _bio_accession(parameters)
+        output_format = _bio_choice(
+            parameters, "output_format", {"genbank", "fasta"}, "genbank"
+        )
+        ext = "gb" if output_format == "genbank" else "fasta"
+        return {"record": [_result("biopython", f"{accession}.{ext}")]}
+
+    if adapter == "biopython_blast":
+        _bio_email(parameters)
+        _bio_choice(
+            parameters,
+            "program",
+            {"blastn", "blastp", "blastx", "tblastn", "tblastx"},
+            "blastn",
+        )
+        database = str(parameters.get("database", "nt") or "nt").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,64}", database):
+            raise AdapterError("database must be a valid NCBI BLAST database name.")
+        max_hits = int(parameters.get("max_hits", 5))
+        if max_hits < 1 or max_hits > 50:
+            raise AdapterError("max_hits must be between 1 and 50.")
+        query = _one(inputs, "query")
+        _bio_seq_file(query)
+        return {
+            "hits": [
+                _result("biopython", f"{_bio_stem(query)}_blast.json")
+            ]
+        }
 
     if adapter == "spades":
         _one(inputs, "reads_1")
@@ -1107,6 +1441,191 @@ def build_command(
             stdout_rel=outputs["statistics"][0],
         )
 
+    if adapter == "biopython_convert":
+        source = _one(inputs, "input")
+        input_format = str(parameters.get("input_format", "auto") or "auto")
+        output_format = str(parameters.get("output_format", "fasta") or "fasta")
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "convert",
+                _container(source),
+                _container(outputs["converted"][0]),
+                input_format,
+                output_format,
+            ]
+        )
+
+    if adapter == "biopython_seq_utils":
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "seq_utils",
+                _container(outputs["metrics"][0]),
+                *[_container(path) for path in _values(inputs, "sequences")],
+            ]
+        )
+
+    if adapter == "biopython_translate":
+        table = int(parameters.get("table", 1))
+        cds = "1" if parameters.get("cds", False) else "0"
+        to_stop = "1" if parameters.get("to_stop", False) else "0"
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "translate",
+                str(table),
+                cds,
+                to_stop,
+                _container(outputs["proteins"][0]),
+                *[_container(path) for path in _values(inputs, "sequences")],
+            ]
+        )
+
+    if adapter == "biopython_align":
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "align",
+                str(parameters.get("mode", "global")),
+                str(parameters.get("match_score", 1.0)),
+                str(parameters.get("mismatch_score", 0.0)),
+                str(parameters.get("gap_score", -1.0)),
+                _container(_one(inputs, "query")),
+                _container(_one(inputs, "target")),
+                _container(outputs["alignment"][0]),
+            ]
+        )
+
+    if adapter == "biopython_tree":
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "tree",
+                str(parameters.get("input_format", "fasta")),
+                str(parameters.get("method", "nj")),
+                str(parameters.get("model", "identity")),
+                _container(_one(inputs, "alignment")),
+                _container(outputs["tree_newick"][0]),
+                _container(outputs["tree_ascii"][0]),
+            ]
+        )
+
+    if adapter == "biopython_tree_report":
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "tree_report",
+                str(parameters.get("format", "newick")),
+                str(parameters.get("taxon_a") or ""),
+                str(parameters.get("taxon_b") or ""),
+                _container(_one(inputs, "tree")),
+                _container(outputs["report"][0]),
+            ]
+        )
+
+    if adapter == "biopython_pdb":
+        chain = str(parameters.get("chain") or "").strip()
+        residue_a = parameters.get("residue_a")
+        residue_b = parameters.get("residue_b")
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "pdb",
+                chain,
+                "" if residue_a is None else str(int(residue_a)),
+                "" if residue_b is None else str(int(residue_b)),
+                _container(_one(inputs, "structure")),
+                _container(outputs["report"][0]),
+            ]
+        )
+
+    if adapter == "biopython_restriction":
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "restriction",
+                _bio_enzymes(parameters),
+                _container(outputs["sites"][0]),
+                *[_container(path) for path in _values(inputs, "sequences")],
+            ]
+        )
+
+    if adapter == "biopython_motifs":
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "motifs",
+                _container(outputs["motifs"][0]),
+                *[_container(path) for path in _values(inputs, "sequences")],
+            ]
+        )
+
+    if adapter == "biopython_entrez_search":
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "entrez_search",
+                _bio_email(parameters),
+                str(parameters.get("database", "pubmed")),
+                str(parameters.get("term") or "").strip(),
+                str(int(parameters.get("retmax", 10))),
+                _container(outputs["results"][0]),
+            ]
+        )
+
+    if adapter == "biopython_entrez_fetch":
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "entrez_fetch",
+                _bio_email(parameters),
+                str(parameters.get("database", "nucleotide")),
+                _bio_accession(parameters),
+                str(parameters.get("output_format", "genbank")),
+                _container(outputs["record"][0]),
+            ]
+        )
+
+    if adapter == "biopython_blast":
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "blast",
+                _bio_email(parameters),
+                str(parameters.get("program", "blastn")),
+                str(parameters.get("database", "nt") or "nt").strip(),
+                str(int(parameters.get("max_hits", 5))),
+                "1" if parameters.get("fetch_hits", False) else "0",
+                _container(_one(inputs, "query")),
+                _container(outputs["hits"][0]),
+            ]
+        )
+
     if adapter == "spades":
         read_1 = _one(inputs, "reads_1")
         read_2 = _one(inputs, "reads_2")
@@ -1339,6 +1858,529 @@ print(json.dumps({
 """
 
 
+BIOPYTHON_OPERATION_SCRIPT = r"""
+import gzip
+import json
+import os
+import sys
+
+from Bio import Align, AlignIO, Entrez, Phylo, Restriction, SeqIO, motifs
+from Bio.Blast import NCBIWWW, NCBIXML
+from Bio.PDB import MMCIFParser, PDBParser
+from Bio.Phylo.TreeConstruction import DistanceCalculator, DistanceTreeConstructor
+from Bio.SeqRecord import SeqRecord
+from Bio.SeqUtils import MeltingTemp, gc_fraction, molecular_weight
+
+_NUCLEOTIDE = set("ACGTUNRYSWKMBDHV.-")
+_EXT_FORMATS = {
+    ".fasta": "fasta",
+    ".fa": "fasta",
+    ".fna": "fasta",
+    ".faa": "fasta",
+    ".fas": "fasta",
+    ".ffn": "fasta",
+    ".frn": "fasta",
+    ".fastq": "fastq",
+    ".fq": "fastq",
+    ".gb": "genbank",
+    ".gbk": "genbank",
+    ".genbank": "genbank",
+    ".embl": "embl",
+    ".aln": "clustal",
+    ".clustal": "clustal",
+    ".phy": "phylip",
+    ".phylip": "phylip",
+    ".nex": "nexus",
+    ".nexus": "nexus",
+    ".nwk": "newick",
+    ".newick": "newick",
+}
+
+
+def open_text(path):
+    if path.lower().endswith(".gz"):
+        return gzip.open(path, "rt", encoding="utf-8")
+    return open(path, "r", encoding="utf-8")
+
+
+def detect_format(path):
+    name = os.path.basename(path)
+    if name.lower().endswith(".gz"):
+        name = name[:-3]
+    ext = os.path.splitext(name)[1].lower()
+    if ext in _EXT_FORMATS:
+        return _EXT_FORMATS[ext]
+    with open_text(path) as handle:
+        for raw in handle:
+            line = raw.strip()
+            if not line:
+                continue
+            if line.startswith(">"):
+                return "fasta"
+            if line.startswith("@"):
+                return "fastq"
+            if line.startswith("LOCUS"):
+                return "genbank"
+            if line.startswith("ID "):
+                return "embl"
+            if line.startswith("CLUSTAL"):
+                return "clustal"
+            if line.startswith("#NEXUS"):
+                return "nexus"
+            break
+    return "fasta"
+
+
+def parse_records(path, fmt=None):
+    fmt = fmt or detect_format(path)
+    with open_text(path) as handle:
+        for record in SeqIO.parse(handle, fmt):
+            yield record
+
+
+def first_record(path):
+    for record in parse_records(path):
+        return record
+    raise ValueError("no sequences found in " + os.path.basename(path))
+
+
+def ensure_molecule_type(record):
+    if "molecule_type" not in record.annotations:
+        letters = {c for c in str(record.seq).upper() if c not in ".-*"}
+        is_protein = bool(letters - _NUCLEOTIDE)
+        record.annotations["molecule_type"] = "protein" if is_protein else "DNA"
+    return record
+
+
+def write_json(path, payload):
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(payload, handle, indent=2)
+
+
+def write_text(path, text):
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+def as_int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def as_float(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def op_convert(args):
+    input_path, output_path, input_format, output_format = args
+    fmt = detect_format(input_path) if input_format == "auto" else input_format
+    parent = os.path.dirname(output_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    records = (ensure_molecule_type(record) for record in parse_records(input_path, fmt))
+    with open(output_path, "w", encoding="utf-8") as handle:
+        SeqIO.write(records, handle, output_format)
+
+
+def op_seq_utils(args):
+    output_path, input_paths = args[0], args[1:]
+    files = []
+    record_count = 0
+    for path in input_paths:
+        fmt = detect_format(path)
+        records = []
+        for record in parse_records(path, fmt):
+            seq = record.seq
+            letters = {c for c in str(seq).upper() if c not in ".-*"}
+            is_protein = bool(letters - _NUCLEOTIDE)
+            metrics = {
+                "id": record.id,
+                "description": record.description,
+                "length": len(seq),
+                "molecule_type": "protein" if is_protein else "dna",
+                "gc_fraction": None,
+                "molecular_weight_g_mol": None,
+                "melting_temperature_c": None,
+            }
+            try:
+                metrics["gc_fraction"] = (
+                    None if is_protein else round(float(gc_fraction(seq)), 6)
+                )
+                metrics["molecular_weight_g_mol"] = round(
+                    float(
+                        molecular_weight(
+                            seq, seq_type="protein" if is_protein else "DNA"
+                        )
+                    ),
+                    3,
+                )
+                if not is_protein and 1 < len(seq) <= 200:
+                    metrics["melting_temperature_c"] = round(
+                        float(MeltingTemp.Tm_NN(seq)), 2
+                    )
+            except Exception:
+                pass
+            records.append(metrics)
+            record_count += 1
+        files.append(
+            {
+                "name": os.path.basename(path),
+                "format": fmt,
+                "records": records,
+            }
+        )
+    write_json(output_path, {"files": files, "record_count": record_count})
+
+
+def op_translate(args):
+    table = int(args[0])
+    cds = args[1] == "1"
+    to_stop = args[2] == "1"
+    output_path, input_paths = args[3], args[4:]
+    proteins = []
+    for path in input_paths:
+        for record in parse_records(path):
+            peptide = record.seq.translate(table=table, cds=cds, to_stop=to_stop)
+            proteins.append(
+                SeqRecord(
+                    peptide,
+                    id=record.id,
+                    name=record.name,
+                    description=record.description,
+                )
+            )
+    parent = os.path.dirname(output_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as handle:
+        SeqIO.write(proteins, handle, "fasta")
+
+
+def op_align(args):
+    mode = args[0]
+    match = float(args[1])
+    mismatch = float(args[2])
+    gap = float(args[3])
+    query_path, target_path, output_path = args[4], args[5], args[6]
+    query = first_record(query_path)
+    target = first_record(target_path)
+    aligner = Align.PairwiseAligner()
+    aligner.mode = mode
+    aligner.match_score = match
+    aligner.mismatch_score = mismatch
+    aligner.gap_score = gap
+    alignments = aligner.align(str(query.seq), str(target.seq))
+    first = alignments[0]
+    write_json(
+        output_path,
+        {
+            "query_id": query.id,
+            "target_id": target.id,
+            "mode": mode,
+            "score": float(first.score),
+            "alignment": str(first),
+        },
+    )
+
+
+def op_tree(args):
+    input_format = args[0]
+    method = args[1]
+    model = args[2]
+    alignment_path, newick_path, ascii_path = args[3], args[4], args[5]
+    with open_text(alignment_path) as handle:
+        alignment = AlignIO.read(handle, input_format)
+    if len(alignment) < 2:
+        raise ValueError("alignment needs at least two sequences")
+    calculator = DistanceCalculator(model)
+    distance_matrix = calculator.get_distance(alignment)
+    constructor = DistanceTreeConstructor()
+    tree = getattr(constructor, method)(distance_matrix)
+    parent = os.path.dirname(newick_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(newick_path, "w", encoding="utf-8") as handle:
+        Phylo.write(tree, handle, "newick")
+    with open(ascii_path, "w", encoding="utf-8") as handle:
+        Phylo.draw_ascii(tree, file=handle)
+
+
+def op_tree_report(args):
+    fmt = args[0]
+    taxon_a = args[1]
+    taxon_b = args[2]
+    tree_path, output_path = args[3], args[4]
+    with open_text(tree_path) as handle:
+        tree = Phylo.read(handle, fmt)
+    taxa = [str(terminal.name or "") for terminal in tree.get_terminals()]
+    report = {
+        "format": fmt,
+        "taxon_count": len(taxa),
+        "terminal_taxa": taxa,
+        "total_branch_length": float(tree.total_branch_length()),
+        "distance": None,
+    }
+    if taxon_a and taxon_b:
+        report["distance"] = {
+            "taxon_a": taxon_a,
+            "taxon_b": taxon_b,
+            "value": float(tree.distance(taxon_a, taxon_b)),
+        }
+    write_json(output_path, report)
+
+
+def op_pdb(args):
+    chain_id = args[0]
+    residue_a = args[1]
+    residue_b = args[2]
+    structure_path, output_path = args[3], args[4]
+    name = os.path.basename(structure_path)
+    lower = name[:-3].lower() if name.lower().endswith(".gz") else name.lower()
+    is_cif = lower.endswith((".cif", ".mmcif"))
+    parser = MMCIFParser(QUIET=True) if is_cif else PDBParser(QUIET=True)
+    with open_text(structure_path) as handle:
+        structure = parser.get_structure("structure", handle)
+    models = list(structure.get_models())
+    if not models:
+        raise ValueError("structure contains no models")
+    chains = []
+    for chain in models[0].get_chains():
+        residues = [r for r in chain.get_residues() if r.id[0] == " "]
+        atoms = sum(1 for _ in chain.get_atoms())
+        chains.append({"id": chain.id, "residues": len(residues), "atoms": atoms})
+    report = {
+        "name": name,
+        "format": "mmcif" if is_cif else "pdb",
+        "models": len(models),
+        "chains": chains,
+        "residue_count": sum(item["residues"] for item in chains),
+        "atom_count": sum(item["atoms"] for item in chains),
+        "distance": None,
+    }
+    if residue_a and residue_b:
+        target_chain = None
+        if chain_id:
+            target_chain = models[0][chain_id]
+        else:
+            for candidate in models[0].get_chains():
+                target_chain = candidate
+                break
+        if target_chain is None:
+            raise ValueError("structure contains no chains")
+        def find_residue(number):
+            for residue in target_chain.get_residues():
+                if residue.id[0] == " " and residue.id[1] == int(number):
+                    return residue
+            raise ValueError(
+                "residue " + str(number) + " not found in chain " + str(target_chain.id)
+            )
+        res_a = find_residue(residue_a)
+        res_b = find_residue(residue_b)
+        if "CA" not in res_a or "CA" not in res_b:
+            raise ValueError("residue lacks a CA atom")
+        report["distance"] = {
+            "chain": str(target_chain.id),
+            "residue_a": int(residue_a),
+            "residue_b": int(residue_b),
+            "ca_distance_angstrom": float(res_a["CA"] - res_b["CA"]),
+        }
+    write_json(output_path, report)
+
+
+def op_restriction(args):
+    enzymes_arg, output_path, input_paths = args[0], args[1], args[2:]
+    names = [name.strip() for name in enzymes_arg.split(",") if name.strip()]
+    Restriction.RestrictionBatch(names)
+    files = []
+    for path in input_paths:
+        fmt = detect_format(path)
+        records = []
+        for record in parse_records(path, fmt):
+            sites = {}
+            for name in names:
+                enzyme = getattr(Restriction, name)
+                sites[name] = [int(position) for position in enzyme.search(record.seq)]
+            records.append(
+                {"id": record.id, "length": len(record.seq), "sites": sites}
+            )
+        files.append(
+            {
+                "name": os.path.basename(path),
+                "format": fmt,
+                "records": records,
+            }
+        )
+    write_json(output_path, {"enzymes": names, "files": files})
+
+
+def op_motifs(args):
+    output_path, input_paths = args[0], args[1:]
+    files = []
+    for path in input_paths:
+        sequences = [record.seq for record in parse_records(path)]
+        if not sequences:
+            raise ValueError("no sequences found in " + os.path.basename(path))
+        if len({len(seq) for seq in sequences}) != 1:
+            raise ValueError(
+                "motif instances in a file must all have the same length: "
+                + os.path.basename(path)
+            )
+        motif = motifs.create(sequences)
+        counts = {}
+        for letter in sorted(motif.counts.keys()):
+            counts[str(letter)] = [float(value) for value in motif.counts[letter]]
+        files.append(
+            {
+                "name": os.path.basename(path),
+                "instances": len(sequences),
+                "consensus": str(motif.consensus),
+                "degenerate_consensus": str(motif.degenerate_consensus),
+                "counts": counts,
+            }
+        )
+    write_json(output_path, {"files": files})
+
+
+def op_entrez_search(args):
+    email, database, term, retmax, output_path = args
+    Entrez.email = email
+    Entrez.tool = "tonina"
+    handle = Entrez.esearch(db=database, term=term, retmax=int(retmax))
+    try:
+        result = Entrez.read(handle)
+    finally:
+        handle.close()
+    ids = [str(item) for item in result.get("IdList", [])]
+    write_json(
+        output_path,
+        {
+            "database": database,
+            "term": term,
+            "count": int(result.get("Count", 0)),
+            "retmax": int(retmax),
+            "retstart": int(result.get("RetStart", 0)),
+            "query_translation": str(result.get("QueryTranslation", "")),
+            "ids": ids,
+        },
+    )
+
+
+def op_entrez_fetch(args):
+    email, database, accession, output_format, output_path = args
+    Entrez.email = email
+    Entrez.tool = "tonina"
+    rettype = "gb" if output_format == "genbank" else "fasta"
+    handle = Entrez.efetch(
+        db=database, id=accession, rettype=rettype, retmode="text"
+    )
+    try:
+        data = handle.read()
+    finally:
+        handle.close()
+    if isinstance(data, bytes):
+        data = data.decode("utf-8", errors="replace")
+    if not str(data).strip():
+        raise ValueError("Entrez returned an empty record for " + accession)
+    write_text(output_path, str(data))
+
+
+def op_blast(args):
+    email = args[0]
+    program = args[1]
+    database = args[2]
+    max_hits = int(args[3])
+    fetch_hits = args[4] == "1"
+    query_path, output_path = args[5], args[6]
+    Entrez.email = email
+    Entrez.tool = "tonina"
+    NCBIWWW.email = email
+    NCBIWWW.tool = "tonina"
+    query = first_record(query_path)
+    sequence = str(query.seq)
+    handle = NCBIWWW.qblast(
+        program, database, sequence, hitlist_size=max_hits
+    )
+    try:
+        blast_record = NCBIXML.read(handle)
+    finally:
+        handle.close()
+    if database in {"nt", "nucleotide"}:
+        fetch_db = "nucleotide"
+    elif database in {"nr", "refseq_protein", "swissprot", "pdb", "protein"}:
+        fetch_db = "protein"
+    else:
+        fetch_db = "nucleotide"
+    hits = []
+    for alignment in blast_record.alignments[:max_hits]:
+        hsp = alignment.hsps[0] if alignment.hsps else None
+        hit = {
+            "accession": str(alignment.accession or ""),
+            "title": str(alignment.title or ""),
+            "length": as_int(alignment.length),
+            "evalue": as_float(hsp.expect) if hsp is not None else None,
+            "bit_score": as_float(hsp.bits) if hsp is not None else None,
+            "score": as_float(hsp.score) if hsp is not None else None,
+            "identities": as_int(hsp.identities) if hsp is not None else None,
+            "align_length": as_int(hsp.align_length) if hsp is not None else None,
+        }
+        if fetch_hits and alignment.accession:
+            try:
+                fetch_handle = Entrez.efetch(
+                    db=fetch_db,
+                    id=alignment.accession,
+                    rettype="fasta",
+                    retmode="text",
+                )
+                try:
+                    hit["sequence"] = str(fetch_handle.read())
+                finally:
+                    fetch_handle.close()
+            except Exception as exc:
+                hit["sequence_error"] = str(exc)[:200]
+        hits.append(hit)
+    write_json(
+        output_path,
+        {
+            "program": program,
+            "database": database,
+            "query_id": query.id,
+            "query_length": len(sequence),
+            "hit_count": len(hits),
+            "hits": hits,
+        },
+    )
+
+
+OPERATIONS = {
+    "convert": op_convert,
+    "seq_utils": op_seq_utils,
+    "translate": op_translate,
+    "align": op_align,
+    "tree": op_tree,
+    "tree_report": op_tree_report,
+    "pdb": op_pdb,
+    "restriction": op_restriction,
+    "motifs": op_motifs,
+    "entrez_search": op_entrez_search,
+    "entrez_fetch": op_entrez_fetch,
+    "blast": op_blast,
+}
+
+OPERATIONS[sys.argv[1]](sys.argv[2:])
+"""
+
+
 _INDEX_SUFFIXES = (".amb", ".ann", ".bwt", ".pac", ".sa")
 
 
@@ -1466,6 +2508,255 @@ def validate_outputs(
                         "Sequence statistics present."
                         if ok
                         else "Missing files/total_sequences or no sequences parsed.",
+                    )
+            elif adapter == "biopython_seq_utils" and rel.endswith(".json"):
+                try:
+                    report = json.loads(host.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    add(f"{group}:{rel}:json", False, str(exc))
+                else:
+                    ok = (
+                        isinstance(report.get("files"), list)
+                        and report.get("files")
+                        and isinstance(report.get("record_count"), int)
+                        and report["record_count"] > 0
+                    )
+                    add(
+                        f"{group}:{rel}:metrics",
+                        bool(ok),
+                        "Sequence metrics present."
+                        if ok
+                        else "Missing files/record_count or no sequences parsed.",
+                    )
+            elif adapter == "biopython_convert":
+                ext = Path(rel).suffix.lower()
+                try:
+                    with host.open("r", encoding="utf-8", errors="replace") as handle:
+                        head = [handle.readline() for _ in range(4)]
+                    text = "".join(head)
+                    first = next((line.strip() for line in head if line.strip()), "")
+                    if ext in {".fasta", ".fa", ".fna", ".faa", ".fas", ".ffn", ".frn"}:
+                        ok, message = first.startswith(">"), "FASTA header present."
+                    elif ext in {".fastq", ".fq"}:
+                        ok = (
+                            bool(head)
+                            and head[0].startswith("@")
+                            and len(head) > 2
+                            and head[2].startswith("+")
+                        )
+                        message = "FASTQ record present."
+                    elif ext == ".gb":
+                        ok, message = first.startswith("LOCUS"), "GenBank LOCUS header present."
+                    elif ext == ".embl":
+                        ok, message = first.startswith("ID "), "EMBL ID header present."
+                    elif ext == ".aln":
+                        ok, message = first.upper().startswith("CLUSTAL"), "Clustal header present."
+                    elif ext == ".phy":
+                        ok = bool(re.match(r"^\s*\d+\s+\d+", head[0] if head else ""))
+                        message = "PHYLIP header present."
+                    elif ext == ".nex":
+                        ok, message = "#NEXUS" in text.upper(), "NEXUS header present."
+                    else:
+                        ok, message = bool(first), "Converted file has content."
+                    add(
+                        f"{group}:{rel}:format",
+                        bool(ok),
+                        message if ok else "Missing " + message.lower().rstrip(".") + ".",
+                    )
+                except OSError as exc:
+                    add(f"{group}:{rel}:format", False, str(exc))
+            elif adapter == "biopython_translate" and rel.endswith(".fasta"):
+                with open(host, "r", encoding="utf-8", errors="replace") as handle:
+                    first = handle.readline().strip()
+                add(
+                    f"{group}:{rel}:fasta",
+                    first.startswith(">"),
+                    "Translated FASTA header present."
+                    if first.startswith(">")
+                    else "No FASTA header.",
+                )
+            elif adapter == "biopython_align" and rel.endswith(".json"):
+                try:
+                    report = json.loads(host.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    add(f"{group}:{rel}:json", False, str(exc))
+                else:
+                    ok = (
+                        isinstance(report.get("alignment"), str)
+                        and bool(report["alignment"])
+                        and isinstance(report.get("score"), (int, float))
+                        and isinstance(report.get("query_id"), str)
+                        and isinstance(report.get("target_id"), str)
+                    )
+                    add(
+                        f"{group}:{rel}:alignment",
+                        bool(ok),
+                        "Alignment result present."
+                        if ok
+                        else "Missing alignment/score/query_id/target_id.",
+                    )
+            elif adapter == "biopython_tree" and rel.endswith(".nwk"):
+                try:
+                    text = host.read_text(encoding="utf-8", errors="replace").strip()
+                except OSError as exc:
+                    add(f"{group}:{rel}:newick", False, str(exc))
+                else:
+                    ok = text.endswith(";") and "(" in text
+                    add(
+                        f"{group}:{rel}:newick",
+                        ok,
+                        "Newick tree present." if ok else "Not a Newick tree.",
+                    )
+            elif adapter == "biopython_tree" and rel.endswith(".txt"):
+                try:
+                    text = host.read_text(encoding="utf-8", errors="replace")
+                except OSError as exc:
+                    add(f"{group}:{rel}:ascii", False, str(exc))
+                else:
+                    ok = bool(text.strip())
+                    add(
+                        f"{group}:{rel}:ascii",
+                        ok,
+                        "ASCII tree present." if ok else "ASCII tree is empty.",
+                    )
+            elif adapter == "biopython_tree_report" and rel.endswith(".json"):
+                try:
+                    report = json.loads(host.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    add(f"{group}:{rel}:json", False, str(exc))
+                else:
+                    ok = isinstance(report.get("format"), str) and isinstance(
+                        report.get("terminal_taxa"), list
+                    )
+                    add(
+                        f"{group}:{rel}:tree_report",
+                        ok,
+                        "Tree report present."
+                        if ok
+                        else "Missing format/terminal_taxa.",
+                    )
+            elif adapter == "biopython_pdb" and rel.endswith(".json"):
+                try:
+                    report = json.loads(host.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    add(f"{group}:{rel}:json", False, str(exc))
+                else:
+                    ok = (
+                        isinstance(report.get("models"), int)
+                        and report["models"] >= 1
+                        and isinstance(report.get("chains"), list)
+                        and bool(report["chains"])
+                    )
+                    add(
+                        f"{group}:{rel}:structure",
+                        bool(ok),
+                        "Structure report present."
+                        if ok
+                        else "Missing models/chains in structure report.",
+                    )
+            elif adapter == "biopython_restriction" and rel.endswith(".json"):
+                try:
+                    report = json.loads(host.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    add(f"{group}:{rel}:json", False, str(exc))
+                else:
+                    ok = (
+                        isinstance(report.get("enzymes"), list)
+                        and bool(report["enzymes"])
+                        and isinstance(report.get("files"), list)
+                    )
+                    add(
+                        f"{group}:{rel}:restriction",
+                        bool(ok),
+                        "Restriction report present."
+                        if ok
+                        else "Missing enzymes/files in restriction report.",
+                    )
+            elif adapter == "biopython_motifs" and rel.endswith(".json"):
+                try:
+                    report = json.loads(host.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    add(f"{group}:{rel}:json", False, str(exc))
+                else:
+                    files = report.get("files")
+                    ok = (
+                        isinstance(files, list)
+                        and bool(files)
+                        and all(
+                            isinstance(item, dict)
+                            and isinstance(item.get("consensus"), str)
+                            and bool(item["consensus"])
+                            for item in files
+                        )
+                    )
+                    add(
+                        f"{group}:{rel}:motifs",
+                        bool(ok),
+                        "Motif report present."
+                        if ok
+                        else "Missing consensus in motif report.",
+                    )
+            elif adapter == "biopython_entrez_search" and rel.endswith(".json"):
+                try:
+                    report = json.loads(host.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    add(f"{group}:{rel}:json", False, str(exc))
+                else:
+                    ok = isinstance(report.get("count"), int) and isinstance(
+                        report.get("ids"), list
+                    )
+                    add(
+                        f"{group}:{rel}:entrez_search",
+                        ok,
+                        "Entrez search report present."
+                        if ok
+                        else "Missing count/ids in Entrez search report.",
+                    )
+            elif adapter == "biopython_entrez_fetch":
+                try:
+                    with host.open("r", encoding="utf-8", errors="replace") as handle:
+                        first = next(
+                            (
+                                line.strip()
+                                for line in (handle.readline() for _ in range(5))
+                                if line.strip()
+                            ),
+                            "",
+                        )
+                except OSError as exc:
+                    add(f"{group}:{rel}:record", False, str(exc))
+                else:
+                    if rel.endswith(".gb"):
+                        ok = first.startswith("LOCUS")
+                        message = "GenBank LOCUS header present."
+                    elif rel.endswith(".fasta"):
+                        ok = first.startswith(">")
+                        message = "FASTA header present."
+                    else:
+                        ok, message = bool(first), "Fetched record has content."
+                    add(
+                        f"{group}:{rel}:record",
+                        bool(ok),
+                        message if ok else "Missing record header.",
+                    )
+            elif adapter == "biopython_blast" and rel.endswith(".json"):
+                try:
+                    report = json.loads(host.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    add(f"{group}:{rel}:json", False, str(exc))
+                else:
+                    ok = (
+                        isinstance(report.get("program"), str)
+                        and isinstance(report.get("hits"), list)
+                        and isinstance(report.get("hit_count"), int)
+                        and report["hit_count"] == len(report["hits"])
+                    )
+                    add(
+                        f"{group}:{rel}:blast",
+                        ok,
+                        "BLAST hits report present."
+                        if ok
+                        else "Missing program/hits in BLAST report.",
                     )
             elif adapter == "spades" and rel.endswith(".fasta"):
                 with open(host, "r", encoding="utf-8", errors="replace") as handle:

@@ -149,4 +149,9 @@ class RunSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_references(self, obj):
-        return references_for_steps(obj.steps.all())
+        return [
+            {"number": index, **reference}
+            for index, reference in enumerate(
+                references_for_steps(obj.steps.all()), start=1
+            )
+        ]

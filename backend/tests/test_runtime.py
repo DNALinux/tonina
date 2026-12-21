@@ -116,6 +116,8 @@ def test_run_references_include_skill_and_omicscontainers(workspace, user):
 
     run = _fastqc_plan(workspace, user)
     references = RunSerializer(run).data["references"]
+    assert references[0]["number"] == 1
+    assert references[-1]["number"] == len(references)
     assert references[0]["name"] == "fastqc"
     assert "Andrews S. (2010). FastQC" in references[0]["citation"]
     assert references[-1]["name"] == "OmicsContainers"

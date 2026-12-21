@@ -176,6 +176,8 @@ def build_conversation_export(conversation) -> dict:
     )
     results = []
     graphics = []
+    numbered_references: list[dict] = []
+    reference_numbers: dict[tuple[str, str], int] = {}
     run_count = 0
     artifact_count = 0
     workspace = conversation.workspace
@@ -238,6 +240,18 @@ def build_conversation_export(conversation) -> dict:
                         "image_base64": _encode_result_image(workspace, artifact.path),
                     }
                 )
+            run_reference_numbers: list[int] = []
+            for reference in references_for_steps(steps):
+                key = (reference["name"], reference["citation"])
+                number = reference_numbers.get(key)
+                if number is None:
+                    number = len(numbered_references) + 1
+                    reference_numbers[key] = number
+                    numbered_references.append(
+                        {"number": number, **reference}
+                    )
+                if number not in run_reference_numbers:
+                    run_reference_numbers.append(number)
             runs.append(
                 {
                     "id": str(run.id),
@@ -251,7 +265,7 @@ def build_conversation_export(conversation) -> dict:
                     "summary": _run_summary(run, steps, artifacts),
                     "steps": run_steps,
                     "artifacts": run_artifacts,
-                    "references": references_for_steps(steps),
+                    "reference_numbers": run_reference_numbers,
                 }
             )
             run_count += 1
@@ -284,6 +298,7 @@ def build_conversation_export(conversation) -> dict:
         "exported_at": _iso(timezone.now()),
         "messages": exported_messages,
         "results": results,
+        "references": numbered_references,
         "graphics": graphics,
         "overview": {
             "prompts": prompt_count,
@@ -861,28 +876,41 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
                 story.append(
                     Paragraph("No artifacts were registered for this run.", styles["Meta"])
                 )
-            references = run.get("references") or []
-            if references:
-                story.append(Paragraph("Reference", styles["Label"]))
-                for reference in references:
-                    name = reference.get("name")
-                    if name:
-                        story.append(
-                            Paragraph(
-                                _inline(f"**{name}**"),
-                                styles["Body"],
-                            )
-                        )
-                    citation = reference.get("citation") or ""
-                    for block in citation.split("\n\n"):
-                        if not block.strip():
-                            continue
-                        story.append(
-                            Paragraph(
-                                _escape(block).replace("\n", "<br/>"),
-                                styles["Body"],
-                            )
-                        )
+            reference_numbers = run.get("reference_numbers") or []
+            if reference_numbers:
+                markers = ", ".join(f"[{number}]" for number in reference_numbers)
+                story.append(
+                    Paragraph(
+                        _escape(f"References: {markers}"),
+                        styles["Meta"],
+                    )
+                )
+
+    # --- References (numbered once, after all result summaries) ---
+    references = data.get("references") or []
+    if references:
+        story.append(Paragraph("References", styles["Heading1"]))
+        for reference in references:
+            number = reference.get("number")
+            name = reference.get("name")
+            title = f"[{number}] {name}".strip() if number is not None else (name or "")
+            if title:
+                story.append(
+                    Paragraph(
+                        _inline(f"**{title}**"),
+                        styles["Body"],
+                    )
+                )
+            citation = reference.get("citation") or ""
+            for block in citation.split("\n\n"):
+                if not block.strip():
+                    continue
+                story.append(
+                    Paragraph(
+                        _escape(block).replace("\n", "<br/>"),
+                        styles["Body"],
+                    )
+                )
 
     # --- Result graphics (one image per page at the end) ---
     graphics = data.get("graphics") or []

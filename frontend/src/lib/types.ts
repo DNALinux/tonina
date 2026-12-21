@@ -222,6 +222,7 @@ export interface RunStep {
 }
 
 export interface RunReference {
+  number: number;
   name: string;
   citation: string;
 }

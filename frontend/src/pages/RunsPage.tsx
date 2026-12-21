@@ -354,6 +354,14 @@ export function RunsPage() {
                     {run.error}
                   </div>
                 ) : null}
+                {(run.references ?? []).length > 0 ? (
+                  <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    References:{" "}
+                    {(run.references ?? [])
+                      .map((reference) => `[${reference.number}]`)
+                      .join(", ")}
+                  </p>
+                ) : null}
               </section>
 
               {run.steps.map((step) => (
@@ -429,9 +437,9 @@ export function RunsPage() {
                 ) : (
                   <div className="space-y-3">
                     {(run.references ?? []).map((reference) => (
-                      <div key={reference.name}>
+                      <div key={reference.number}>
                         <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                          {reference.name}
+                          [{reference.number}] {reference.name}
                         </p>
                         <p className="mt-0.5 whitespace-pre-wrap text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
                           {reference.citation}

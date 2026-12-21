@@ -7,11 +7,11 @@
 # One /data/<condition>_qc.rds is written per manifest row.
 #
 # Study parameters are confirmed with the user before running and passed as
-# environment variables (docker run -e NAME=value); unset variables fall back
+# environment variables (podman run -e NAME=value); unset variables fall back
 # to the defaults below. Effective values are echoed as the PARAMS log line.
 #
 # Run inside dnalinux/scrnaseq_r_workflow with the data dir mounted at /data:
-#   docker run --rm -v "$DATA_DIR":/data \
+#   podman run --rm -v "$DATA_DIR":/data \
 #     dnalinux/scrnaseq_r_workflow:latest Rscript /data/actions_1_to_3.R
 
 library(Seurat)
@@ -19,7 +19,7 @@ library(Matrix)
 
 msg <- function(...) message(sprintf(...))
 
-# ---- Study parameters (defaults; overridable via docker run -e NAME=value) --
+# ---- Study parameters (defaults; overridable via podman run -e NAME=value) --
 DATA_DIR <- "/data"
 MANIFEST <- file.path(DATA_DIR, "samples.tsv")
 

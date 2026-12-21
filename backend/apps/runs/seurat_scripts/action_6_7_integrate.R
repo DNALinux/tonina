@@ -9,11 +9,11 @@
 #          <condition>_prepped.rds, integrated.rds (when RUN_INTEGRATION=yes),
 #          sessionInfo_integrate.txt
 #
-# Parameters via environment variables (docker run -e NAME=value):
+# Parameters via environment variables (podman run -e NAME=value):
 #   NFEATURES_INT (2000), NPCS (50), RPCA_DIMS ("1:30"), K_ANCHOR (5),
 #   RUN_INTEGRATION ("yes"/"no")
 #
-#   docker run --rm --memory="16g" -v "$DATA_DIR":/data \
+#   podman run --rm --memory="16g" -v "$DATA_DIR":/data \
 #     dnalinux/scrnaseq_r_workflow:latest Rscript /data/action_6_7_integrate.R
 
 library(Seurat)
@@ -22,7 +22,7 @@ library(ggplot2)   # required for ggsave(): Seurat does NOT attach it
 
 msg <- function(...) message(sprintf(...))
 
-# ---- Parameters (defaults; overridable via docker run -e NAME=value) -------
+# ---- Parameters (defaults; overridable via podman run -e NAME=value) -------
 DATA_DIR <- "/data"
 MANIFEST <- file.path(DATA_DIR, "samples.tsv")
 

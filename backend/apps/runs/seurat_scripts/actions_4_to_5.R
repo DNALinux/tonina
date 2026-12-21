@@ -7,11 +7,11 @@
 #         seurat-load-qc).
 # Outputs: /data/<condition>_norm.rds per condition + /data/sessionInfo_norm.txt
 #
-# Parameters via environment variables (docker run -e NAME=value);
+# Parameters via environment variables (podman run -e NAME=value);
 # unset variables fall back to the defaults below. Effective values are
 # echoed as the PARAMS log line.
 #
-#   docker run --rm -v "$DATA_DIR":/data \
+#   podman run --rm -v "$DATA_DIR":/data \
 #     dnalinux/scrnaseq_r_workflow:latest Rscript /data/actions_4_to_5.R
 
 library(Seurat)
@@ -19,7 +19,7 @@ library(Matrix)
 
 msg <- function(...) message(sprintf(...))
 
-# ---- Parameters (defaults; overridable via docker run -e NAME=value) -------
+# ---- Parameters (defaults; overridable via podman run -e NAME=value) -------
 DATA_DIR <- "/data"
 MANIFEST <- file.path(DATA_DIR, "samples.tsv")
 

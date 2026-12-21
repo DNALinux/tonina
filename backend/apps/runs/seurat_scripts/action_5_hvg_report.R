@@ -9,10 +9,10 @@
 # Inputs : /data/<condition>_norm.rds for each row of /data/samples.tsv
 #          (created by seurat-normalize-hvg; manifest column: condition)
 #
-# Parameters via environment variables (docker run -e NAME=value):
+# Parameters via environment variables (podman run -e NAME=value):
 #   TOP_N_LABELS (default 10), PLOT_DPI (default 150)
 #
-#   docker run --rm -v "$DATA_DIR":/data \
+#   podman run --rm -v "$DATA_DIR":/data \
 #     dnalinux/scrnaseq_r_workflow:latest Rscript /data/action_5_hvg_report.R
 
 library(Seurat)

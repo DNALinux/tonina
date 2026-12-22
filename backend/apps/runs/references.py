@@ -47,6 +47,11 @@ _ADAPTER_SKILLS = {
     "via_align_superpose": "via-align",
     "via_align_search": "via-align",
     "via_align_all_vs_all": "via-align",
+    "pydock_blastermaster": "pydock",
+    "pydock_ligand_build": "pydock",
+    "pydock_dock": "pydock",
+    "pydock_score": "pydock",
+    "pydock_zinc_query": "pydock",
 }
 
 _SKILL_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")

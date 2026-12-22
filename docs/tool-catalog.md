@@ -7,8 +7,8 @@ agent guidance and are not executed directly. Seurat's R scripts are reviewed
 copies vendored in `backend/apps/runs/seurat_scripts/` and are executed as a
 catalog adapter, not as arbitrary skill code.
 
-Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.21-1`
-(10 tools, 34 runnable versions).
+Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.21-2`
+(11 tools, 39 runnable versions).
 
 ## Catalog contents
 
@@ -20,6 +20,7 @@ Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.21-1`
 | samtools 1.20 | `sort`, `index` | SAM/BAM | BAM, BAI |
 | SPAdes 4.2.0 | `spades` | paired FASTQ | contigs, scaffolds |
 | Biopython 1.88 | `stats`, `convert`, `seq-utils`, `translate`, `align`, `tree`, `tree-report`, `pdb`, `restriction`, `motifs`, `entrez-search`, `entrez-fetch`, `blast` | sequence/alignment/structure/tree files; NCBI parameters | statistics/metrics/alignment/structure/motif/restriction/BLAST JSON, converted files, translated FASTA, Newick tree + ASCII, fetched record |
+| pyDOCK 0.9.0 | `blastermaster`, `ligand-build`, `dock`, `score`, `zinc-query` | receptor/ligand PDB, `.smi`, dockfiles, DB2 ligands, pose mol2; ZINC filters | dockfiles + visualization, `.db2.gz`, docking scores/poses/progress, pose scores CSV, ZINC22 bundle list |
 | GEO | `download` | GSM accession | all `.gz` supplementary files |
 | Seurat | `load-qc`, `normalize-hvg`, `hvg-report`, `integrate-rpca`, `cluster`, `annotate` | 10x trio + manifest; chained `.rds` | QC/normalized/integrated/clustered/annotated `.rds`, tables, plots |
 | SRA Toolkit 3.2.1 | `prefetch`, `fasterq-paired`, `fasterq-single` | accession; optional local `.sra` | `.sra` archive, uncompressed FASTQ |
@@ -75,6 +76,36 @@ Validation checks format markers for converted files and fetched records, JSON
 structure for statistics, metrics, alignments, trees, structures, motifs,
 restriction, Entrez, and BLAST outputs, a Newick terminator for trees, and
 FASTA headers for translated proteins.
+
+## pyDOCK operations
+
+All pyDOCK versions use `dnalinux/pydock:0.9.0-pip`
+(`sha256:ce10f68a…`), which packages pyDOCK 0.9.0 including UCSF DOCK 3.8
+at `/pyDOCK/bin/pydock`. Local operations run without network; ZINC query
+declares `network: true`. Outputs live under `results/pydock/`.
+
+- `pyDOCK 0.9.0 (blastermaster)` — prepares receptor grids, matching spheres,
+  and `INDOCK` from `receptor` and `ligand` PDB slots. Writes
+  `results/pydock/<job_name>/blastermaster_config.yaml`,
+  `setup/dockfiles/` contents, and `setup/visualization/` contents.
+- `pyDOCK 0.9.0 (ligand build)` — builds a `.db2.gz` ligand library from a
+  `.smi` file slot (`SMILES name` per line) or from the `smiles` parameter.
+  Parameters: `pH` (default 7.4), `as_is`, `name`, `threads`.
+- `pyDOCK 0.9.0 (dock)` — docks `ligands` (`.db2`, `.db2.gz`, `.db2.tgz`, or a
+  `.txt` ZINC bundle list) into the `dockfiles` from the blastermaster step.
+  Parameters: `output_name`, `threads`, `engine` (`numba` or `fortran`).
+  Writes `scores.csv.gz`, `poses.mol2.gz`, and `progress.tsv`.
+- `pyDOCK 0.9.0 (score pose)` — scores a placed `.mol2`/`.mol2.gz` pose against
+  the dockfiles, optionally using a matching `db2` ligand file. Writes a pose
+  scores CSV.
+- `pyDOCK 0.9.0 (ZINC query)` — queries ZINC22 bundle URLs with optional
+  `in_stock`, `hac_min`/`hac_max`, `logp_min`/`logp_max`, `charge`, `format`,
+  `source`, and `refresh` filters; writes `results/pydock/zinc_bundles.txt`,
+  which can feed the `ligands` slot of the dock step.
+
+Validation checks the blastermaster settings/config markers, gzip contents of
+DB2 libraries and docking scores/poses, CSV headers for docking and pose
+scores, progress headers, and ZINC bundle URLs.
 
 ## GEO sample download
 

@@ -1,4 +1,4 @@
-catalog_revision: "2026.12.21-1"
+catalog_revision: "2026.12.21-2"
 tools:
   - slug: fastqc
     name: FastQC
@@ -733,6 +733,240 @@ tools:
           - name: hits
             cardinality: one
             description: BLAST hits JSON (accession, title, E-value, bit score, identity, and optional sequences).
+
+  - slug: pydock
+    name: pyDOCK
+    category: molecular-docking
+    description: Molecular docking and virtual screening with pyDOCK (UCSF DOCK 3.8 in Python).
+    versions:
+      - version: "0.9.0-blastermaster"
+        display_name: "pyDOCK 0.9.0 (blastermaster)"
+        upstream_version: "0.9.0"
+        image: dnalinux/pydock
+        tag: "0.9.0-pip"
+        digest: "sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f"
+        adapter: pydock_blastermaster
+        support_status: available
+        network: false
+        resources: {memory_gb: 4, cpu: 2, wall_time_seconds: 5400}
+        smoke_command: ["/pyDOCK/bin/pydock", "--version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            job_name:
+              type: string
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$'
+              default: setup
+            clean:
+              type: boolean
+              default: true
+            keep_het:
+              type: string
+              pattern: '^[A-Za-z0-9 ]{0,100}$'
+              default: ""
+        slots:
+          - name: receptor
+            required: true
+            cardinality: one
+            description: Receptor PDB file (.pdb or .ent).
+          - name: ligand
+            required: true
+            cardinality: one
+            description: Co-crystallized crystal ligand PDB file (.pdb or .ent) in the same coordinate frame as the receptor.
+        output_groups:
+          - name: config
+            cardinality: one
+            description: Blastermaster job configuration YAML.
+          - name: dockfiles
+            cardinality: many
+            description: Dockfiles directory contents (INDOCK, settings.yaml, structures, grids, and matching spheres).
+          - name: visualization
+            cardinality: many
+            description: Visualization files (dx maps and PDBs).
+      - version: "0.9.0-ligand-build"
+        display_name: "pyDOCK 0.9.0 (ligand build)"
+        upstream_version: "0.9.0"
+        image: dnalinux/pydock
+        tag: "0.9.0-pip"
+        digest: "sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f"
+        adapter: pydock_ligand_build
+        support_status: available
+        network: false
+        resources: {memory_gb: 4, cpu: 4, wall_time_seconds: 3600}
+        smoke_command: ["/pyDOCK/bin/pydock", "--version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            smiles:
+              type: string
+              minLength: 1
+              maxLength: 2000
+              description: SMILES string to build (use instead of the smiles_file slot).
+            pH:
+              type: number
+              minimum: 0
+              maximum: 14
+              default: 7.4
+            as_is:
+              type: boolean
+              default: false
+            name:
+              type: string
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
+              description: Molecule name and output stem for a SMILES string.
+            threads:
+              type: integer
+              minimum: 1
+              maximum: 16
+              default: 1
+        slots:
+          - name: smiles_file
+            required: false
+            cardinality: one
+            description: SMILES file (.smi) with one SMILES and optional name per line (use instead of the smiles parameter).
+        output_groups:
+          - name: ligand_library
+            cardinality: one
+            description: Built DB2 ligand library (.db2.gz).
+      - version: "0.9.0-dock"
+        display_name: "pyDOCK 0.9.0 (dock)"
+        upstream_version: "0.9.0"
+        image: dnalinux/pydock
+        tag: "0.9.0-pip"
+        digest: "sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f"
+        adapter: pydock_dock
+        support_status: available
+        network: false
+        resources: {memory_gb: 4, cpu: 4, wall_time_seconds: 14400}
+        smoke_command: ["/pyDOCK/bin/pydock", "--version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            output_name:
+              type: string
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
+              default: docking_output
+            threads:
+              type: integer
+              minimum: 1
+              maximum: 16
+              default: 2
+            engine:
+              type: string
+              enum: [numba, fortran]
+              default: numba
+        slots:
+          - name: dockfiles
+            required: true
+            cardinality: many
+            description: Dockfiles produced by the blastermaster step (must include INDOCK and matching spheres).
+          - name: ligands
+            required: true
+            cardinality: many
+            description: Ligand DB2 files (.db2, .db2.gz, .db2.tgz) or a ZINC bundle list (.txt).
+        output_groups:
+          - name: scores
+            cardinality: one
+            description: Docking scores table (scores.csv.gz).
+          - name: poses
+            cardinality: one
+            description: Docked poses in mol2 format (poses.mol2.gz).
+          - name: progress
+            cardinality: one
+            description: Resume and progress manifest (progress.tsv).
+      - version: "0.9.0-score"
+        display_name: "pyDOCK 0.9.0 (score pose)"
+        upstream_version: "0.9.0"
+        image: dnalinux/pydock
+        tag: "0.9.0-pip"
+        digest: "sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f"
+        adapter: pydock_score
+        support_status: available
+        network: false
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["/pyDOCK/bin/pydock", "--version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            output_name:
+              type: string
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
+              default: scored_poses
+        slots:
+          - name: dockfiles
+            required: true
+            cardinality: many
+            description: Dockfiles produced by the blastermaster step (must include INDOCK and matching spheres).
+          - name: pose
+            required: true
+            cardinality: one
+            description: Pose file to score (.mol2 or .mol2.gz).
+          - name: db2
+            required: false
+            cardinality: one
+            description: Optional ligand DB2 file matching the pose; if omitted, MolSanitizer builds one from the mol2.
+        output_groups:
+          - name: scores
+            cardinality: one
+            description: Pose scores CSV (name, entry, status, energy terms, total).
+      - version: "0.9.0-zinc-query"
+        display_name: "pyDOCK 0.9.0 (ZINC query)"
+        upstream_version: "0.9.0"
+        image: dnalinux/pydock
+        tag: "0.9.0-pip"
+        digest: "sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f"
+        adapter: pydock_zinc_query
+        support_status: available
+        network: true
+        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
+        smoke_command: ["/pyDOCK/bin/pydock", "--version"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            in_stock:
+              type: boolean
+              default: true
+            hac_min:
+              type: integer
+              minimum: 1
+              maximum: 100
+            hac_max:
+              type: integer
+              minimum: 1
+              maximum: 100
+            logp_min:
+              type: number
+              minimum: -20
+              maximum: 20
+            logp_max:
+              type: number
+              minimum: -20
+              maximum: 20
+            charge:
+              type: string
+              pattern: '^-?[0-4](?:[ ,]+-?[0-4])*$'
+              maxLength: 100
+            format:
+              type: string
+              enum: [db2, mol2, sdf, pdbqt]
+              default: db2
+            source:
+              type: string
+              enum: [aws, https]
+              default: aws
+            refresh:
+              type: boolean
+              default: false
+        slots: []
+        output_groups:
+          - name: bundles
+            cardinality: one
+            description: Text file of ZINC22 bundle URLs.
 
   - slug: seurat
     name: Seurat

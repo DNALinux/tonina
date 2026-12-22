@@ -138,6 +138,46 @@ _BIO_TREE_MODELS = {
     "blastp",
     "dayhoff",
 }
+_PYDOCK_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+_PYDOCK_JOB_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
+_PYDOCK_PDB_RE = re.compile(r"\.(?:pdb|ent)$", re.IGNORECASE)
+_PYDOCK_SMI_RE = re.compile(r"\.smi$", re.IGNORECASE)
+_PYDOCK_LIGAND_RE = re.compile(
+    r"\.(?:db2|db2\.gz|db2\.tgz|txt)$", re.IGNORECASE
+)
+_PYDOCK_POSE_RE = re.compile(r"\.mol2(?:\.gz)?$", re.IGNORECASE)
+_PYDOCK_DOCKFILES = (
+    "INDOCK",
+    "settings.yaml",
+    "rec.pdb",
+    "rec.crg.pdb",
+    "xtal-lig.pdb",
+    "trim.electrostatics.phi",
+    "phi.size",
+    "ligand.desolv.heavy",
+    "ligand.desolv.hydrogen",
+    "matching_spheres.sph",
+    "vdw.bmp",
+    "vdw.vdw",
+    "vdw.parms.amb.mindock",
+)
+_PYDOCK_REQUIRED_DOCKFILES = {
+    "INDOCK",
+    "matching_spheres.sph",
+    "rec.crg.pdb",
+    "vdw.vdw",
+    "vdw.parms.amb.mindock",
+}
+_PYDOCK_VISUALIZATION = (
+    "vdw_energies_repulsive.dx",
+    "vdw_energies_attractive.dx",
+    "vdw.dx",
+    "ligdesolv.dx",
+    "trim_electrostatics.dx",
+    "matching_spheres.pdb",
+    "rec.crg.pdb",
+    "xtal-lig.pdb",
+)
 
 
 def mount_point(adapter: str) -> str:
@@ -690,6 +730,111 @@ def _bio_enzymes(parameters: dict) -> str:
     return value
 
 
+def _pydock_name(parameters: dict, key: str, default: str, pattern: re.Pattern) -> str:
+    value = str(parameters.get(key, default) or default).strip()
+    if not pattern.fullmatch(value):
+        raise AdapterError(f"{key} contains unsupported characters.")
+    return value
+
+
+def _pydock_receptor_file(rel: str) -> str:
+    if not _PYDOCK_PDB_RE.search(display_name(rel)):
+        raise AdapterError(
+            f"Structure file {display_name(rel)!r} must be a PDB (.pdb or .ent)."
+        )
+    return rel
+
+
+def _pydock_ligand_source(inputs: dict, parameters: dict) -> tuple[str, str]:
+    files = _values(inputs, "smiles_file")
+    smiles = str(parameters.get("smiles") or "").strip()
+    if len(files) > 1:
+        raise AdapterError("smiles_file slot requires exactly one path.")
+    if bool(files) == bool(smiles):
+        raise AdapterError(
+            "Provide exactly one of the smiles_file slot or the smiles parameter."
+        )
+    if files:
+        rel = files[0]
+        if not _PYDOCK_SMI_RE.search(display_name(rel)):
+            raise AdapterError(f"{display_name(rel)!r} must be a .smi file.")
+        return "file", rel
+    if len(smiles) > 2000:
+        raise AdapterError("smiles must be at most 2000 characters.")
+    return "smiles", smiles
+
+
+def _pydock_ligand_output(inputs: dict, parameters: dict) -> str:
+    kind, value = _pydock_ligand_source(inputs, parameters)
+    explicit = parameters.get("name")
+    if explicit:
+        stem = _pydock_name(parameters, "name", "ligands", _PYDOCK_NAME_RE)
+    elif kind == "file":
+        stem = display_name(value)
+        stem = re.sub(r"\.smi$", "", stem, flags=re.IGNORECASE)
+        stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", stem).strip("._-") or "ligands"
+        stem = stem[:64]
+    else:
+        stem = "ligands"
+    return _result("pydock", "ligands", f"{stem}.db2.gz")
+
+
+def _pydock_dockfiles_dir(inputs: dict) -> str:
+    paths = _values(inputs, "dockfiles")
+    if not paths:
+        raise AdapterError("At least one dockfiles path is required.")
+    directories = {path.rsplit("/", 1)[0] if "/" in path else "" for path in paths}
+    if len(directories) != 1 or not next(iter(directories)):
+        raise AdapterError("All dockfiles must be in one directory.")
+    names = {display_name(path) for path in paths}
+    missing = _PYDOCK_REQUIRED_DOCKFILES - names
+    if missing:
+        raise AdapterError(
+            "Dockfiles are missing required files: " + ", ".join(sorted(missing))
+        )
+    return next(iter(directories))
+
+
+def _pydock_ligands(paths: list[str]) -> list[str]:
+    if not paths:
+        raise AdapterError("At least one ligand input is required.")
+    for path in paths:
+        if not _PYDOCK_LIGAND_RE.search(display_name(path)):
+            raise AdapterError(
+                f"Ligand input {display_name(path)!r} must be a .db2, .db2.gz, "
+                ".db2.tgz, or .txt bundle list."
+            )
+    return paths
+
+
+def _pydock_pose_file(rel: str) -> str:
+    if not _PYDOCK_POSE_RE.search(display_name(rel)):
+        raise AdapterError(
+            f"Pose file {display_name(rel)!r} must be a .mol2 or .mol2.gz file."
+        )
+    return rel
+
+
+def _pydock_keep_het_tokens(parameters: dict) -> list[str]:
+    value = str(parameters.get("keep_het", "") or "").strip()
+    if not value:
+        return []
+    if len(value) > 100 or not re.fullmatch(r"[A-Za-z0-9 ]+", value):
+        raise AdapterError("keep_het must be space-separated residue names.")
+    return value.split()
+
+
+def _pydock_charge_args(parameters: dict) -> list[str]:
+    value = str(parameters.get("charge") or "").strip()
+    if not value:
+        return []
+    values = [part for part in re.split(r"[ ,]+", value) if part]
+    for part in values:
+        if not re.fullmatch(r"-?[0-4]", part):
+            raise AdapterError("charge values must be integers from -4 to 4.")
+    return ["--charge", *values]
+
+
 def _read_tsv(workspace, rel: str) -> list[dict]:
     if workspace is None:
         raise AdapterError("A workspace is required to read a TSV manifest.")
@@ -1036,6 +1181,91 @@ def compute_outputs(
                 _result("biopython", f"{_bio_stem(query)}_blast.json")
             ]
         }
+
+    if adapter == "pydock_blastermaster":
+        receptor = _one(inputs, "receptor")
+        ligand = _one(inputs, "ligand")
+        _pydock_receptor_file(receptor)
+        _pydock_receptor_file(ligand)
+        job_name = _pydock_name(
+            parameters, "job_name", "setup", _PYDOCK_JOB_NAME_RE
+        )
+        _pydock_keep_het_tokens(parameters)
+        prefix = ("pydock", job_name)
+        return {
+            "config": [_result(*prefix, "blastermaster_config.yaml")],
+            "dockfiles": [
+                _result(*prefix, "dockfiles", name) for name in _PYDOCK_DOCKFILES
+            ],
+            "visualization": [
+                _result(*prefix, "visualization", name)
+                for name in _PYDOCK_VISUALIZATION
+            ],
+        }
+
+    if adapter == "pydock_ligand_build":
+        output = _pydock_ligand_output(inputs, parameters)
+        pH = float(parameters.get("pH", 7.4))
+        if pH < 0 or pH > 14:
+            raise AdapterError("pH must be between 0 and 14.")
+        threads = int(parameters.get("threads", 1))
+        if threads < 1 or threads > 16:
+            raise AdapterError("threads must be between 1 and 16.")
+        return {"ligand_library": [output]}
+
+    if adapter == "pydock_dock":
+        _pydock_dockfiles_dir(inputs)
+        _pydock_ligands(_values(inputs, "ligands"))
+        output_name = _pydock_name(
+            parameters, "output_name", "docking_output", _PYDOCK_NAME_RE
+        )
+        engine = str(parameters.get("engine", "numba") or "numba")
+        if engine not in {"numba", "fortran"}:
+            raise AdapterError("engine must be numba or fortran.")
+        threads = int(parameters.get("threads", 2))
+        if threads < 1 or threads > 16:
+            raise AdapterError("threads must be between 1 and 16.")
+        prefix = ("pydock", output_name)
+        return {
+            "scores": [_result(*prefix, "scores.csv.gz")],
+            "poses": [_result(*prefix, "poses.mol2.gz")],
+            "progress": [_result(*prefix, "progress.tsv")],
+        }
+
+    if adapter == "pydock_score":
+        _pydock_dockfiles_dir(inputs)
+        _pydock_pose_file(_one(inputs, "pose"))
+        db2 = _values(inputs, "db2")
+        if len(db2) > 1:
+            raise AdapterError("db2 slot requires exactly one path.")
+        if db2:
+            _pydock_ligands(db2)
+        output_name = _pydock_name(
+            parameters, "output_name", "scored_poses", _PYDOCK_NAME_RE
+        )
+        return {"scores": [_result("pydock", f"{output_name}.csv")]}
+
+    if adapter == "pydock_zinc_query":
+        hac_min = parameters.get("hac_min")
+        hac_max = parameters.get("hac_max")
+        if (hac_min is None) != (hac_max is None):
+            raise AdapterError("hac_min and hac_max must be provided together.")
+        if hac_min is not None and int(hac_min) > int(hac_max):
+            raise AdapterError("hac_min must be less than or equal to hac_max.")
+        logp_min = parameters.get("logp_min")
+        logp_max = parameters.get("logp_max")
+        if (logp_min is None) != (logp_max is None):
+            raise AdapterError("logp_min and logp_max must be provided together.")
+        if logp_min is not None and float(logp_min) > float(logp_max):
+            raise AdapterError("logp_min must be less than or equal to logp_max.")
+        fmt = str(parameters.get("format", "db2") or "db2")
+        if fmt not in {"db2", "mol2", "sdf", "pdbqt"}:
+            raise AdapterError("format must be db2, mol2, sdf, or pdbqt.")
+        source = str(parameters.get("source", "aws") or "aws")
+        if source not in {"aws", "https"}:
+            raise AdapterError("source must be aws or https.")
+        _pydock_charge_args(parameters)
+        return {"bundles": [_result("pydock", "zinc_bundles.txt")]}
 
     if adapter == "spades":
         _one(inputs, "reads_1")
@@ -1625,6 +1855,116 @@ def build_command(
                 _container(outputs["hits"][0]),
             ]
         )
+
+    if adapter == "pydock_blastermaster":
+        receptor = _one(inputs, "receptor")
+        ligand = _one(inputs, "ligand")
+        job_name = _pydock_name(
+            parameters, "job_name", "setup", _PYDOCK_JOB_NAME_RE
+        )
+        job_dir = _result("pydock", job_name)
+        argv = [
+            "pydock",
+            "blastermaster",
+            "run",
+            _container(job_dir),
+            "--rec",
+            _container(receptor),
+            "--lig",
+            _container(ligand),
+        ]
+        if not bool(parameters.get("clean", True)):
+            argv.append("--no-clean")
+        tokens = _pydock_keep_het_tokens(parameters)
+        if tokens:
+            argv.extend(["--keep-het", *tokens])
+        return CommandSpec(argv)
+
+    if adapter == "pydock_ligand_build":
+        kind, value = _pydock_ligand_source(inputs, parameters)
+        source = _container(value) if kind == "file" else value
+        argv = [
+            "pydock",
+            "ligand",
+            "build",
+            source,
+            "-o",
+            _container(outputs["ligand_library"][0]),
+            "--pH",
+            str(parameters.get("pH", 7.4)),
+            "-j",
+            str(int(parameters.get("threads", 1))),
+        ]
+        if bool(parameters.get("as_is", False)):
+            argv.append("--as-is")
+        if parameters.get("name"):
+            argv.extend(
+                ["--name", _pydock_name(parameters, "name", "ligands", _PYDOCK_NAME_RE)]
+            )
+        return CommandSpec(argv)
+
+    if adapter == "pydock_dock":
+        dockfiles_dir = _pydock_dockfiles_dir(inputs)
+        ligands = _pydock_ligands(_values(inputs, "ligands"))
+        out_dir = outputs["scores"][0].rsplit("/", 1)[0]
+        engine = str(parameters.get("engine", "numba") or "numba")
+        argv = [
+            "pydock",
+            "dock",
+            _container(dockfiles_dir),
+            *[_container(path) for path in ligands],
+            "-o",
+            _container(out_dir),
+            "-j",
+            str(int(parameters.get("threads", 2))),
+            "--engine",
+            engine,
+        ]
+        return CommandSpec(argv)
+
+    if adapter == "pydock_score":
+        dockfiles_dir = _pydock_dockfiles_dir(inputs)
+        pose = _one(inputs, "pose")
+        argv = [
+            "pydock",
+            "score",
+            _container(dockfiles_dir),
+            _container(pose),
+        ]
+        db2 = _values(inputs, "db2")
+        if db2:
+            argv.extend(["--db2", _container(db2[0])])
+        argv.extend(["-o", _container(outputs["scores"][0])])
+        return CommandSpec(argv)
+
+    if adapter == "pydock_zinc_query":
+        fmt = str(parameters.get("format", "db2") or "db2")
+        source = str(parameters.get("source", "aws") or "aws")
+        argv = ["pydock", "zinc", "query"]
+        if bool(parameters.get("in_stock", True)):
+            argv.append("--in-stock")
+        if parameters.get("hac_min") is not None:
+            argv.extend(
+                [
+                    "--hac",
+                    str(int(parameters["hac_min"])),
+                    str(int(parameters["hac_max"])),
+                ]
+            )
+        if parameters.get("logp_min") is not None:
+            argv.extend(
+                [
+                    "--logp",
+                    str(parameters["logp_min"]),
+                    str(parameters["logp_max"]),
+                ]
+            )
+        argv.extend(_pydock_charge_args(parameters))
+        argv.extend(["--format", fmt, "--source", source])
+        if bool(parameters.get("refresh", False)):
+            argv.append("--refresh")
+        argv.extend(["-o", _container(outputs["bundles"][0])])
+        return CommandSpec(argv)
 
     if adapter == "spades":
         read_1 = _one(inputs, "reads_1")
@@ -2757,6 +3097,141 @@ def validate_outputs(
                         "BLAST hits report present."
                         if ok
                         else "Missing program/hits in BLAST report.",
+                    )
+            elif adapter == "pydock_blastermaster" and rel.endswith("settings.yaml"):
+                try:
+                    first = host.read_text(encoding="utf-8", errors="replace").splitlines()[0]
+                except (OSError, IndexError) as exc:
+                    add(f"{group}:{rel}:settings", False, str(exc))
+                else:
+                    ok = "by blastermaster" in first
+                    add(
+                        f"{group}:{rel}:settings",
+                        ok,
+                        "Blastermaster settings header present."
+                        if ok
+                        else "Missing blastermaster settings header.",
+                    )
+            elif adapter == "pydock_blastermaster" and rel.endswith("blastermaster_config.yaml"):
+                try:
+                    text = host.read_text(encoding="utf-8", errors="replace")
+                except OSError as exc:
+                    add(f"{group}:{rel}:config", False, str(exc))
+                else:
+                    ok = "dock_files_generation" in text
+                    add(
+                        f"{group}:{rel}:config",
+                        ok,
+                        "Blastermaster config present."
+                        if ok
+                        else "Missing dock_files_generation section.",
+                    )
+            elif adapter == "pydock_ligand_build" and rel.endswith(".db2.gz"):
+                try:
+                    with gzip.open(host, "rt", encoding="utf-8", errors="replace") as handle:
+                        head = handle.read(1024)
+                except (OSError, EOFError) as exc:
+                    add(f"{group}:{rel}:db2_gzip", False, str(exc))
+                else:
+                    ok = bool(head.strip())
+                    add(
+                        f"{group}:{rel}:db2_gzip",
+                        ok,
+                        "Compressed DB2 ligand library present."
+                        if ok
+                        else "DB2 gzip contains no data.",
+                    )
+            elif adapter == "pydock_dock" and rel.endswith("scores.csv.gz"):
+                try:
+                    with gzip.open(host, "rt", encoding="utf-8", errors="replace", newline="") as handle:
+                        reader = csv.reader(handle)
+                        header = next(reader, [])
+                        rows = [row for _, row in zip(range(2), reader)]
+                except (OSError, EOFError, csv.Error) as exc:
+                    add(f"{group}:{rel}:scores", False, str(exc))
+                else:
+                    expected = {"name", "source", "status", "rank", "total"}
+                    ok = expected <= set(header) and bool(rows)
+                    add(
+                        f"{group}:{rel}:scores",
+                        ok,
+                        "Docking scores table present."
+                        if ok
+                        else "Missing expected score columns or rows.",
+                    )
+            elif adapter == "pydock_dock" and rel.endswith("poses.mol2.gz"):
+                try:
+                    with gzip.open(host, "rt", encoding="utf-8", errors="replace") as handle:
+                        head = handle.read(4096)
+                except (OSError, EOFError) as exc:
+                    add(f"{group}:{rel}:poses", False, str(exc))
+                else:
+                    ok = "@<TRIPOS>MOLECULE" in head
+                    add(
+                        f"{group}:{rel}:poses",
+                        ok,
+                        "Docked mol2 poses present."
+                        if ok
+                        else "No TRIPOS molecule record found.",
+                    )
+            elif adapter == "pydock_dock" and rel.endswith("progress.tsv"):
+                try:
+                    first = host.read_text(encoding="utf-8", errors="replace").splitlines()[0]
+                except (OSError, IndexError) as exc:
+                    add(f"{group}:{rel}:progress", False, str(exc))
+                else:
+                    ok = first.startswith("#")
+                    add(
+                        f"{group}:{rel}:progress",
+                        ok,
+                        "Docking progress manifest present."
+                        if ok
+                        else "Missing progress header.",
+                    )
+            elif adapter == "pydock_score" and rel.endswith(".csv"):
+                try:
+                    with host.open("r", encoding="utf-8", errors="replace", newline="") as handle:
+                        reader = csv.reader(handle)
+                        header = next(reader, [])
+                        rows = [row for _, row in zip(range(2), reader)]
+                except (OSError, csv.Error) as exc:
+                    add(f"{group}:{rel}:scores", False, str(exc))
+                else:
+                    expected = {
+                        "name",
+                        "entry",
+                        "status",
+                        "electrostatic",
+                        "van_der_waals",
+                        "polar_desolv",
+                        "apolar_desolv",
+                        "total",
+                    }
+                    ok = expected <= set(header) and bool(rows)
+                    add(
+                        f"{group}:{rel}:scores",
+                        ok,
+                        "Pose scores table present."
+                        if ok
+                        else "Missing expected score columns or rows.",
+                    )
+            elif adapter == "pydock_zinc_query" and rel.endswith(".txt"):
+                try:
+                    lines = [
+                        line.strip()
+                        for line in host.read_text(encoding="utf-8", errors="replace").splitlines()
+                        if line.strip()
+                    ]
+                except OSError as exc:
+                    add(f"{group}:{rel}:bundles", False, str(exc))
+                else:
+                    ok = bool(lines) and "://" in lines[0]
+                    add(
+                        f"{group}:{rel}:bundles",
+                        ok,
+                        "ZINC22 bundle URL list present."
+                        if ok
+                        else "Bundle list is empty or not URLs.",
                     )
             elif adapter == "spades" and rel.endswith(".fasta"):
                 with open(host, "r", encoding="utf-8", errors="replace") as handle:

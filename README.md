@@ -277,12 +277,14 @@ status and artifacts.
 
 ### Phase 3 (execution) summary
 
-The catalog now pins ten tools (34 runnable versions): FastQC 0.12.1,
+The catalog now pins eleven tools (39 runnable versions): FastQC 0.12.1,
 fastp 1.3.3, BWA 0.7.17 index/mem, samtools 1.20 sort/index, SPAdes 4.2.0,
 Biopython 1.88 (sequence statistics, format conversion, sequence metrics,
 translation, pairwise alignment, distance trees, tree reports, PDB/mmCIF
 structure reports, restriction analysis, motifs, Entrez search/fetch, and
-BLAST), GEO sample download, six Seurat operations on 10x single-cell
+BLAST), pyDOCK 0.9.0 (blastermaster receptor preparation, ligand building,
+docking, pose scoring, and ZINC22 query), GEO sample download, six Seurat
+operations on 10x single-cell
 data, SRA Toolkit prefetch/paired/single fasterq-dump, and via-align pairwise
 alignment/superposition, folder search, and all-vs-all comparison. Plans are
 server-built and re-resolved at approval. The Runtime Service executes with

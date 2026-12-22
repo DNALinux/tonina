@@ -141,6 +141,42 @@ def files_for_step(step, *, empty: bool = False, adapter: str | None = None) -> 
                     )
                 else:
                     content = b"{}"
+            elif adapter.startswith("pydock"):
+                if adapter == "pydock_blastermaster":
+                    if path.endswith("settings.yaml"):
+                        content = (
+                            b"# The settings these dock files were made with, by "
+                            b"blastermaster (ucsf-dock 0.9.0).\n"
+                        )
+                    elif path.endswith("blastermaster_config.yaml"):
+                        content = b"dock_files_generation:\n  receptor_protonation:\n    reduce_options: -HIS\n"
+                    else:
+                        content = b"fake pyDOCK data\n"
+                elif adapter == "pydock_ligand_build":
+                    content = gzip.compress(b"fake DB2 ligand library\n")
+                elif adapter == "pydock_dock":
+                    if path.endswith("scores.csv.gz"):
+                        content = gzip.compress(
+                            b"name,source,status,rank,total,electrostatic,van_der_waals,"
+                            b"polar_desolv,apolar_desolv,lig_lig_vdw,total_strain,max_strain,"
+                            b"setnum,matchnum,matched,numscored,seconds\n"
+                            b"apap,ligands.db2.gz,ok,1,-24.8,-14.5,-14.8,5.2,-0.7,,0,0,2,547,1012,3092,12.2\n"
+                        )
+                    elif path.endswith("poses.mol2.gz"):
+                        content = gzip.compress(b"@<TRIPOS>MOLECULE\napap\n")
+                    else:
+                        content = b"# engine=numba poses=True\n"
+                elif adapter == "pydock_score":
+                    content = (
+                        b"name,entry,status,electrostatic,van_der_waals,polar_desolv,"
+                        b"apolar_desolv,total\napap,1,ok,-1.0,-2.0,0.5,-0.1,-2.6\n"
+                    )
+                elif adapter == "pydock_zinc_query":
+                    content = (
+                        b"s3://zinc3d/zinc-22x/H17/H17P200/a/H17P200-N-xaa.db2.tgz\n"
+                    )
+                else:
+                    content = b"{}"
             elif adapter.startswith("via_align"):
                 if path.endswith(".tsv"):
                     header = [

@@ -340,8 +340,8 @@ Tonina runs wherever Hermes runs, making it ideal for both local development and
 
 ## Available Skills
 
-Tonina includes 40 skills for bioinformatics analysis. The links below point at the Hermes
-format; the OpenClaw variants live in `skills/openclaw/<skill-name>/SKILL.md` (21 of the 40
+Tonina includes 41 skills for bioinformatics analysis. The links below point at the Hermes
+format; the OpenClaw variants live in `skills/openclaw/<skill-name>/SKILL.md` (21 of the 41
 are available there — the scRNA-seq and GEO skills are Hermes-only, and Linux-only).
 
 ### Sequence Quality & Processing
@@ -378,6 +378,10 @@ are available there — the scRNA-seq and GEO skills are Hermes-only, and Linux-
 - **[MUSCLE](skills/hermes/muscle/SKILL.md)** — Fast and accurate multiple sequence alignment
 - **[CVTree](skills/hermes/cvtree/SKILL.md)** — Generate phylogenetic trees from whole-genome sequences using composition vector analysis
 - **[Jellyfish](skills/hermes/jellyfish/SKILL.md)** — Fast, memory-efficient counting of k-mers in DNA sequences
+
+### Molecular Docking
+
+- **[pyDOCK](skills/hermes/pydock/SKILL.md)** — Molecular docking and virtual screening with UCSF DOCK 3.8 in Python: receptor grid preparation, ligand building, ZINC22 streaming, and pose scoring
 
 ### Data Retrieval & Processing
 

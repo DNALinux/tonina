@@ -16,7 +16,6 @@ Restart=always
 RestartSec=5
 TimeoutStopSec=60
 KillSignal=SIGTERM
-PrivateTmp=true
 
 [Install]
 WantedBy=multi-user.target

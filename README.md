@@ -385,6 +385,10 @@ are available there — the scRNA-seq and GEO skills are Hermes-only, and Linux-
 
 - **[pyDOCK](skills/hermes/pydock/SKILL.md)** — Molecular docking and virtual screening with UCSF DOCK 3.8 in Python: receptor grid preparation, ligand building, ZINC22 streaming, and pose scoring
 
+### Structural Visualization
+
+- **[Protein Figures](skills/hermes/protein_figure/SKILL.md)** — Publication-ready 3D protein structure figures with PyMOL-PUB and PyMOL 2.5.0: journal layouts, highlights, RMSD overlays, surfaces, active sites, mutation sites, and protein-protein interfaces
+
 ### Data Retrieval & Processing
 
 - **[NCBI Datasets](skills/hermes/ncbidatasets/SKILL.md)** — Download genomic data and metadata from NCBI databases

@@ -6,7 +6,7 @@ Container commands use `podman` (Tonina runs rootless Podman). On a host without
 
 These skills follow the Hermes format (`metadata.hermes`), with the fuller `When to Use` / `Procedure` / `Pitfalls` / `Verification` structure. The OpenClaw variants (more concise, action-oriented) live under `skills/openclaw/`.
 
-There are 41 skills in this directory.
+There are 42 skills in this directory.
 
 ## Skills
 
@@ -27,6 +27,7 @@ There are 41 skills in this directory.
 - **`pear`** — Merge overlapping paired-end Illumina reads into single assembled sequences ([SKILL.md](pear/SKILL.md))
 - **`pydock`** — Molecular docking and virtual screening with pyDOCK (UCSF DOCK 3.8 in Python) ([SKILL.md](pydock/SKILL.md))
 - **`primer3`** — Design PCR primers from a DNA template using the industry-standard Primer3 tool ([SKILL.md](primer3/SKILL.md))
+- **`protein_figure`** — Publication-ready 3D protein and nucleic-acid structure figures with PyMOL-PUB and PyMOL 2.5.0 ([SKILL.md](protein_figure/SKILL.md))
 - **`samtools`** — Manipulate, convert, sort, index, and query SAM, BAM, and CRAM alignment files ([SKILL.md](samtools/SKILL.md))
 - **`seqsample`** — Sample or generate random sequences from FASTA or FASTQ files ([SKILL.md](seqsample/SKILL.md))
 - **`seurat_annotate`** — Marker-driven cell-type annotation for clustered scRNA-seq data using AddModuleScore (scRNA-seq workflow Action 10); consumes integrated_clustered.rds from seurat-cluster ([SKILL.md](seurat_annotate/SKILL.md))

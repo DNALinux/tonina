@@ -52,6 +52,8 @@ _ADAPTER_SKILLS = {
     "pydock_dock": "pydock",
     "pydock_score": "pydock",
     "pydock_zinc_query": "pydock",
+    "protein_figure_render": "protein_figure",
+    "protein_figure_highlight": "protein_figure",
 }
 
 _SKILL_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")

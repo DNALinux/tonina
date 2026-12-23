@@ -7,8 +7,8 @@ agent guidance and are not executed directly. Seurat's R scripts are reviewed
 copies vendored in `backend/apps/runs/seurat_scripts/` and are executed as a
 catalog adapter, not as arbitrary skill code.
 
-Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.21-2`
-(11 tools, 39 runnable versions).
+Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.23-1`
+(12 tools, 41 runnable versions).
 
 ## Catalog contents
 
@@ -21,6 +21,7 @@ Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.21-2`
 | SPAdes 4.2.0 | `spades` | paired FASTQ | contigs, scaffolds |
 | Biopython 1.88 | `stats`, `convert`, `seq-utils`, `translate`, `align`, `tree`, `tree-report`, `pdb`, `restriction`, `motifs`, `entrez-search`, `entrez-fetch`, `blast` | sequence/alignment/structure/tree files; NCBI parameters | statistics/metrics/alignment/structure/motif/restriction/BLAST JSON, converted files, translated FASTA, Newick tree + ASCII, fetched record |
 | pyDOCK 0.9.0 | `blastermaster`, `ligand-build`, `dock`, `score`, `zinc-query` | receptor/ligand PDB, `.smi`, dockfiles, DB2 ligands, pose mol2; ZINC filters | dockfiles + visualization, `.db2.gz`, docking scores/poses/progress, pose scores CSV, ZINC22 bundle list |
+| Protein Figure 1.0.0 | `render`, `highlight` | PDB/mmCIF structure; PyMOL selections | rendered PNG figure |
 | GEO | `download` | GSM accession | all `.gz` supplementary files |
 | Seurat | `load-qc`, `normalize-hvg`, `hvg-report`, `integrate-rpca`, `cluster`, `annotate` | 10x trio + manifest; chained `.rds` | QC/normalized/integrated/clustered/annotated `.rds`, tables, plots |
 | SRA Toolkit 3.2.1 | `prefetch`, `fasterq-paired`, `fasterq-single` | accession; optional local `.sra` | `.sra` archive, uncompressed FASTQ |
@@ -106,6 +107,33 @@ declares `network: true`. Outputs live under `results/pydock/`.
 Validation checks the blastermaster settings/config markers, gzip contents of
 DB2 libraries and docking scores/poses, CSV headers for docking and pose
 scores, progress headers, and ZINC bundle URLs.
+
+## Protein Figure operations
+
+Both Protein Figure versions use `dnalinux/protein-figure-skill:a5208c1`
+(`sha256:ca57454c…`, `linux/amd64` only) with PyMOL-PUB and PyMOL 2.5.0.
+Rendering runs offline; outputs live under `results/protein_figure/`. The
+server executes a reviewed inline PyMOL 2.5.0 script through
+`protein-figure python -c`; arbitrary skill or workspace scripts are never
+executed.
+
+- `Protein Figure 1.0.0 (render)` — renders the `structure` slot (`.pdb`,
+  `.ent`, `.cif`, or `.mmcif`) to `results/protein_figure/<output_name>.png`
+  (default 1600×1600 at 300 DPI). Parameters: `output_name`, `style`
+  (`cartoon`, `surface`, `cartoon_surface`, `sticks`, `spheres`), `color_by`
+  (`chain`, `secondary_structure`, `spectrum`, `b_factor`), `background`
+  (`white`, `black`, `transparent`), optional `selection` (PyMOL selection
+  narrowing the rendered atoms), `surface_transparency`, `width`, `height`,
+  and `dpi`.
+- `Protein Figure 1.0.0 (highlight)` — same structure slot and rendering
+  options, plus a required `selection` shown as sticks with colored carbons
+  (`highlight_color`), an optional `environment_radius` that adds nearby
+  residues as gray sticks, and `color_by: gray` for the surrounding structure.
+  Writes `results/protein_figure/<output_name>.png`.
+
+Validation checks the PNG signature and IHDR dimensions. The render script
+exits with an error when the loaded structure or selection matches zero atoms,
+preventing blank figures.
 
 ## GEO sample download
 

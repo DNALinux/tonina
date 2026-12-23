@@ -179,6 +179,38 @@ _PYDOCK_VISUALIZATION = (
     "xtal-lig.pdb",
 )
 
+_PROTEIN_FIGURE_ADAPTERS = {
+    "protein_figure_render",
+    "protein_figure_highlight",
+}
+_PROTEIN_FIGURE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+_PROTEIN_FIGURE_STRUCTURE_RE = re.compile(
+    r"\.(?:pdb|ent|cif|mmcif)$", re.IGNORECASE
+)
+_PROTEIN_FIGURE_SELECTION_RE = re.compile(r"^[A-Za-z0-9 ._+,/():-]*$")
+_PROTEIN_FIGURE_STYLES = {
+    "cartoon",
+    "surface",
+    "cartoon_surface",
+    "sticks",
+    "spheres",
+}
+_PROTEIN_FIGURE_RENDER_COLORS = {"chain", "secondary_structure", "spectrum", "b_factor"}
+_PROTEIN_FIGURE_HIGHLIGHT_COLORS = _PROTEIN_FIGURE_RENDER_COLORS | {"gray"}
+_PROTEIN_FIGURE_BACKGROUNDS = {"white", "black", "transparent"}
+_PROTEIN_FIGURE_ACCENTS = {
+    "red",
+    "orange",
+    "yellow",
+    "green",
+    "cyan",
+    "blue",
+    "magenta",
+    "purple",
+    "salmon",
+    "violet",
+}
+
 
 def mount_point(adapter: str) -> str:
     return "/data" if adapter in _SEURAT_SCRIPTS else "/workspace"
@@ -835,6 +867,72 @@ def _pydock_charge_args(parameters: dict) -> list[str]:
     return ["--charge", *values]
 
 
+def _protein_figure_name(parameters: dict, default: str) -> str:
+    value = str(parameters.get("output_name", default) or default)
+    if not _PROTEIN_FIGURE_NAME_RE.fullmatch(value):
+        raise AdapterError(
+            "output_name must start with an alphanumeric character and contain "
+            "only letters, digits, underscore, dot, or hyphen."
+        )
+    return value
+
+
+def _protein_figure_structure(rel: str) -> str:
+    if not _PROTEIN_FIGURE_STRUCTURE_RE.search(rel):
+        raise AdapterError(
+            "Protein Figure requires a .pdb, .ent, .cif, or .mmcif structure file."
+        )
+    return rel
+
+
+def _protein_figure_selection(parameters: dict, *, required: bool) -> str:
+    raw = parameters.get("selection")
+    value = "" if raw is None else str(raw).strip()
+    if required and not value:
+        raise AdapterError("selection is required for the highlight operation.")
+    if len(value) > 200 or not _PROTEIN_FIGURE_SELECTION_RE.fullmatch(value):
+        raise AdapterError(
+            "selection must be a PyMOL selection of at most 200 safe characters."
+        )
+    return value
+
+
+def _protein_figure_choice(
+    parameters: dict, key: str, allowed: set[str], default: str
+) -> str:
+    value = str(parameters.get(key, default) or default)
+    if value not in allowed:
+        raise AdapterError(
+            f"{key} must be one of: {', '.join(sorted(allowed))}."
+        )
+    return value
+
+
+def _protein_figure_dimensions(parameters: dict) -> tuple[int, int, int]:
+    width = int(parameters.get("width", 1600))
+    height = int(parameters.get("height", 1600))
+    dpi = int(parameters.get("dpi", 300))
+    if not 200 <= width <= 4000 or not 200 <= height <= 4000:
+        raise AdapterError("width and height must be between 200 and 4000 pixels.")
+    if not 72 <= dpi <= 600:
+        raise AdapterError("dpi must be between 72 and 600.")
+    return width, height, dpi
+
+
+def _protein_figure_transparency(parameters: dict) -> float:
+    value = float(parameters.get("surface_transparency", 0.5))
+    if value < 0 or value > 1:
+        raise AdapterError("surface_transparency must be between 0 and 1.")
+    return value
+
+
+def _protein_figure_environment(parameters: dict) -> float:
+    value = float(parameters.get("environment_radius", 0))
+    if value < 0 or value > 20:
+        raise AdapterError("environment_radius must be between 0 and 20 angstroms.")
+    return value
+
+
 def _read_tsv(workspace, rel: str) -> list[dict]:
     if workspace is None:
         raise AdapterError("A workspace is required to read a TSV manifest.")
@@ -1266,6 +1364,42 @@ def compute_outputs(
             raise AdapterError("source must be aws or https.")
         _pydock_charge_args(parameters)
         return {"bundles": [_result("pydock", "zinc_bundles.txt")]}
+
+    if adapter == "protein_figure_render":
+        structure = _one(inputs, "structure")
+        _protein_figure_structure(structure)
+        output_name = _protein_figure_name(parameters, "structure")
+        _protein_figure_choice(parameters, "style", _PROTEIN_FIGURE_STYLES, "cartoon")
+        _protein_figure_choice(
+            parameters, "color_by", _PROTEIN_FIGURE_RENDER_COLORS, "chain"
+        )
+        _protein_figure_choice(
+            parameters, "background", _PROTEIN_FIGURE_BACKGROUNDS, "white"
+        )
+        _protein_figure_selection(parameters, required=False)
+        _protein_figure_dimensions(parameters)
+        _protein_figure_transparency(parameters)
+        return {"figure": [_result("protein_figure", f"{output_name}.png")]}
+
+    if adapter == "protein_figure_highlight":
+        structure = _one(inputs, "structure")
+        _protein_figure_structure(structure)
+        output_name = _protein_figure_name(parameters, "highlight")
+        _protein_figure_choice(parameters, "style", _PROTEIN_FIGURE_STYLES, "cartoon")
+        _protein_figure_choice(
+            parameters, "color_by", _PROTEIN_FIGURE_HIGHLIGHT_COLORS, "chain"
+        )
+        _protein_figure_choice(
+            parameters, "background", _PROTEIN_FIGURE_BACKGROUNDS, "white"
+        )
+        _protein_figure_choice(
+            parameters, "highlight_color", _PROTEIN_FIGURE_ACCENTS, "red"
+        )
+        _protein_figure_selection(parameters, required=True)
+        _protein_figure_dimensions(parameters)
+        _protein_figure_transparency(parameters)
+        _protein_figure_environment(parameters)
+        return {"figure": [_result("protein_figure", f"{output_name}.png")]}
 
     if adapter == "spades":
         _one(inputs, "reads_1")
@@ -1965,6 +2099,60 @@ def build_command(
             argv.append("--refresh")
         argv.extend(["-o", _container(outputs["bundles"][0])])
         return CommandSpec(argv)
+
+    if adapter in _PROTEIN_FIGURE_ADAPTERS:
+        structure = _one(inputs, "structure")
+        output = outputs["figure"][0]
+        style = _protein_figure_choice(
+            parameters, "style", _PROTEIN_FIGURE_STYLES, "cartoon"
+        )
+        colors = (
+            _PROTEIN_FIGURE_RENDER_COLORS
+            if adapter == "protein_figure_render"
+            else _PROTEIN_FIGURE_HIGHLIGHT_COLORS
+        )
+        color_by = _protein_figure_choice(parameters, "color_by", colors, "chain")
+        background = _protein_figure_choice(
+            parameters, "background", _PROTEIN_FIGURE_BACKGROUNDS, "white"
+        )
+        width, height, dpi = _protein_figure_dimensions(parameters)
+        transparency = _protein_figure_transparency(parameters)
+        if adapter == "protein_figure_highlight":
+            kind = "highlight"
+            base_selection = ""
+            highlight_selection = _protein_figure_selection(parameters, required=True)
+            highlight_color = _protein_figure_choice(
+                parameters, "highlight_color", _PROTEIN_FIGURE_ACCENTS, "red"
+            )
+            environment = str(_protein_figure_environment(parameters))
+        else:
+            kind = "render"
+            base_selection = _protein_figure_selection(parameters, required=False)
+            highlight_selection = ""
+            highlight_color = "red"
+            environment = "0"
+        return CommandSpec(
+            [
+                "protein-figure",
+                "python",
+                "-c",
+                PROTEIN_FIGURE_SCRIPT,
+                kind,
+                _container(structure),
+                _container(output),
+                style,
+                color_by,
+                background,
+                base_selection,
+                str(width),
+                str(height),
+                str(dpi),
+                str(transparency),
+                highlight_selection,
+                highlight_color,
+                environment,
+            ]
+        )
 
     if adapter == "spades":
         read_1 = _one(inputs, "reads_1")
@@ -2721,6 +2909,154 @@ OPERATIONS[sys.argv[1]](sys.argv[2:])
 """
 
 
+PROTEIN_FIGURE_SCRIPT = r"""
+import sys
+from pymol2 import PyMOL
+
+(
+    kind,
+    input_path,
+    output_path,
+    style,
+    color_by,
+    background,
+    base_selection,
+    width,
+    height,
+    dpi,
+    surface_transparency,
+    highlight_selection,
+    highlight_color,
+    environment_radius,
+) = sys.argv[1:]
+
+width = int(width)
+height = int(height)
+dpi = int(dpi)
+surface_transparency = float(surface_transparency)
+environment_radius = float(environment_radius)
+
+PALETTE = [
+    ("pf_blue", [0.20, 0.47, 0.78]),
+    ("pf_orange", [0.90, 0.55, 0.20]),
+    ("pf_green", [0.30, 0.65, 0.35]),
+    ("pf_rose", [0.75, 0.35, 0.55]),
+    ("pf_cyan", [0.35, 0.70, 0.75]),
+    ("pf_gold", [0.85, 0.75, 0.30]),
+    ("pf_purple", [0.55, 0.40, 0.75]),
+    ("pf_brown", [0.60, 0.45, 0.30]),
+]
+ACCENTS = {
+    "red": [0.90, 0.15, 0.15],
+    "orange": [0.95, 0.55, 0.10],
+    "yellow": [0.95, 0.80, 0.10],
+    "green": [0.15, 0.65, 0.25],
+    "cyan": [0.10, 0.75, 0.80],
+    "blue": [0.15, 0.35, 0.85],
+    "magenta": [0.85, 0.15, 0.65],
+    "purple": [0.55, 0.25, 0.75],
+    "salmon": [0.95, 0.55, 0.50],
+    "violet": [0.65, 0.50, 0.90],
+}
+
+mol = PyMOL()
+mol.start()
+cmd = mol.cmd
+try:
+    cmd.load(input_path, "m", quiet=1)
+    if int(cmd.count_atoms("m")) == 0:
+        raise SystemExit("structure load produced zero atoms")
+
+    selection = base_selection.strip()
+    cmd.select("base", "m" if not selection else f"m and ({selection})")
+    if int(cmd.count_atoms("base")) == 0:
+        raise SystemExit("selection matched zero atoms")
+
+    cmd.hide("everything", "m")
+    for name, rgb in PALETTE:
+        cmd.set_color(name, rgb)
+    cmd.set_color("pf_gray", [0.65, 0.65, 0.65])
+    cmd.set_color("pf_accent", ACCENTS[highlight_color])
+
+    if background == "white":
+        cmd.bg_color("white")
+        cmd.set("ray_opaque_background", 1)
+    elif background == "black":
+        cmd.bg_color("black")
+        cmd.set("ray_opaque_background", 1)
+    else:
+        cmd.bg_color("white")
+        cmd.set("ray_opaque_background", 0)
+
+    if color_by == "chain":
+        chains = [str(chain) for chain in cmd.get_chains("base") if str(chain).strip()]
+        if not chains:
+            cmd.color(PALETTE[0][0], "base")
+        else:
+            for index, chain in enumerate(chains):
+                name = PALETTE[index % len(PALETTE)][0]
+                cmd.select("pf_chain", f"base and chain {chain}")
+                if int(cmd.count_atoms("pf_chain")) > 0:
+                    cmd.color(name, "pf_chain")
+                cmd.delete("pf_chain")
+    elif color_by == "secondary_structure":
+        cmd.color("pf_green", "base")
+        cmd.select("pf_ss_h", "base and ss H")
+        cmd.color("pf_rose", "pf_ss_h")
+        cmd.select("pf_ss_s", "base and ss S")
+        cmd.color("pf_gold", "pf_ss_s")
+        cmd.delete("pf_ss_h")
+        cmd.delete("pf_ss_s")
+    elif color_by == "spectrum":
+        cmd.spectrum("resi", "rainbow", "base")
+    elif color_by == "b_factor":
+        cmd.spectrum("b", "rainbow", "base")
+    else:
+        cmd.color("pf_gray", "base")
+
+    if style == "cartoon":
+        cmd.show("cartoon", "base")
+    elif style == "surface":
+        cmd.show("surface", "base")
+        cmd.set("transparency", surface_transparency)
+    elif style == "cartoon_surface":
+        cmd.show("cartoon", "base")
+        cmd.show("surface", "base")
+        cmd.set("transparency", surface_transparency)
+    elif style == "sticks":
+        cmd.show("sticks", "base")
+    elif style == "spheres":
+        cmd.show("spheres", "base")
+        cmd.set("sphere_scale", 0.25)
+
+    if kind == "highlight":
+        cmd.select("highlight", f"m and ({highlight_selection.strip()})")
+        if int(cmd.count_atoms("highlight")) == 0:
+            raise SystemExit("highlight selection matched zero atoms")
+        cmd.show("sticks", "highlight")
+        cmd.color("pf_gray", "highlight")
+        cmd.color("pf_accent", "highlight and elem C")
+        cmd.color("blue", "highlight and elem N")
+        cmd.color("red", "highlight and elem O")
+        cmd.color("yellow", "highlight and elem S")
+        if environment_radius > 0:
+            cmd.select(
+                "env",
+                f"byres (highlight around {environment_radius}) and not highlight",
+            )
+            if int(cmd.count_atoms("env")) > 0:
+                cmd.show("sticks", "env")
+                cmd.color("pf_gray", "env")
+        cmd.orient("m")
+    else:
+        cmd.orient("base")
+
+    cmd.png(output_path, width=width, height=height, dpi=dpi, quiet=1)
+finally:
+    mol.stop()
+"""
+
+
 _INDEX_SUFFIXES = (".amb", ".ann", ".bwt", ".pac", ".sa")
 
 
@@ -2737,6 +3073,20 @@ def _index_prefix(paths: list[str]) -> str | None:
 def _host_exists(workspace, rel: str) -> tuple[Path, int]:
     _, host = resolve_workspace_path(workspace, rel, allow_empty=False, must_exist=True)
     return host, host.stat().st_size
+
+
+def _png_dimensions(path: Path) -> tuple[int, int]:
+    with path.open("rb") as handle:
+        header = handle.read(24)
+    if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("Not a PNG file.")
+    if header[12:16] != b"IHDR":
+        raise ValueError("PNG is missing an IHDR chunk.")
+    width = int.from_bytes(header[16:20], "big")
+    height = int.from_bytes(header[20:24], "big")
+    if width <= 0 or height <= 0:
+        raise ValueError("PNG has invalid dimensions.")
+    return width, height
 
 
 def validate_outputs(
@@ -3232,6 +3582,17 @@ def validate_outputs(
                         "ZINC22 bundle URL list present."
                         if ok
                         else "Bundle list is empty or not URLs.",
+                    )
+            elif adapter in _PROTEIN_FIGURE_ADAPTERS and rel.endswith(".png"):
+                try:
+                    width, height = _png_dimensions(host)
+                except (OSError, ValueError) as exc:
+                    add(f"{group}:{rel}:png", False, str(exc))
+                else:
+                    add(
+                        f"{group}:{rel}:png",
+                        True,
+                        f"PNG image {width}x{height}.",
                     )
             elif adapter == "spades" and rel.endswith(".fasta"):
                 with open(host, "r", encoding="utf-8", errors="replace") as handle:

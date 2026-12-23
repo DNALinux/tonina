@@ -177,6 +177,14 @@ def files_for_step(step, *, empty: bool = False, adapter: str | None = None) -> 
                     )
                 else:
                     content = b"{}"
+            elif adapter.startswith("protein_figure"):
+                content = (
+                    b"\x89PNG\r\n\x1a\n"
+                    b"\x00\x00\x00\rIHDR"
+                    b"\x00\x00\x06\x40\x00\x00\x06\x40"
+                    b"\x08\x02\x00\x00\x00"
+                    b"\x00\x00\x00\x00IEND\xaeB`\x82"
+                )
             elif adapter.startswith("via_align"):
                 if path.endswith(".tsv"):
                     header = [

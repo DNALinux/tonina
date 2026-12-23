@@ -1,4 +1,4 @@
-catalog_revision: "2026.12.21-2"
+catalog_revision: "2026.12.23-1"
 tools:
   - slug: fastqc
     name: FastQC
@@ -967,6 +967,158 @@ tools:
           - name: bundles
             cardinality: one
             description: Text file of ZINC22 bundle URLs.
+
+  - slug: protein-figure
+    name: Protein Figure
+    category: structural-visualization
+    description: Publication-ready 3D protein and nucleic-acid structure figures with PyMOL-PUB and PyMOL 2.5.0.
+    versions:
+      - version: "1.0.0-render"
+        display_name: "Protein Figure 1.0.0 (render)"
+        upstream_version: "1.0.0"
+        image: dnalinux/protein-figure-skill
+        tag: "a5208c1"
+        digest: "sha256:ca57454c9b8a971d0cbda83bb617c6edbb41c76d13a268cd28f2a341025322c9"
+        adapter: protein_figure_render
+        support_status: available
+        network: false
+        resources: {memory_gb: 4, cpu: 2, wall_time_seconds: 1800}
+        smoke_command: ["protein-figure", "list"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            output_name:
+              type: string
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
+              default: structure
+            style:
+              type: string
+              enum: [cartoon, surface, cartoon_surface, sticks, spheres]
+              default: cartoon
+              description: Rendering style for the structure.
+            color_by:
+              type: string
+              enum: [chain, secondary_structure, spectrum, b_factor]
+              default: chain
+              description: Coloring scheme applied to the structure.
+            background:
+              type: string
+              enum: [white, black, transparent]
+              default: white
+            selection:
+              type: string
+              maxLength: 200
+              pattern: '^[A-Za-z0-9 ._+,/():-]*$'
+              default: ""
+              description: Optional PyMOL selection restricting the rendered atoms (for example "chain A" or "resi 10-50").
+            surface_transparency:
+              type: number
+              minimum: 0
+              maximum: 1
+              default: 0.5
+            width:
+              type: integer
+              minimum: 200
+              maximum: 4000
+              default: 1600
+            height:
+              type: integer
+              minimum: 200
+              maximum: 4000
+              default: 1600
+            dpi:
+              type: integer
+              minimum: 72
+              maximum: 600
+              default: 300
+        slots:
+          - name: structure
+            required: true
+            cardinality: one
+            description: Structure file (.pdb, .ent, .cif, or .mmcif).
+        output_groups:
+          - name: figure
+            cardinality: one
+            description: Rendered PNG figure.
+      - version: "1.0.0-highlight"
+        display_name: "Protein Figure 1.0.0 (highlight)"
+        upstream_version: "1.0.0"
+        image: dnalinux/protein-figure-skill
+        tag: "a5208c1"
+        digest: "sha256:ca57454c9b8a971d0cbda83bb617c6edbb41c76d13a268cd28f2a341025322c9"
+        adapter: protein_figure_highlight
+        support_status: available
+        network: false
+        resources: {memory_gb: 4, cpu: 2, wall_time_seconds: 1800}
+        smoke_command: ["protein-figure", "list"]
+        parameters_schema:
+          type: object
+          additionalProperties: false
+          properties:
+            output_name:
+              type: string
+              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
+              default: highlight
+            selection:
+              type: string
+              minLength: 1
+              maxLength: 200
+              pattern: '^[A-Za-z0-9 ._+,/():-]+$'
+              description: PyMOL selection to highlight as sticks (for example "chain A and resi 45+67").
+            highlight_color:
+              type: string
+              enum: [red, orange, yellow, green, cyan, blue, magenta, purple, salmon, violet]
+              default: red
+            style:
+              type: string
+              enum: [cartoon, surface, cartoon_surface, sticks, spheres]
+              default: cartoon
+              description: Rendering style for the surrounding structure.
+            color_by:
+              type: string
+              enum: [chain, secondary_structure, gray, spectrum, b_factor]
+              default: chain
+              description: Coloring scheme applied to the surrounding structure.
+            environment_radius:
+              type: number
+              minimum: 0
+              maximum: 20
+              default: 0
+              description: When greater than 0, also show residues within this distance of the highlight as gray sticks.
+            background:
+              type: string
+              enum: [white, black, transparent]
+              default: white
+            surface_transparency:
+              type: number
+              minimum: 0
+              maximum: 1
+              default: 0.5
+            width:
+              type: integer
+              minimum: 200
+              maximum: 4000
+              default: 1600
+            height:
+              type: integer
+              minimum: 200
+              maximum: 4000
+              default: 1600
+            dpi:
+              type: integer
+              minimum: 72
+              maximum: 600
+              default: 300
+        slots:
+          - name: structure
+            required: true
+            cardinality: one
+            description: Structure file (.pdb, .ent, .cif, or .mmcif).
+        output_groups:
+          - name: figure
+            cardinality: one
+            description: Rendered PNG figure with the selected region highlighted.
 
   - slug: seurat
     name: Seurat

@@ -22,6 +22,8 @@ Rules:
 - Never fabricate tool results, QC metrics, alignments, assemblies, or summaries.
 - Use the DNALinux MCP tools to inspect files and the tool catalog. `list_tools` and
   `get_tool` are the authoritative vocabulary for slots, parameters, and outputs.
+- Workspace files live under `/workspace/<folder>`; when S3 storage is mounted,
+  its objects are accessible as `/workspace/s3/...` through the same file tools.
 - For execution requests, first discover the exact tool contract, then call
   `propose_analysis` with goal, ordered steps (id, tool_version_id, parameters,
   inputs). The server builds and validates the plan and shows it to the user.

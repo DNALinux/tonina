@@ -17,6 +17,8 @@ from services.errors import (
 from services.paths import (
     canonical_path,
     display_name,
+    is_s3_mounted,
+    is_s3_path,
     join_relative,
     normalize_relative_path,
     parent_path,
@@ -96,7 +98,12 @@ def reconcile_missing(workspace, rel_dir: str = "") -> None:
     )
     if prefix:
         queryset = queryset.filter(path__startswith=prefix)
-    missing = [obj.id for obj in queryset.only("id", "path") if not storage.exists(workspace, obj.path)]
+    missing = [
+        obj.id
+        for obj in queryset.only("id", "path")
+        if not (is_s3_path(obj.path) and not is_s3_mounted(workspace))
+        and not storage.exists(workspace, obj.path)
+    ]
     if missing:
         WorkspaceFile.objects.filter(id__in=missing).update(
             lifecycle=WorkspaceFile.Lifecycle.MISSING, updated_at=timezone.now()
@@ -112,6 +119,7 @@ def _file_dict(obj: WorkspaceFile, modified_at=None) -> dict:
         "size_bytes": obj.size_bytes,
         "lifecycle": obj.lifecycle,
         "canonical_path": canonical_path(obj.path),
+        "source": "s3" if is_s3_path(obj.path) else "local",
         "modified_at": modified_at,
     }
 
@@ -134,6 +142,7 @@ def list_directory(workspace, rel_dir: str = "") -> tuple[str, list[dict]]:
                     "size_bytes": 0,
                     "lifecycle": None,
                     "canonical_path": canonical_path(entry.path),
+                    "source": entry.source,
                     "modified_at": entry.modified_at,
                 }
             )

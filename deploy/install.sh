@@ -116,7 +116,21 @@ render_nginx() {
 
 if [[ $SKIP_PACKAGES -eq 0 ]]; then
   run apt-get update
-  run apt-get install -y podman nginx python3 python3-venv python3-pip nodejs npm sqlite3
+  run apt-get install -y podman nginx python3 python3-venv python3-pip nodejs npm sqlite3 rclone fuse3
+fi
+
+if [[ $DRY_RUN -eq 1 ]]; then
+  echo "+ enable user_allow_other in /etc/fuse.conf"
+elif [[ -f /etc/fuse.conf ]]; then
+  if grep -q '^user_allow_other' /etc/fuse.conf; then
+    :
+  elif grep -q '^#.*user_allow_other' /etc/fuse.conf; then
+    sed -i 's/^#*.*user_allow_other.*/user_allow_other/' /etc/fuse.conf
+  else
+    printf '\nuser_allow_other\n' >> /etc/fuse.conf
+  fi
+else
+  printf 'user_allow_other\n' > /etc/fuse.conf
 fi
 
 if [[ ! -x "$ROOT/.venv/bin/python" ]]; then
@@ -161,13 +175,14 @@ if [[ $DRY_RUN -eq 0 ]]; then
 fi
 render_unit "$ROOT/deploy/systemd/dnalinux-web.service" /etc/systemd/system/dnalinux-web.service
 render_unit "$ROOT/deploy/systemd/dnalinux-runtime.service" /etc/systemd/system/dnalinux-runtime.service
+render_unit "$ROOT/deploy/systemd/dnalinux-s3-mount.service" /etc/systemd/system/dnalinux-s3-mount.service
 render_unit "$ROOT/deploy/systemd/dnalinux-maintenance.service" /etc/systemd/system/dnalinux-maintenance.service
 render_unit "$ROOT/deploy/systemd/dnalinux-maintenance.timer" /etc/systemd/system/dnalinux-maintenance.timer
 
 run systemctl daemon-reload
-run systemctl enable dnalinux-web dnalinux-runtime dnalinux-maintenance.timer
+run systemctl enable dnalinux-web dnalinux-runtime dnalinux-s3-mount dnalinux-maintenance.timer
 if [[ $NO_START -eq 0 ]]; then
-  run systemctl restart dnalinux-web dnalinux-runtime
+  run systemctl restart dnalinux-web dnalinux-runtime dnalinux-s3-mount
   run systemctl start dnalinux-maintenance.timer
 fi
 
@@ -204,7 +219,7 @@ Next:
      platform_toolsets.api_server: [dnalinux]; restart the gateway.
   6. Log in at http://$DOMAIN/ (or the configured host).
 
-Services: dnalinux-web, dnalinux-runtime, dnalinux-maintenance.timer, nginx.
+Services: dnalinux-web, dnalinux-runtime, dnalinux-s3-mount, dnalinux-maintenance.timer, nginx.
 Logs: journalctl -u dnalinux-web -u dnalinux-runtime -f
 Backup: deploy/backup.sh
 EOF

@@ -32,3 +32,9 @@ class UnsupportedPreview(APIException):
     status_code = status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
     default_detail = "This file type is not previewable."
     default_code = "unsupported_preview"
+
+
+class StorageUnavailable(APIException):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = "External storage is not available."
+    default_code = "storage_unavailable"

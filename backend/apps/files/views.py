@@ -8,7 +8,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.workspaces.services import workspace_for_user
-from services.errors import UnsupportedPreview
+from services import paths as path_services
+from services.errors import StorageUnavailable, UnsupportedPreview
 from services.paths import canonical_path, display_name, resolve_workspace_path
 
 from .archives import stream_directory_zip
@@ -29,6 +30,11 @@ from .services import (
     search_files,
     upload_file,
 )
+
+
+def _require_file_storage(workspace, file_obj) -> None:
+    if path_services.is_s3_path(file_obj.path) and not path_services.is_s3_mounted(workspace):
+        raise StorageUnavailable("S3 storage is not mounted for this workspace.")
 
 
 class FileListView(APIView):
@@ -138,6 +144,7 @@ class FileDownloadView(APIView):
     def get(self, request, workspace_id, file_id):
         workspace = workspace_for_user(request.user, workspace_id)
         file_obj = file_for_workspace(workspace, file_id)
+        _require_file_storage(workspace, file_obj)
         _, host = resolve_workspace_path(
             workspace, file_obj.path, allow_empty=False, must_exist=True
         )
@@ -167,6 +174,7 @@ class FileImageView(APIView):
         if image_type is None:
             raise UnsupportedPreview("Only PNG and JPEG images can be previewed.")
         content_type, magic_values = image_type
+        _require_file_storage(workspace, file_obj)
         _, host = resolve_workspace_path(
             workspace, file_obj.path, allow_empty=False, must_exist=True
         )

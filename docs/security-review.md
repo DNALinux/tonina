@@ -55,8 +55,24 @@ Runtime Service, MCP server, Hermes and Podman integration, deployment units).
 - `DJANGO_SECRET_KEY`, `HERMES_API_SERVER_KEY`, and database paths live in
   `.env`/Hermes home, not the DB or browser. The inference status endpoint
   returns reachability/model metadata only, never the key.
+- Optional S3 credentials also default from `.env`; UI overrides are stored in
+  a mode-0600 host state file under `DNALINUX_S3_STATE_DIR`, never in the DB.
+  The S3 API is write-only for keys, returns only `secret_configured` and the
+  credential mode, and sanitizes rclone errors/logs. When keys are absent,
+  rclone uses the EC2 instance role.
 - Tool containers receive no credentials; the MCP server has no Podman access.
 - `.env` is git-ignored and installed with mode 600.
+
+**S3 FUSE mounts**
+- `rclone mount` runs as the service user and mounts each workspace prefix at
+  `s3/`; tool containers receive the mount (not the rclone config). Because
+  root-image containers map to a subuid, the mount uses `allow-other` with
+  `file-perms 0666`/`dir-perms 0777`, matching the existing relaxed workspace
+  permission model on a single-user host. `/etc/fuse.conf` must allow
+  `user_allow_other`.
+- Operations under `s3/` are rejected with 503 when the mount is inactive, and
+  the mount point itself cannot be deleted or renamed. Deleting a workspace
+  unmounts first and never deletes bucket objects; backups exclude `s3/`.
 
 **Production headers/deployment**
 - Django: `SECURE_CONTENT_TYPE_NOSNIFF`, `Referrer-Policy: same-origin`,

@@ -32,6 +32,7 @@ export interface FileEntry {
   size_bytes: number;
   lifecycle?: "present" | "missing" | null;
   canonical_path: string;
+  source?: "local" | "s3";
   modified_at?: string | null;
 }
 
@@ -309,4 +310,64 @@ export interface SystemStatus {
   };
   workspaces: number;
   files: { present: number; missing: number };
+}
+
+
+export interface S3Settings {
+  enabled: boolean;
+  bucket: string;
+  prefix: string;
+  region: string;
+  endpoint_url: string;
+  access_key_id: string;
+  secret_configured: boolean;
+  credential_mode: "ui_keys" | "env_keys" | "iam_role";
+  force_path_style: boolean;
+  source: "ui" | "env";
+  override_fields: string[];
+  ready: boolean;
+  errors: string[];
+  vfs_cache_mode: string;
+  vfs_cache_max_size: string;
+}
+
+export interface S3SettingsUpdate {
+  enabled?: boolean;
+  bucket?: string;
+  prefix?: string;
+  region?: string;
+  endpoint_url?: string;
+  access_key_id?: string;
+  secret_access_key?: string;
+  force_path_style?: boolean;
+  clear_keys?: boolean;
+}
+
+export interface S3TestResult {
+  ok: boolean;
+  message: string;
+  bucket?: string;
+}
+
+export interface S3MountStatus {
+  workspace_id: string;
+  workspace_name: string;
+  directory_name: string;
+  state: string;
+  bucket: string;
+  prefix: string;
+  remote: string;
+  pid: number | null;
+  error: string;
+  started_at: string | null;
+  updated_at: string | null;
+  mounted: boolean;
+}
+
+export interface S3Status {
+  updated_at: string | null;
+  manager_running: boolean;
+  manager_pid: number | null;
+  config: S3Settings;
+  mounts: S3MountStatus[];
 }

@@ -25,6 +25,9 @@ command -v sqlite3 >/dev/null || { echo "sqlite3 is required." >&2; exit 1; }
 
 mkdir -p "$DEST"
 sqlite3 "$DB" ".backup '$DEST/db-$STAMP.sqlite3'"
-tar -C "$(dirname "$WORKSPACES")" -czf "$DEST/workspaces-$STAMP.tgz" "$(basename "$WORKSPACES")"
+# Never traverse mounted S3 folders; S3 objects live in the bucket.
+tar -C "$(dirname "$WORKSPACES")" --one-file-system \
+  --exclude='*/s3' --exclude='*/s3/*' \
+  -czf "$DEST/workspaces-$STAMP.tgz" "$(basename "$WORKSPACES")"
 find "$DEST" -maxdepth 1 -type f -mtime +30 -delete
 echo "Backup written to $DEST (db-$STAMP.sqlite3, workspaces-$STAMP.tgz)"

@@ -39,6 +39,9 @@ class DirectoryEntrySerializer(serializers.Serializer):
     size_bytes = serializers.IntegerField()
     lifecycle = serializers.CharField(required=False, allow_null=True)
     canonical_path = serializers.CharField()
+    source = serializers.ChoiceField(
+        choices=["local", "s3"], required=False, default="local"
+    )
     modified_at = serializers.DateTimeField(required=False, allow_null=True)
 
 

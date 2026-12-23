@@ -493,8 +493,10 @@ TOOL_DEFINITIONS = [
     {
         "name": "list_files",
         "description": (
-            "List a workspace directory. Returns file_id, path, kind, size, and "
-            "lifecycle. Use file_id values in propose_analysis; paths are hints."
+            "List a workspace directory. Returns file_id, path, kind, size, "
+            "lifecycle, and source (local or s3). When S3 storage is mounted its "
+            "objects appear under s3/. Use file_id values in propose_analysis; "
+            "paths are hints."
         ),
         "inputSchema": {
             "type": "object",
@@ -536,8 +538,8 @@ TOOL_DEFINITIONS = [
     {
         "name": "read_text_file",
         "description": (
-            "Read a bounded plain-text workspace file. Binary and biological "
-            "previews are not supported."
+            "Read a bounded plain-text workspace file (including mounted S3 "
+            "objects under s3/). Binary and biological previews are not supported."
         ),
         "inputSchema": {
             "type": "object",
@@ -554,9 +556,10 @@ TOOL_DEFINITIONS = [
         "name": "write_text_file",
         "description": (
             "Create or replace a small UTF-8 text file in an existing workspace "
-            "directory (for example data/samples.tsv or data/markers.tsv needed by "
-            "a plan). Returns file_id, path, and size. Use the returned file_id in "
-            "propose_analysis; do not ask the user to upload manifests you can write."
+            "directory, including mounted S3 folders under s3/ (for example "
+            "data/samples.tsv or data/markers.tsv needed by a plan). Returns "
+            "file_id, path, and size. Use the returned file_id in propose_analysis; "
+            "do not ask the user to upload manifests you can write."
         ),
         "inputSchema": {
             "type": "object",

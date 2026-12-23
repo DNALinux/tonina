@@ -35,11 +35,12 @@ simulated in the UI.
   tool/image is installed or healthy.
 
 ## Tools and execution
-- **Ten tools integrated (22 versions):** FastQC, fastp, SPAdes, BWA
-  (index/mem), samtools (sort/index), Biopython, GEO download, Seurat (six
-  operations), SRA Toolkit (prefetch + paired/single fasterq-dump), and
-  via-align (alignment, superposition, folder search, all-vs-all). Other
-  skills are not executable until a reviewed adapter and catalog entry exist.
+- **Twelve tools integrated (41 versions):** FastQC, fastp, SPAdes, BWA
+  (index/mem), samtools (sort/index), Biopython, pyDOCK, Protein Figure, GEO
+  download, Seurat (six operations), SRA Toolkit (prefetch + paired/single
+  fasterq-dump), and via-align (alignment, superposition, folder search,
+  all-vs-all). Other skills are not executable until a reviewed adapter and
+  catalog entry exist.
 - **GEO download lists NCBI at plan time.** The adapter fetches the GSM
   supplementary directory, accepts only safe `.gz` names, and declares those
   exact files as outputs. If NCBI is unreachable, plan creation fails; there is
@@ -65,6 +66,14 @@ simulated in the UI.
   Reusable database commands (`createdb`, database `search`, indexes) are not
   in the catalog yet because directory outputs are not chainable through file
   slots. A miss on a fast folder search is not proof of unrelated structures.
+- **S3 storage is one bucket with per-workspace prefixes.** It is mounted at
+  `s3/` with `rclone mount` (FUSE) and requires `rclone`, `fuse3`, and
+  `user_allow_other` on `/etc/fuse.conf`. FUSE is slower than local disk and
+  exposes object-store semantics (no atomic multi-object operations, no
+  directory renames; rename may copy+delete). Recursive workspace file search
+  skips `s3/`. Deleting a workspace unmounts `s3/` but does not delete bucket
+  objects. UI credentials are stored in a mode-0600 host state file, not the
+  database; workspace backups exclude `s3/` and do not include that state file.
 - **No automatic retry/resume.** Interrupted runs are reported honestly and may
   be re-proposed. A live container that outlives the runtime is adopted and
   finalized when it exits; it is never rerun.
@@ -102,7 +111,7 @@ simulated in the UI.
   Shadcn/UI set.
 
 ## Deferred by plan
-S3/cloud storage, AWS Batch/detached execution, integrated terminal, messaging
+AWS Batch/detached execution, integrated terminal, messaging
 platforms/notifications, file-format detection/biological previews/editing,
 sample metadata registry/paired-read auto-detection, reference-data registry,
 NCBI Datasets retrieval, hardware-detection page, automated DB backup, multi-user

@@ -4,6 +4,8 @@ Canonical paths look like ``/workspace/data/sample_R1.fastq.gz``. The host path 
 never exposed through the API. Every workspace operation resolves through this
 module, which rejects traversal, absolute paths, and symlink escapes.
 """
+import contextlib
+import fcntl
 import os
 import posixpath
 import shutil
@@ -17,7 +19,8 @@ from .errors import InvalidPath, PathNotFound
 CANONICAL_PREFIX = "/workspace"
 MAX_REL_PATH = 1024
 MAX_COMPONENT = 255
-WORKSPACE_SUBDIRS = ("data", "references", "results", "scripts", "runs")
+S3_MOUNT_DIR = "s3"
+WORKSPACE_SUBDIRS = ("data", "references", "results", "scripts", "runs", S3_MOUNT_DIR)
 
 
 def normalize_relative_path(raw, *, allow_empty: bool = False) -> str:
@@ -111,6 +114,93 @@ def _is_within(base: Path, candidate: Path) -> bool:
         return False
 
 
+def s3_mount_path(workspace) -> Path:
+    return workspace_root(workspace) / S3_MOUNT_DIR
+
+
+def is_s3_path(rel_path: str) -> bool:
+    rel = normalize_relative_path(rel_path, allow_empty=True)
+    return rel == S3_MOUNT_DIR or rel.startswith(S3_MOUNT_DIR + "/")
+
+
+def is_s3_mounted(workspace) -> bool:
+    path = s3_mount_path(workspace)
+    try:
+        return path.is_dir() and os.path.ismount(path)
+    except OSError:
+        return False
+
+
+def s3_state_dir() -> Path:
+    return Path(settings.DNALINUX_S3_STATE_DIR).expanduser()
+
+
+def s3_stop_marker_path(workspace) -> Path:
+    return s3_state_dir() / "stop" / workspace.directory_name
+
+
+@contextlib.contextmanager
+def s3_workspace_lock(workspace, *, blocking: bool = True):
+    """Cross-process lock serializing mount/unmount and workspace deletion."""
+    lock_dir = s3_state_dir() / "locks"
+    lock_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        os.chmod(lock_dir.parent, 0o700)
+        os.chmod(lock_dir, 0o700)
+    except OSError:
+        pass
+    path = lock_dir / f"{workspace.directory_name}.lock"
+    handle = open(path, "a+")
+    flags = fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB
+    try:
+        fcntl.flock(handle, flags)
+    except BlockingIOError:
+        handle.close()
+        yield False
+        return
+    try:
+        yield True
+    finally:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+        finally:
+            handle.close()
+
+
+def unmount_s3_mount(workspace, *, lazy: bool = False) -> None:
+    """Unmount a workspace's FUSE S3 mount if it is currently mounted."""
+    path = s3_mount_path(workspace)
+    if not os.path.ismount(path):
+        return
+    fusermount = getattr(settings, "DNALINUX_S3_FUSERMOUNT_BINARY", "fusermount3")
+    commands = [
+        [fusermount, "-u", str(path)],
+        ["fusermount3", "-u", str(path)],
+        ["fusermount", "-u", str(path)],
+        ["umount", str(path)],
+    ]
+    if lazy:
+        commands.append([fusermount, "-uz", str(path)])
+        commands.append(["umount", "-l", str(path)])
+    for command in commands:
+        if shutil.which(command[0]) is None:
+            continue
+        try:
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if result.returncode == 0 and not os.path.ismount(path):
+            return
+    if os.path.ismount(path):
+        raise OSError("Could not unmount the S3 workspace mount.")
+
+
 def resolve_workspace_path(
     workspace,
     rel_path: str,
@@ -159,6 +249,9 @@ def delete_workspace_tree(workspace) -> None:
     Tool containers run as a subuid under rootless Podman, so their output
     directories may not be removable by the host user directly. Fall back to
     ``podman unshare rm -rf``, which runs with the same subuid mapping.
+
+    The workspace S3 mount is unmounted first; objects in the bucket are never
+    removed by deleting a workspace.
     """
     base = workspace_base_root()
     root = workspace_root(workspace)
@@ -167,32 +260,56 @@ def delete_workspace_tree(workspace) -> None:
         raise InvalidPath("Refusing to delete a path outside the workspace root.")
     if not resolved.exists():
         return
+
+    marker = None
+    needs_s3_cleanup = bool(
+        getattr(settings, "DNALINUX_S3_ENABLED", False)
+        or os.path.ismount(s3_mount_path(workspace))
+    )
+    if needs_s3_cleanup:
+        with s3_workspace_lock(workspace):
+            marker = s3_stop_marker_path(workspace)
+            marker.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            try:
+                os.chmod(marker.parent.parent, 0o700)
+                os.chmod(marker.parent, 0o700)
+            except OSError:
+                pass
+            marker.write_text("deleting\n", encoding="utf-8")
+            unmount_s3_mount(workspace)
     try:
-        shutil.rmtree(resolved)
-        return
-    except OSError as exc:
-        first_error = exc
-    try:
-        completed = subprocess.run(
-            [
-                settings.DNALINUX_PODMAN_BINARY,
-                "unshare",
-                "rm",
-                "-rf",
-                "--one-file-system",
-                str(resolved),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise OSError(
-            f"Could not remove workspace data: {first_error}"
-        ) from exc
-    if completed.returncode != 0 or resolved.exists():
-        raise OSError(
-            "Could not remove workspace data: "
-            f"{(completed.stderr or str(first_error)).strip()[:500]}"
-        )
+        try:
+            shutil.rmtree(resolved)
+            return
+        except OSError as exc:
+            first_error = exc
+        try:
+            completed = subprocess.run(
+                [
+                    settings.DNALINUX_PODMAN_BINARY,
+                    "unshare",
+                    "rm",
+                    "-rf",
+                    "--one-file-system",
+                    str(resolved),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise OSError(
+                f"Could not remove workspace data: {first_error}"
+            ) from exc
+        if completed.returncode != 0 or resolved.exists():
+            raise OSError(
+                "Could not remove workspace data: "
+                f"{(completed.stderr or str(first_error)).strip()[:500]}"
+            )
+    finally:
+        if marker is not None:
+            try:
+                marker.unlink()
+            except OSError:
+                pass

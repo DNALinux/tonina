@@ -11,6 +11,10 @@ import type {
   InferenceStatus,
   PreviewResponse,
   RunArtifact,
+  S3Settings,
+  S3SettingsUpdate,
+  S3Status,
+  S3TestResult,
   SendTurnResponse,
   SystemStatus,
   ToolDefinition,
@@ -313,4 +317,19 @@ export const api = {
     request<AnalysisRun>(`/api/v1/runs/${runId}/cancel/`, { method: "POST" }),
 
   systemStatus: () => request<SystemStatus>("/api/v1/system/status/"),
+
+  s3Settings: () => request<S3Settings>("/api/v1/s3/settings/"),
+  updateS3Settings: (body: S3SettingsUpdate) =>
+    request<S3Settings>("/api/v1/s3/settings/", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  resetS3Settings: () =>
+    request<S3Settings>("/api/v1/s3/settings/", { method: "DELETE" }),
+  testS3: (body: S3SettingsUpdate) =>
+    request<S3TestResult>("/api/v1/s3/test/", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  s3Status: () => request<S3Status>("/api/v1/s3/status/"),
 };

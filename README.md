@@ -62,6 +62,7 @@ backend/
   apps/accounts/     session login/logout/me + CSRF
   apps/workspaces/   workspace models, settings, lifecycle
   apps/files/        WorkspaceFile identity, uploads, previews, search
+  apps/s3/           S3 config, rclone mount manager, settings/status API
   apps/chat/         conversations, messages, ChatService, WebSocket consumer
   apps/agent/        Hermes adapter, MCP server + management command, AgentRun
   apps/inference/    Hermes/Ollama status + global assistant model selection
@@ -206,6 +207,7 @@ GET  /api/v1/tools/ | tools/{id}/ | tools/{id}/validate/    # smoke test
 GET  /api/v1/plans/ | plans/{id}/ | plans/{id}/approve/ | plans/{id}/reject/
 GET  /api/v1/runs/ | runs/{id}/ | runs/{id}/logs/ | runs/{id}/artifacts/ | runs/{id}/cancel/
 GET  /api/v1/system/status/
+GET/PATCH/DELETE /api/v1/s3/settings/ | POST s3/test/ | GET s3/status/
 GET  /health
 
 WS   /ws/chat/{conversation_id}/     # message.send, message.stop, message.regenerate
@@ -230,6 +232,24 @@ Execution-related variables: `DNALINUX_CATALOG_PATH`, `DNALINUX_PODMAN_BINARY`,
 `DNALINUX_LOG_TAIL_BYTES` (see `.env.example`). The Runtime Service needs a
 rootless Podman installation and pulls `dnalinux/*` images on demand.
 
+### S3 workspace storage
+
+Set `DNALINUX_S3_ENABLED=true` with a bucket (and optional base prefix, region,
+custom endpoint, and access keys) in `.env`, or configure it from
+**Settings → S3 Storage**. The same settings can be changed in the UI; UI
+overrides live in a mode-0600 host state file under `DNALINUX_S3_STATE_DIR`
+(never the database or API responses). If no access keys are configured, the
+EC2 instance role is used.
+
+The `dnalinux-s3-mount` service runs `manage.py run_s3_mounts` and mounts each
+workspace's prefix at `$DNALINUX_WORKSPACE_ROOT/<workspace>/s3` with
+`rclone mount` (FUSE), so the existing Files UI, agent tools, and tool
+containers can read/write S3 objects as `/workspace/s3/...`. Deleting a
+workspace unmounts `s3/` but keeps objects in the bucket. Requires the `rclone`
+and `fuse3` packages and `user_allow_other` in `/etc/fuse.conf` (installed by
+`deploy/install.sh`). Workspace-global file search excludes `s3/` to avoid
+expensive full-bucket walks.
+
 ### Execution model
 
 `POST /api/v1/plans/` builds and validates a plan from the agent allowlist.
@@ -243,7 +263,7 @@ the API or the Plans page's JSON panel.
 
 ### Deliberately deferred (application)
 
-Per the plan: S3, AWS Batch, an integrated terminal, messaging platforms,
+Per the plan: AWS Batch, an integrated terminal, messaging platforms,
 biological previews/editing, sample registries, a workflow engine, NCBI
 Datasets retrieval, and multi-user roles. All MVP phases (chat, plan approval,
 execution, MCP agent tools, production packaging) are implemented. Remaining

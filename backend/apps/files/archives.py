@@ -9,7 +9,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from services.errors import InvalidPath
+from services import paths as path_services
+from services.errors import InvalidPath, StorageUnavailable
 from services.paths import resolve_workspace_path, workspace_root
 
 CHUNK_SIZE = 1024 * 1024
@@ -134,6 +135,9 @@ def _drain(sink: _Sink) -> Iterator[bytes]:
 
 def stream_directory_zip(workspace, rel_path: str) -> tuple[str, Iterator[bytes]]:
     """Resolve ``rel_path`` and return ``(relative_dir, zip_byte_stream)``."""
+    normalized = path_services.normalize_relative_path(rel_path, allow_empty=False)
+    if path_services.is_s3_path(normalized) and not path_services.is_s3_mounted(workspace):
+        raise StorageUnavailable("S3 storage is not mounted for this workspace.")
     rel, base = resolve_workspace_path(
         workspace, rel_path, allow_empty=False, must_exist=True
     )

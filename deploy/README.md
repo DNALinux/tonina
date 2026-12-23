@@ -12,6 +12,7 @@ deploy/
   systemd/
     dnalinux-web.service             Django ASGI (Daphne) behind nginx
     dnalinux-runtime.service         Runtime Service (manage.py run_runtime)
+    dnalinux-s3-mount.service        S3 mount manager (manage.py run_s3_mounts)
     dnalinux-maintenance.service     prune outbox/log tails
     dnalinux-maintenance.timer       daily maintenance
   nginx/dnalinux.conf                SPA/static/proxy/WebSocket config
@@ -36,7 +37,7 @@ Options: `--user`, `--port`, `--max-upload-mb`, `--skip-packages`,
 `--skip-frontend`, `--no-start`, `--dry-run`, `--mcp-user-id`,
 `--mcp-workspace-id`. The script:
 
-1. installs `podman nginx python3 python3-venv python3-pip nodejs npm sqlite3`
+1. installs `podman nginx python3 python3-venv python3-pip nodejs npm sqlite3 rclone fuse3` and enables `user_allow_other` in `/etc/fuse.conf`
 2. creates `.venv`, installs requirements, creates `.env` if missing (generates
    `DJANGO_SECRET_KEY`, sets `DJANGO_DEBUG=false`, `DJANGO_ALLOWED_HOSTS`)
 3. builds the SPA (`frontend/dist`)
@@ -66,8 +67,8 @@ executed end-to-end on a clean host. Review it before running.
 ## Services and logs
 
 ```bash
-systemctl status dnalinux-web dnalinux-runtime nginx
-journalctl -u dnalinux-web -u dnalinux-runtime -f
+systemctl status dnalinux-web dnalinux-runtime dnalinux-s3-mount nginx
+journalctl -u dnalinux-web -u dnalinux-runtime -u dnalinux-s3-mount -f
 journalctl -u dnalinux-maintenance
 ```
 
@@ -123,6 +124,14 @@ tool` while `propose_analysis` returns an `output_contract` error such as
 `No output contract for adapter ...`. Verify with `ps` that the
 `manage.py run_mcp_server` child started after the deployment.
 
+## S3 workspace storage
+
+Configure defaults in `.env` (`DNALINUX_S3_*`) or from **Settings → S3
+Storage**. The `dnalinux-s3-mount` service mounts each workspace's prefix at
+`s3/` using `rclone mount`. It requires `rclone`, `fuse3`, and
+`user_allow_other` in `/etc/fuse.conf` (handled by `install.sh`). Leave access
+keys unset to use the EC2 instance role.
+
 ## Backup and restore
 
 ```bash
@@ -131,8 +140,10 @@ deploy/backup.sh                 # writes backups/db-<ts>.sqlite3 + workspaces-<
 # 15 2 * * *  /path/to/repo/deploy/backup.sh /secure/backups
 ```
 
-Restore: stop `dnalinux-web`/`dnalinux-runtime`, restore the SQLite file and the
-workspace tar into `DNALINUX_WORKSPACE_ROOT`, then start the services. Backups
+Restore: stop `dnalinux-web`/`dnalinux-runtime`/`dnalinux-s3-mount`, restore the
+SQLite file and the workspace tar into `DNALINUX_WORKSPACE_ROOT`, then start the
+services. The backup excludes mounted `s3/` folders; S3 objects stay in the
+bucket, and the S3 state file (`DNALINUX_S3_STATE_DIR`) is not included. Backups
 contain user data; store them encrypted/off-host.
 
 ## Maintenance / retention
@@ -154,7 +165,7 @@ git pull
 cd frontend && npm ci && npm run build && cd ..
 cd backend && ../.venv/bin/python manage.py migrate
 ../.venv/bin/python manage.py collectstatic --noinput
-sudo systemctl restart dnalinux-web dnalinux-runtime
+sudo systemctl restart dnalinux-web dnalinux-runtime dnalinux-s3-mount
 ```
 
 After a tool-catalog change, run `manage.py load_tool_catalog` and restart the

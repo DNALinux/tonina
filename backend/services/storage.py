@@ -3,7 +3,9 @@
 Phase 1 ships the local filesystem implementation. A future S3 provider can
 implement the same interface without changing the API or the file services.
 """
+import errno
 import os
+import shutil
 import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -12,7 +14,14 @@ from pathlib import Path
 
 from django.conf import settings
 
-from .errors import FileConflict, InvalidPath, PathNotFound, UploadTooLarge
+from . import paths as path_services
+from .errors import (
+    FileConflict,
+    InvalidPath,
+    PathNotFound,
+    StorageUnavailable,
+    UploadTooLarge,
+)
 from .paths import (
     display_name,
     ensure_workspace_layout,
@@ -30,6 +39,12 @@ class StorageEntry:
     kind: str  # "file" | "dir"
     size_bytes: int
     modified_at: datetime | None
+    source: str = "local"
+
+
+def _ensure_s3_available(workspace, rel_path: str) -> None:
+    if path_services.is_s3_path(rel_path) and not path_services.is_s3_mounted(workspace):
+        raise StorageUnavailable("S3 storage is not mounted for this workspace.")
 
 
 class StorageProvider(ABC):
@@ -75,6 +90,7 @@ class LocalStorageProvider(StorageProvider):
 
     def list_dir(self, workspace, rel_dir: str) -> list[StorageEntry]:
         rel_dir = normalize_relative_path(rel_dir, allow_empty=True)
+        _ensure_s3_available(workspace, rel_dir)
         _, host_dir = resolve_workspace_path(workspace, rel_dir, must_exist=True)
         if not host_dir.is_dir():
             raise PathNotFound("Not a directory.")
@@ -102,6 +118,11 @@ class LocalStorageProvider(StorageProvider):
             else:
                 continue
             rel = f"{rel_dir}/{child.name}" if rel_dir else child.name
+            if (
+                rel == path_services.S3_MOUNT_DIR
+                and not path_services.is_s3_mounted(workspace)
+            ):
+                continue
             entries.append(
                 StorageEntry(
                     path=rel,
@@ -109,21 +130,35 @@ class LocalStorageProvider(StorageProvider):
                     kind=kind,
                     size_bytes=size,
                     modified_at=self._modified(resolved),
+                    source="s3"
+                    if path_services.is_s3_path(rel)
+                    else "local",
                 )
             )
         entries.sort(key=lambda e: (e.kind != "dir", e.name.lower()))
         return entries
 
     def stat(self, workspace, rel_path: str) -> StorageEntry:
+        _ensure_s3_available(workspace, rel_path)
         rel, host = resolve_workspace_path(workspace, rel_path, allow_empty=False, must_exist=True)
+        source = "s3" if path_services.is_s3_path(rel) else "local"
         if host.is_dir():
-            return StorageEntry(rel, display_name(rel), "dir", 0, self._modified(host))
+            return StorageEntry(
+                rel, display_name(rel), "dir", 0, self._modified(host), source
+            )
         return StorageEntry(
-            rel, display_name(rel), "file", host.stat().st_size, self._modified(host)
+            rel,
+            display_name(rel),
+            "file",
+            host.stat().st_size,
+            self._modified(host),
+            source,
         )
 
     def exists(self, workspace, rel_path: str) -> bool:
         rel = normalize_relative_path(rel_path, allow_empty=True)
+        if path_services.is_s3_path(rel) and not path_services.is_s3_mounted(workspace):
+            return False
         try:
             _, host = resolve_workspace_path(workspace, rel, allow_empty=True)
         except (InvalidPath, PathNotFound):
@@ -131,7 +166,9 @@ class LocalStorageProvider(StorageProvider):
         return host.exists()
 
     def mkdir(self, workspace, rel_path: str) -> None:
-        rel, host = resolve_workspace_path(workspace, rel_path, allow_empty=False)
+        rel = normalize_relative_path(rel_path, allow_empty=False)
+        _ensure_s3_available(workspace, rel)
+        rel, host = resolve_workspace_path(workspace, rel, allow_empty=False)
         if not parent_path(rel) == "":
             _, parent = resolve_workspace_path(
                 workspace, parent_path(rel), allow_empty=True, must_exist=True
@@ -145,7 +182,9 @@ class LocalStorageProvider(StorageProvider):
     def write_file(
         self, workspace, rel_path: str, chunks, max_bytes: int, *, overwrite: bool = False
     ) -> int:
-        rel, host = resolve_workspace_path(workspace, rel_path, allow_empty=False)
+        rel = normalize_relative_path(rel_path, allow_empty=False)
+        _ensure_s3_available(workspace, rel)
+        rel, host = resolve_workspace_path(workspace, rel, allow_empty=False)
         parent_rel = parent_path(rel)
         _, parent = resolve_workspace_path(workspace, parent_rel, allow_empty=True, must_exist=True)
         if not parent.is_dir():
@@ -188,6 +227,7 @@ class LocalStorageProvider(StorageProvider):
         return total
 
     def read_text(self, workspace, rel_path: str, max_bytes: int) -> tuple[str, bool, int]:
+        _ensure_s3_available(workspace, rel_path)
         _, host = resolve_workspace_path(workspace, rel_path, allow_empty=False, must_exist=True)
         if not host.is_file():
             raise PathNotFound("Not a file.")
@@ -206,10 +246,16 @@ class LocalStorageProvider(StorageProvider):
     def rename(self, workspace, rel_path: str, new_rel_path: str) -> None:
         rel = normalize_relative_path(rel_path, allow_empty=False)
         new_rel = normalize_relative_path(new_rel_path, allow_empty=False)
+        _ensure_s3_available(workspace, rel)
+        _ensure_s3_available(workspace, new_rel)
+        if rel == path_services.S3_MOUNT_DIR or new_rel == path_services.S3_MOUNT_DIR:
+            raise InvalidPath("The S3 mount point cannot be renamed.")
         if rel == new_rel:
             return
         _, source = resolve_workspace_path(workspace, rel, allow_empty=False, must_exist=True)
         _, target = resolve_workspace_path(workspace, new_rel, allow_empty=False)
+        if os.path.ismount(source):
+            raise InvalidPath("Mount points cannot be renamed.")
         _, target_parent = resolve_workspace_path(
             workspace, parent_path(new_rel), allow_empty=True, must_exist=True
         )
@@ -219,24 +265,43 @@ class LocalStorageProvider(StorageProvider):
             raise FileConflict("A file or directory already exists at the target path.")
         if source.is_dir():
             raise InvalidPath("Directories cannot be renamed through the file API.")
-        os.rename(source, target)
+        try:
+            os.rename(source, target)
+        except OSError as exc:
+            if exc.errno != errno.EXDEV:
+                raise
+            try:
+                shutil.copy2(source, target)
+                source.unlink()
+            except Exception:
+                try:
+                    if target.is_file():
+                        target.unlink()
+                except OSError:
+                    pass
+                raise
 
     def delete_file(self, workspace, rel_path: str) -> None:
+        _ensure_s3_available(workspace, rel_path)
         _, host = resolve_workspace_path(workspace, rel_path, allow_empty=False, must_exist=True)
+        if os.path.ismount(host):
+            raise InvalidPath("Mount points cannot be deleted.")
         if not host.is_file():
             raise InvalidPath("Not a file.")
         host.unlink()
 
     def delete_dir(self, workspace, rel_path: str) -> None:
-        rel, host = resolve_workspace_path(workspace, rel_path, allow_empty=False, must_exist=True)
+        rel = normalize_relative_path(rel_path, allow_empty=False)
+        _ensure_s3_available(workspace, rel)
+        rel, host = resolve_workspace_path(workspace, rel, allow_empty=False, must_exist=True)
         if rel == "":
             raise InvalidPath("The workspace root cannot be deleted.")
+        if rel == path_services.S3_MOUNT_DIR or os.path.ismount(host):
+            raise InvalidPath("The S3 mount point cannot be deleted.")
         if host.is_symlink():
             raise InvalidPath("Symbolic links cannot be deleted.")
         if not host.is_dir():
             raise InvalidPath("Not a directory.")
-        import shutil
-
         shutil.rmtree(host)
 
     def search(self, workspace, query: str, limit: int) -> list[StorageEntry]:
@@ -251,6 +316,7 @@ class LocalStorageProvider(StorageProvider):
                 d
                 for d in dirnames
                 if not Path(dirpath, d).is_symlink()
+                and not (Path(dirpath) == root and d == path_services.S3_MOUNT_DIR)
             ]
             for filename in filenames:
                 scanned += 1

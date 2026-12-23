@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ChevronRight,
+  Cloud,
   Copy,
   Download,
   Eye,
@@ -75,6 +76,14 @@ function MenuItem({
   );
 }
 
+function isS3Entry(entry: FileEntry): boolean {
+  return (
+    entry.source === "s3" ||
+    entry.path === "s3" ||
+    entry.path.startsWith("s3/")
+  );
+}
+
 export function FileExplorer({ workspaceId }: { workspaceId: string }) {
   const queryClient = useQueryClient();
   const [path, setPath] = useState("");
@@ -113,6 +122,12 @@ export function FileExplorer({ workspaceId }: { workspaceId: string }) {
     enabled: searchQuery.length > 0,
   });
 
+  const s3Status = useQuery({
+    queryKey: ["s3-status"],
+    queryFn: api.s3Status,
+    refetchInterval: 10000,
+  });
+
   useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(null);
@@ -127,6 +142,14 @@ export function FileExplorer({ workspaceId }: { workspaceId: string }) {
   const entries = searchQuery ? (searchResults.data ?? []) : (listing.data?.entries ?? []);
   const loading = searchQuery ? searchResults.isPending : listing.isPending;
   const queryError = searchQuery ? searchResults.error : listing.error;
+  const s3Enabled = Boolean(s3Status.data?.config.enabled);
+  const s3Mount = s3Status.data?.mounts.find(
+    (mount) => mount.workspace_id === workspaceId,
+  );
+  const s3Problem =
+    s3Enabled && s3Mount && !s3Mount.mounted && s3Mount.state !== "mounted"
+      ? s3Mount
+      : null;
 
   const segments = path.split("/").filter(Boolean);
   const crumbs = [
@@ -395,6 +418,16 @@ export function FileExplorer({ workspaceId }: { workspaceId: string }) {
         </div>
       ) : null}
 
+      {s3Problem ? (
+        <div className="mx-3 mt-2 flex items-start gap-2 rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
+          <Cloud className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span className="flex-1">
+            S3 storage is {s3Problem.state}
+            {s3Problem.error ? `: ${s3Problem.error}` : " and not mounted yet."}
+          </span>
+        </div>
+      ) : null}
+
       {notice ? (
         <div className="mx-3 mt-2 flex items-center justify-between rounded border border-emerald-200 bg-emerald-50 p-2 text-[11px] text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
           <span>{notice}</span>
@@ -478,13 +511,22 @@ export function FileExplorer({ workspaceId }: { workspaceId: string }) {
               )}
             >
               {entry.kind === "dir" ? (
-                <FolderOpen className="h-4 w-4 shrink-0 text-amber-500" />
+                isS3Entry(entry) ? (
+                  <Cloud className="h-4 w-4 shrink-0 text-sky-500" />
+                ) : (
+                  <FolderOpen className="h-4 w-4 shrink-0 text-amber-500" />
+                )
               ) : (
                 <FileText className="h-4 w-4 shrink-0 text-slate-400" />
               )}
               <span className="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-200">
                 {entry.name}
               </span>
+              {isS3Entry(entry) ? (
+                <span className="shrink-0 rounded bg-sky-100 px-1 py-0.5 text-[9px] font-medium uppercase text-sky-700 dark:bg-sky-950 dark:text-sky-300">
+                  S3
+                </span>
+              ) : null}
               {entry.lifecycle === "missing" ? (
                 <span className="rounded bg-red-100 px-1 py-0.5 text-[9px] font-medium uppercase text-red-700 dark:bg-red-950 dark:text-red-300">
                   missing

@@ -9,6 +9,15 @@ from apps.workspaces.services import create_workspace
 def workspace_root(tmp_path, settings):
     root = tmp_path / "workspaces"
     settings.DNALINUX_WORKSPACE_ROOT = root
+    settings.DNALINUX_S3_STATE_DIR = tmp_path / "dnalinux-s3"
+    settings.DNALINUX_S3_ENABLED = False
+    settings.DNALINUX_S3_BUCKET = ""
+    settings.DNALINUX_S3_PREFIX = ""
+    settings.DNALINUX_S3_REGION = ""
+    settings.DNALINUX_S3_ENDPOINT_URL = ""
+    settings.DNALINUX_S3_ACCESS_KEY_ID = ""
+    settings.DNALINUX_S3_SECRET_ACCESS_KEY = ""
+    settings.DNALINUX_S3_FORCE_PATH_STYLE = False
     return root
 
 

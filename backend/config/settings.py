@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.workspaces",
     "apps.files",
+    "apps.s3",
     "apps.chat",
     "apps.agent",
     "apps.inference",
@@ -176,6 +177,38 @@ DNALINUX_CONTAINER_PIDS_LIMIT = int(
 )
 DNALINUX_VALIDATE_IN_CONTAINER = env_bool(
     "DNALINUX_VALIDATE_IN_CONTAINER", True
+)
+
+# --- S3 workspace storage ------------------------------------------------
+
+DNALINUX_S3_ENABLED = env_bool("DNALINUX_S3_ENABLED", False)
+DNALINUX_S3_BUCKET = os.environ.get("DNALINUX_S3_BUCKET", "")
+DNALINUX_S3_PREFIX = os.environ.get("DNALINUX_S3_PREFIX", "")
+DNALINUX_S3_REGION = os.environ.get("DNALINUX_S3_REGION", "")
+DNALINUX_S3_ENDPOINT_URL = os.environ.get("DNALINUX_S3_ENDPOINT_URL", "")
+DNALINUX_S3_ACCESS_KEY_ID = os.environ.get("DNALINUX_S3_ACCESS_KEY_ID", "")
+DNALINUX_S3_SECRET_ACCESS_KEY = os.environ.get(
+    "DNALINUX_S3_SECRET_ACCESS_KEY", ""
+)
+DNALINUX_S3_FORCE_PATH_STYLE = env_bool("DNALINUX_S3_FORCE_PATH_STYLE", False)
+DNALINUX_S3_STATE_DIR = Path(
+    os.environ.get(
+        "DNALINUX_S3_STATE_DIR",
+        str(Path.home() / ".local" / "state" / "dnalinux-s3"),
+    )
+).expanduser()
+DNALINUX_S3_RCLONE_BINARY = os.environ.get("DNALINUX_S3_RCLONE_BINARY", "rclone")
+DNALINUX_S3_FUSERMOUNT_BINARY = os.environ.get(
+    "DNALINUX_S3_FUSERMOUNT_BINARY", "fusermount3"
+)
+DNALINUX_S3_VFS_CACHE_MODE = os.environ.get(
+    "DNALINUX_S3_VFS_CACHE_MODE", "writes"
+)
+DNALINUX_S3_VFS_CACHE_MAX_SIZE = os.environ.get(
+    "DNALINUX_S3_VFS_CACHE_MAX_SIZE", "10G"
+)
+DNALINUX_S3_MOUNT_POLL_SECONDS = float(
+    os.environ.get("DNALINUX_S3_MOUNT_POLL_SECONDS", "2.0")
 )
 
 # --- MCP agent tools / skills (Phase 4) -----------------------------------

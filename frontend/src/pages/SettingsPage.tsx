@@ -11,8 +11,9 @@ import { Spinner } from "../components/ui/Spinner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { PageCloseLink } from "../components/PageCloseLink";
 import { DiagnosticsPanel } from "./DiagnosticsPanel";
+import { S3SettingsPanel } from "../components/S3SettingsPanel";
 
-type Tab = "general" | "appearance" | "diagnostics";
+type Tab = "general" | "appearance" | "s3" | "diagnostics";
 
 const numberValue = (value: string) => (value.trim() === "" ? NaN : Number(value));
 
@@ -160,6 +161,7 @@ export function SettingsPage() {
           [
             ["general", "General"],
             ["appearance", "Appearance"],
+            ["s3", "S3 Storage"],
             ["diagnostics", "About & Diagnostics"],
           ] as const
         ).map(([key, label]) => (
@@ -367,8 +369,9 @@ export function SettingsPage() {
                 Delete workspace
               </h2>
               <p className="mb-3 text-xs text-red-600/80 dark:text-red-400/80">
-                Removes the workspace record and its host directory, including all
-                files. This cannot be undone.
+                Removes the workspace record and its host directory, including local
+                files. Objects in the workspace's S3 prefix are preserved. This cannot
+                be undone.
               </p>
               <Button variant="danger" size="sm" onClick={() => setDeleteOpen(true)}>
                 <Trash2 className="h-3.5 w-3.5" /> Delete “{current.name}”
@@ -400,13 +403,15 @@ export function SettingsPage() {
           </section>
         ) : null}
 
+        {tab === "s3" ? <S3SettingsPanel /> : null}
+
         {tab === "diagnostics" ? <DiagnosticsPanel /> : null}
       </div>
 
       <ConfirmDialog
         open={deleteOpen}
         title="Delete workspace"
-        message={`Delete “${current.name}” and every file in it? This cannot be undone.`}
+        message={`Delete “${current.name}” and its local files? S3 objects in its bucket prefix are kept. This cannot be undone.`}
         confirmLabel="Delete workspace"
         busy={remove.isPending}
         error={formError}

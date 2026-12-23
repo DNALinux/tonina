@@ -122,10 +122,10 @@ fi
 if [[ $DRY_RUN -eq 1 ]]; then
   echo "+ enable user_allow_other in /etc/fuse.conf"
 elif [[ -f /etc/fuse.conf ]]; then
-  if grep -q '^user_allow_other' /etc/fuse.conf; then
+  if grep -q '^user_allow_other[[:space:]]*$' /etc/fuse.conf; then
     :
-  elif grep -q '^#.*user_allow_other' /etc/fuse.conf; then
-    sed -i 's/^#*.*user_allow_other.*/user_allow_other/' /etc/fuse.conf
+  elif grep -q '^#[[:space:]]*user_allow_other[[:space:]]*$' /etc/fuse.conf; then
+    sed -i 's/^#[[:space:]]*user_allow_other[[:space:]]*$/user_allow_other/' /etc/fuse.conf
   else
     printf '\nuser_allow_other\n' >> /etc/fuse.conf
   fi

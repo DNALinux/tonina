@@ -6,12 +6,13 @@ Container commands use `podman` (Tonina runs rootless Podman). On a host without
 
 These skills follow the Hermes format (`metadata.hermes`), with the fuller `When to Use` / `Procedure` / `Pitfalls` / `Verification` structure. The OpenClaw variants (more concise, action-oriented) live under `skills/openclaw/`.
 
-There are 43 skills in this directory.
+There are 44 skills in this directory.
 
 ## Skills
 
 - **`bcftools`** — Generate pseudo-genome consensus assemblies by applying VCF variants onto a reference genome ([SKILL.md](bcftools/SKILL.md))
 - **`bedgraphtobigwig`** — Convert bedGraph coverage files to binary bigWig format for efficient visualization ([SKILL.md](bedgraphtobigwig/SKILL.md))
+- **`biofigure`** — Publication-ready biological and multi-omics figures with BioFigure 3.9.4: figure catalog search, ggplot2/ComplexHeatmap rendering, journal layouts, and design/statistical gates ([SKILL.md](biofigure/SKILL.md))
 - **`biopython`** — Comprehensive Python toolkit for molecular biology - sequence manipulation, file parsing, BLAST, phylogenetics, and structural bioinformatics ([SKILL.md](biopython/SKILL.md))
 - **`biosamples-bioinformatics-file-formats`** — Reference corpus of 106 bioinformatics file formats with real sample files, format walkthroughs, detection, structural validation, and test-fixture export ([SKILL.md](biosamples-bioinformatics-file-formats/SKILL.md))
 - **`bwamem`** — Map Illumina paired-end reads (70-100bp) to reference genomes using BWA-MEM alignment ([SKILL.md](bwamem/SKILL.md))

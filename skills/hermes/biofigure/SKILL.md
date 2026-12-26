@@ -20,6 +20,30 @@ Use image `dnalinux/biofigure:3.9.4-src` (multi-arch `linux/amd64` + `linux/arm6
 
 BioFigure is a **skill, not a one-shot plotting CLI**. Rendering runs through mandatory design, evidence and inspection gates (prepare → Design Spec → authorize → render → inspect → checkpoint ledger). `biofigure` exposes the workflow commands; the bundled `SKILL.md`, `references/` and `scripts/` define the gates.
 
+## In Tonina
+
+When these tools are available, do **not** run `podman`, create a plan step, or
+execute plotting code. Tonina authored figures are a separate, approval-gated
+workflow:
+
+1. Use `search_biofigure_catalog`, `list_biofigure_references`,
+   `read_biofigure_reference`, and `profile_figure_data` for trusted guidance.
+2. `create_figure_workflow`, write `request.yaml`, `design-spec.yaml`, one
+   `render.R` or `render.py` entrypoint (plus supporting text) with
+   `write_figure_draft_file`, and attach data with `attach_figure_input`.
+3. Use the returned input `container_path` (`/ftmp/input/...`) in specs and
+   code. Draft files are at `/ftmp/draft/...`; write rendered outputs under
+   `/ftmp/results/...`.
+4. Run `validate_figure_workflow` and fix failures. Then call
+   `submit_figure_workflow`; this seals an immutable revision.
+5. Stop. Only the user can approve the exact code in the DNALinux UI. A
+   separate isolated worker runs it, and the user must inspect and accept the
+   PNG/PDF before anything is published to the workspace.
+
+The agent cannot approve code, approve an image, or bypass the isolated worker.
+Server/upstream preflight checks are advisory; code-written receipts are
+untrusted diagnostics and never replace the user's visual review.
+
 ## When to Use
 
 **Appropriate scenarios:**

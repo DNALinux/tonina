@@ -5,6 +5,9 @@ import type {
   ChatMessage,
   Conversation,
   DirectoryListing,
+  FigureRun,
+  FigureStatus,
+  FigureWorkflow,
   FileDetail,
   FileEntry,
   InferenceModelSettings,
@@ -315,6 +318,20 @@ export const api = {
     request<RunArtifact[]>(`/api/v1/runs/${runId}/artifacts/`),
   cancelRun: (runId: string) =>
     request<AnalysisRun>(`/api/v1/runs/${runId}/cancel/`, { method: "POST" }),
+
+  figureStatus: () => request<FigureStatus>("/api/v1/figures/status/"),
+  listFigureWorkflows: (workspaceId: string) =>
+    request<FigureWorkflow[]>(`/api/v1/figures/workflows/?workspace_id=${workspaceId}`),
+  getFigureWorkflow: (workflowId: string) =>
+    request<FigureWorkflow>(`/api/v1/figures/workflows/${workflowId}/`),
+  approveFigureRevision: (revisionId: string) =>
+    request<FigureRun>(`/api/v1/figures/revisions/${revisionId}/approve/`, {
+      method: "POST",
+    }),
+  rejectFigureRevision: (revisionId: string, reason: string) =>
+    request<unknown>(`/api/v1/figures/revisions/${revisionId}/reject/`, json({ reason })),
+  reviewFigureRun: (runId: string, verdict: "accepted" | "changes_requested", notes: string) =>
+    request<{ run: FigureRun }>(`/api/v1/figures/runs/${runId}/review/`, json({ verdict, notes })),
 
   systemStatus: () => request<SystemStatus>("/api/v1/system/status/"),
 

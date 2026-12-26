@@ -1,0 +1,331 @@
+"""Trusted BioFigure helpers used before code approval.
+
+Only fixed upstream commands run here: preparation, Design Spec validation,
+data profiling, reference-catalog search, and reading allowlisted reference
+files. Draft entrypoints are never executed by these helpers.
+"""
+from __future__ import annotations
+
+import json
+import os
+import posixpath
+import re
+import shutil
+import tempfile
+import uuid
+from pathlib import Path
+
+from django.conf import settings
+from django.utils import timezone
+
+from apps.figures import sandbox
+from services.errors import PathNotFound
+from services.paths import resolve_workspace_path
+
+from .config import FigureError, runtime_config
+from .drafts import DESIGN_SPEC_FILE, REQUEST_FILE, DraftError, draft_snapshot, input_snapshot
+from .models import FigureWorkflow
+
+
+class BioFigureToolError(FigureError):
+    pass
+
+
+_REFERENCE_ROOTS = ("references/", "schemas/", "examples/portable/")
+_REFERENCE_EXTS = {
+    ".md",
+    ".yaml",
+    ".yml",
+    ".json",
+    ".r",
+    ".py",
+    ".csv",
+    ".tsv",
+    ".txt",
+}
+_GROUP_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_. -]{0,63}$")
+
+
+def _state_root() -> Path:
+    root = Path(settings.DNALINUX_FIGURES_STATE_DIR).expanduser()
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return root
+
+
+def _validate_reference_path(raw: str) -> str:
+    value = str(raw or "").strip()
+    if value == "SKILL.md":
+        return value
+    if not value or value.startswith("/") or "\\" in value or "\x00" in value:
+        raise BioFigureToolError("Reference path is invalid.")
+    normalized = posixpath.normpath(value)
+    if normalized.startswith("..") or normalized.startswith("/"):
+        raise BioFigureToolError("Reference path escapes the BioFigure tree.")
+    if not normalized.startswith(_REFERENCE_ROOTS):
+        raise BioFigureToolError(
+            "Only references/, schemas/, examples/, and SKILL.md are readable."
+        )
+    if Path(normalized).suffix.lower() not in _REFERENCE_EXTS:
+        raise BioFigureToolError("Reference file is not a supported text type.")
+    return normalized
+
+
+def _run(
+    argv: list[str],
+    *,
+    mounts: bool = True,
+    timeout: int | None = None,
+    paths: sandbox.SandboxPaths | None = None,
+    log_limit: int | None = None,
+) -> sandbox.SandboxResult:
+    from services.podman import PodmanClient
+
+    image, _ = sandbox.ensure_pinned_image(PodmanClient())
+    own = paths is None
+    if own:
+        root = _state_root() / "tmp" / uuid.uuid4().hex
+        paths = sandbox.make_paths(root)
+    try:
+        return sandbox.run_isolated(
+            paths,
+            image=image,
+            argv=argv,
+            timeout_seconds=timeout
+            or settings.DNALINUX_FIGURES_PREFLIGHT_TIMEOUT_SECONDS,
+            memory_gb=min(2.0, float(settings.DNALINUX_FIGURES_MEMORY_GB)),
+            cpus=1.0,
+            mount_draft=mounts,
+            mount_input=mounts,
+            log_limit=log_limit,
+        )
+    finally:
+        if own:
+            sandbox.remove_tree(paths.root)
+
+
+def preflight_files(paths: sandbox.SandboxPaths) -> dict:
+    """Run trusted preparation/spec checks against an already staged tree."""
+    steps = []
+    prep = _run(
+        [
+            "python3",
+            "/opt/biofigure/scripts/prepare_figure.py",
+            "/ftmp/draft/request.yaml",
+            "--output",
+            "/ftmp/results/preparation.json",
+        ],
+        paths=paths,
+    )
+    prep_status = ""
+    if prep.exit_code == 0:
+        prep_file = paths.work / "results" / "preparation.json"
+        if prep_file.is_file():
+            try:
+                prep_status = str(json.loads(prep_file.read_text()).get("status", ""))
+            except (OSError, ValueError):
+                prep_status = ""
+    steps.append(
+        {
+            "name": "prepare",
+            "exit_code": prep.exit_code,
+            "status": prep_status,
+            "log_tail": prep.log[-8000:],
+            "timed_out": prep.timed_out,
+        }
+    )
+    validation = None
+    if prep.exit_code == 0:
+        validation = _run(
+            [
+                "python3",
+                "/opt/biofigure/scripts/validate_design_spec.py",
+                "/ftmp/draft/design-spec.yaml",
+                "--preparation-receipt",
+                "/ftmp/results/preparation.json",
+            ],
+            paths=paths,
+        )
+        steps.append(
+            {
+                "name": "validate_design_spec",
+                "exit_code": validation.exit_code,
+                "status": "PASS" if validation.exit_code == 0 else "FAIL",
+                "log_tail": validation.log[-8000:],
+                "timed_out": validation.timed_out,
+            }
+        )
+    ready = (
+        prep.exit_code == 0
+        and prep_status == "PREFLIGHT_COMPLETE"
+        and validation is not None
+        and validation.exit_code == 0
+    )
+    return {
+        "status": "passed" if ready else "failed",
+        "ok": ready,
+        "preparation_status": prep_status,
+        "steps": steps,
+        "validated_at": timezone.now().isoformat(),
+    }
+
+
+def validate_workflow(workflow: FigureWorkflow) -> dict:
+    """Run BioFigure's trusted preparation and Design Spec checks."""
+    runtime_config()
+    files = list(workflow.draft_files.order_by("path"))
+    paths_by_name = {item.path: item for item in files}
+    if REQUEST_FILE not in paths_by_name or DESIGN_SPEC_FILE not in paths_by_name:
+        raise DraftError("request.yaml and design-spec.yaml are required for validation.")
+    inputs = input_snapshot(workflow)
+
+    root = _state_root() / "validation" / uuid.uuid4().hex
+    paths = sandbox.make_paths(root)
+    try:
+        sandbox.stage_draft(paths, draft_snapshot(workflow))
+        sandbox.stage_inputs(paths, workflow.workspace, inputs)
+        result = preflight_files(paths)
+    finally:
+        sandbox.remove_tree(root)
+
+    result["draft_manifest"] = {item.path: item.sha256 for item in files}
+    result["input_manifest"] = {
+        str(item["file_id"]): item["sha256"] for item in inputs
+    }
+    workflow.last_validation = result
+    workflow.last_validated_at = timezone.now()
+    workflow.save(update_fields=["last_validation", "last_validated_at", "updated_at"])
+    return result
+
+
+def profile_data(
+    workspace, file_id, *, group: str | None = None, unit: str | None = None
+) -> str:
+    from apps.files.models import WorkspaceFile
+
+    runtime_config()
+    try:
+        file_obj = WorkspaceFile.objects.get(pk=file_id, workspace=workspace)
+        rel, host = resolve_workspace_path(workspace, file_obj.path, must_exist=True)
+    except (WorkspaceFile.DoesNotExist, PathNotFound, ValueError, TypeError) as exc:
+        raise BioFigureToolError("Data file not found in this workspace.") from exc
+    if not host.is_file():
+        raise BioFigureToolError("Data profile input must be a regular file.")
+    if host.stat().st_size > settings.DNALINUX_FIGURES_MAX_INPUT_BYTES:
+        raise BioFigureToolError("Data file exceeds the workflow input size limit.")
+    for label, value in (("group", group), ("unit", unit)):
+        if value and not _GROUP_RE.fullmatch(str(value)):
+            raise BioFigureToolError(f"{label} must be a column name.")
+    root = _state_root() / "tmp" / uuid.uuid4().hex
+    paths = sandbox.make_paths(root)
+    try:
+        (paths.sealed_input / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(host, paths.sealed_input / rel)
+        sandbox.seal_tree(paths.sealed_input)
+        argv = [
+            "python3",
+            "/opt/biofigure/scripts/profile_figure_data.py",
+            f"/ftmp/input/{rel}",
+        ]
+        if group:
+            argv.extend(["--group", str(group)])
+        if unit:
+            argv.extend(["--unit", str(unit)])
+        result = _run(argv, paths=paths, timeout=300)
+        if result.exit_code != 0:
+            raise BioFigureToolError(result.log[-8000:] or "Data profiling failed.")
+        return result.log
+    finally:
+        sandbox.remove_tree(root)
+
+
+def search_catalog(query: str, *, figure_type: str = "", limit: int = 5) -> str:
+    runtime_config()
+    query = str(query or "").strip()
+    if not query or len(query) > 300 or "\x00" in query:
+        raise BioFigureToolError("query must be 1-300 characters.")
+    if figure_type and (
+        len(figure_type) > 120 or "\x00" in figure_type or "\n" in figure_type
+    ):
+        raise BioFigureToolError("type is invalid.")
+    limit = max(1, min(int(limit), 20))
+    argv = ["biofigure", "find", "--query", query, "--limit", str(limit), "--offline"]
+    if figure_type:
+        argv.extend(["--type", figure_type])
+    result = _run(argv, mounts=False, timeout=120)
+    if result.exit_code != 0:
+        raise BioFigureToolError(
+            result.log[-8000:] or "BioFigure catalog search failed."
+        )
+    return result.log
+
+
+def _reference_cache_path(runtime, rel: str) -> Path:
+    digest = runtime.image_digest.replace(":", "_")
+    return _state_root() / "reference-cache" / digest / rel
+
+
+def read_reference(raw_path: str) -> str:
+    runtime = runtime_config()
+    rel = _validate_reference_path(raw_path)
+    cache = _reference_cache_path(runtime, rel)
+    if cache.is_file():
+        return cache.read_text(encoding="utf-8", errors="replace")
+    size = _run(["stat", "-c", "%s", f"/opt/biofigure/{rel}"], mounts=False, timeout=120)
+    if size.exit_code != 0:
+        raise BioFigureToolError(size.log[-2000:] or "Reference file was not found.")
+    try:
+        byte_size = int(size.log.strip().splitlines()[-1])
+    except (ValueError, IndexError) as exc:
+        raise BioFigureToolError("Reference file size could not be read.") from exc
+    if byte_size > 512 * 1024:
+        raise BioFigureToolError("Reference file is too large to read through this tool.")
+    result = _run(
+        ["cat", f"/opt/biofigure/{rel}"],
+        mounts=False,
+        timeout=120,
+        log_limit=byte_size + 4096,
+    )
+    if result.exit_code != 0:
+        raise BioFigureToolError(result.log[-2000:] or "Reference file was not found.")
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(result.log, encoding="utf-8")
+    os.chmod(cache, 0o600)
+    return result.log
+
+
+def list_references() -> list[str]:
+    runtime = runtime_config()
+    cache = _state_root() / "reference-cache" / runtime.image_digest.replace(":", "_")
+    cache.mkdir(parents=True, exist_ok=True)
+    listing = cache / ".list.txt"
+    if listing.is_file():
+        return [line for line in listing.read_text().splitlines() if line]
+    result = _run(
+        [
+            "find",
+            "/opt/biofigure/references",
+            "/opt/biofigure/schemas",
+            "/opt/biofigure/examples/portable",
+            "-type",
+            "f",
+            "-size",
+            "-512k",
+        ],
+        mounts=False,
+        timeout=120,
+        log_limit=512 * 1024,
+    )
+    if result.exit_code != 0:
+        raise BioFigureToolError(result.log[-2000:] or "Could not list references.")
+    items = ["SKILL.md"]
+    for line in result.log.splitlines():
+        if not line.startswith("/opt/biofigure/"):
+            continue
+        rel = line[len("/opt/biofigure/") :]
+        if Path(rel).suffix.lower() not in _REFERENCE_EXTS:
+            continue
+        if rel.startswith(_REFERENCE_ROOTS):
+            items.append(rel)
+    items = sorted(set(items))[:1000]
+    listing.write_text("\n".join(items) + "\n", encoding="utf-8")
+    return items

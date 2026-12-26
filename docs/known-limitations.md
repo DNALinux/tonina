@@ -34,6 +34,16 @@ simulated in the UI.
   `backend/apps/runs/seurat_scripts/`. Skill guidance is not proof that a
   tool/image is installed or healthy.
 
+## Authored figures
+- BioFigure-authored figures are a separate, opt-in workflow, not catalog
+  entries. The assistant writes code, but a user must approve the exact sealed
+  revision and visually accept the render before publication. Automated
+  preflight or code-written receipts do not establish scientific correctness.
+- The isolated figure worker needs a pinned multi-arch image digest and
+  rootless Podman. It runs sequentially and keeps pending output in app storage
+  until acceptance; rejected staging output follows the deployment retention
+  policy.
+
 ## Tools and execution
 - **Twelve tools integrated (41 versions):** FastQC, fastp, SPAdes, BWA
   (index/mem), samtools (sort/index), Biopython, pyDOCK, Protein Figure, GEO

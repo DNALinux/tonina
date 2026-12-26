@@ -63,6 +63,20 @@ Runtime Service, MCP server, Hermes and Podman integration, deployment units).
 - Tool containers receive no credentials; the MCP server has no Podman access.
 - `.env` is git-ignored and installed with mode 600.
 
+**Authored BioFigure workflows (opt-in)**
+- These execute user-approved generated plotting code, outside the catalog.
+  Approval is bound to a sealed revision (file, input, image and limit hashes)
+  and visual acceptance is a separate user action required before publication.
+- The worker gets no workspace mount, no network, a read-only root, a
+  read-only input snapshot and only a fresh disposable `/ftmp` output volume.
+  Limits cover CPU, memory, PIDs, wall time, file size/count and total output.
+- Only allowlisted regular PNG/PDF/JSON/YAML/text outputs are imported into app
+  storage; publication copies those files and approved source/provenance after
+  acceptance. Generated receipts are labelled untrusted diagnostics.
+- The assistant can author, validate and submit drafts but cannot approve code,
+  accept an image or call the worker. The feature is disabled by default and
+  requires a pinned image digest.
+
 **S3 FUSE mounts**
 - `rclone mount` runs as the service user and mounts each workspace prefix at
   `s3/`; tool containers receive the mount (not the rclone config). Because
@@ -129,5 +143,7 @@ deploy/install.sh --dry-run --skip-packages --skip-frontend
    must go through nginx/TLS.
 9. **SQLite single-writer.** A single ASGI process and sequential Runtime Service
    are intentional; a hostile authenticated user can still consume resources.
-10. **Image/tool availability.** Only the six catalogued tools are runnable;
-    skill scripts are never executed.
+10. **Image/tool availability.** Catalog operations execute only reviewed image
+    code. The opt-in authored-figure worker executes approved generated code only
+    inside the isolated boundary above; arbitrary unapproved skill/workspace code
+    is never executed.

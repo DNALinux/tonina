@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  FileImage,
   ListChecks,
   LogOut,
   PanelLeftClose,
@@ -135,6 +136,12 @@ export function AppShell({ user }: { user: User }) {
             label="Runs"
             icon={PlayCircle}
             active={location.pathname.startsWith("/runs")}
+          />
+          <HeaderLink
+            to="/figures"
+            label="Figures"
+            icon={FileImage}
+            active={location.pathname.startsWith("/figures")}
           />
         </nav>
 

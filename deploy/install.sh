@@ -175,14 +175,15 @@ if [[ $DRY_RUN -eq 0 ]]; then
 fi
 render_unit "$ROOT/deploy/systemd/dnalinux-web.service" /etc/systemd/system/dnalinux-web.service
 render_unit "$ROOT/deploy/systemd/dnalinux-runtime.service" /etc/systemd/system/dnalinux-runtime.service
+render_unit "$ROOT/deploy/systemd/dnalinux-figures.service" /etc/systemd/system/dnalinux-figures.service
 render_unit "$ROOT/deploy/systemd/dnalinux-s3-mount.service" /etc/systemd/system/dnalinux-s3-mount.service
 render_unit "$ROOT/deploy/systemd/dnalinux-maintenance.service" /etc/systemd/system/dnalinux-maintenance.service
 render_unit "$ROOT/deploy/systemd/dnalinux-maintenance.timer" /etc/systemd/system/dnalinux-maintenance.timer
 
 run systemctl daemon-reload
-run systemctl enable dnalinux-web dnalinux-runtime dnalinux-s3-mount dnalinux-maintenance.timer
+run systemctl enable dnalinux-web dnalinux-runtime dnalinux-figures dnalinux-s3-mount dnalinux-maintenance.timer
 if [[ $NO_START -eq 0 ]]; then
-  run systemctl restart dnalinux-web dnalinux-runtime dnalinux-s3-mount
+  run systemctl restart dnalinux-web dnalinux-runtime dnalinux-figures dnalinux-s3-mount
   run systemctl start dnalinux-maintenance.timer
 fi
 
@@ -219,7 +220,7 @@ Next:
      platform_toolsets.api_server: [dnalinux]; restart the gateway.
   6. Log in at http://$DOMAIN/ (or the configured host).
 
-Services: dnalinux-web, dnalinux-runtime, dnalinux-s3-mount, dnalinux-maintenance.timer, nginx.
-Logs: journalctl -u dnalinux-web -u dnalinux-runtime -f
+Services: dnalinux-web, dnalinux-runtime, dnalinux-figures, dnalinux-s3-mount, dnalinux-maintenance.timer, nginx.
+Logs: journalctl -u dnalinux-web -u dnalinux-runtime -u dnalinux-figures -f
 Backup: deploy/backup.sh
 EOF

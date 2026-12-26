@@ -17,6 +17,10 @@ from django.conf import settings
 
 from apps.chat.models import Conversation
 from apps.files.services import list_directory, write_text_file
+from apps.figures import biofigure as figure_biofigure
+from apps.figures import drafts as figure_drafts
+from apps.figures.config import FigureError
+from apps.figures.models import FigureWorkflow
 from apps.runs.models import AnalysisPlan, AnalysisRun
 from apps.runs.plan_builder import PlanValidationError, create_plan
 from apps.tool_catalog.models import ToolVersion
@@ -466,6 +470,257 @@ def tool_get_skill(args, user, default_workspace_id=None):
     }
 
 
+def _figure_workflow(user, args) -> FigureWorkflow:
+    raw = args.get("workflow_id")
+    if not raw:
+        raise ToolError("workflow_id is required.")
+    try:
+        workflow_id = uuid.UUID(str(raw))
+    except (ValueError, TypeError) as exc:
+        raise ToolError("workflow_id must be a UUID.") from exc
+    workflow = (
+        FigureWorkflow.objects.select_related("workspace")
+        .filter(pk=workflow_id, workspace__owner=user)
+        .first()
+    )
+    if workflow is None:
+        raise ToolError("Figure workflow not found or not authorized.")
+    return workflow
+
+
+def _figure_call(fn):
+    try:
+        return fn()
+    except FigureError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+def tool_search_biofigure_catalog(args, user, default_workspace_id=None):
+    query = str(args.get("query", "")).strip()
+    try:
+        limit = int(args.get("limit", 5))
+    except (TypeError, ValueError) as exc:
+        raise ToolError("limit must be an integer.") from exc
+    return _figure_call(
+        lambda: {
+            "query": query,
+            "result": figure_biofigure.search_catalog(
+                query,
+                figure_type=str(args.get("type", "") or ""),
+                limit=limit,
+            ),
+        }
+    )
+
+
+def tool_list_biofigure_references(args, user, default_workspace_id=None):
+    return _figure_call(
+        lambda: {"files": figure_biofigure.list_references()}
+    )
+
+
+def tool_read_biofigure_reference(args, user, default_workspace_id=None):
+    path = str(args.get("path", "")).strip()
+    return _figure_call(
+        lambda: {
+            "path": path,
+            "content": figure_biofigure.read_reference(path)[:60000],
+        }
+    )
+
+
+def tool_profile_figure_data(args, user, default_workspace_id=None):
+    workspace = _workspace(user, args, default_workspace_id)
+    raw = args.get("file_id")
+    if not raw:
+        raise ToolError("file_id is required.")
+    try:
+        file_uuid = uuid.UUID(str(raw))
+    except (ValueError, TypeError) as exc:
+        raise ToolError("file_id must be a UUID.") from exc
+    result = _figure_call(
+        lambda: figure_biofigure.profile_data(
+            workspace,
+            file_uuid,
+            group=args.get("group") or None,
+            unit=args.get("unit") or None,
+        )
+    )
+    return {"workspace_id": str(workspace.id), "profile": result}
+
+
+def tool_create_figure_workflow(args, user, default_workspace_id=None):
+    workspace = _workspace(user, args, default_workspace_id)
+    conversation = None
+    conversation_id = args.get("conversation_id")
+    if conversation_id:
+        try:
+            conversation_uuid = uuid.UUID(str(conversation_id))
+        except (ValueError, TypeError) as exc:
+            raise ToolError("conversation_id must be a UUID.") from exc
+        conversation = Conversation.objects.filter(
+            pk=conversation_uuid, workspace=workspace
+        ).first()
+        if conversation is None:
+            raise ToolError("Conversation not found or not authorized.")
+    workflow = _figure_call(
+        lambda: figure_drafts.create_workflow(
+            workspace,
+            user,
+            str(args.get("goal", "")),
+            conversation=conversation,
+        )
+    )
+    return {
+        "workflow_id": str(workflow.id),
+        "workspace_id": str(workspace.id),
+        "reply_path": f"/figures?workflow={workflow.id}",
+        "status": workflow.status,
+        "message": (
+            "Draft created. Write request.yaml, design-spec.yaml, and one "
+            "render.R or render.py entrypoint, attach inputs, validate, then "
+            "submit for user code approval. Nothing can run yet."
+        ),
+    }
+
+
+def tool_write_figure_draft_file(args, user, default_workspace_id=None):
+    workflow = _figure_workflow(user, args)
+    path = args.get("path")
+    content = args.get("content")
+    if not isinstance(content, str):
+        raise ToolError("content must be a string.")
+    item = _figure_call(
+        lambda: figure_drafts.write_draft_file(workflow, str(path or ""), content)
+    )
+    return {
+        "workflow_id": str(workflow.id),
+        "path": item.path,
+        "size_bytes": item.size_bytes,
+        "sha256": item.sha256,
+        "status": "draft",
+        "message": "Draft updated; validation was cleared and no code has run.",
+    }
+
+
+def tool_delete_figure_draft_file(args, user, default_workspace_id=None):
+    workflow = _figure_workflow(user, args)
+    _figure_call(
+        lambda: figure_drafts.delete_draft_file(workflow, str(args.get("path", "")))
+    )
+    return {"workflow_id": str(workflow.id), "deleted": True, "status": "draft"}
+
+
+def tool_attach_figure_input(args, user, default_workspace_id=None):
+    workflow = _figure_workflow(user, args)
+    raw = args.get("file_id")
+    if not raw:
+        raise ToolError("file_id is required.")
+    try:
+        file_uuid = uuid.UUID(str(raw))
+    except (ValueError, TypeError) as exc:
+        raise ToolError("file_id must be a UUID.") from exc
+    item = _figure_call(
+        lambda: figure_drafts.attach_input(
+            workflow, file_uuid, role=str(args.get("role", "data") or "data")
+        )
+    )
+    return {
+        "workflow_id": str(workflow.id),
+        "file_id": str(item.file_id),
+        "path": item.path,
+        "role": item.role,
+        "container_path": f"/ftmp/input/{item.path}",
+        "message": (
+            "Input attached as a read-only snapshot for validation and rendering. "
+            "Reference it using container_path inside specs and scripts."
+        ),
+    }
+
+
+def tool_detach_figure_input(args, user, default_workspace_id=None):
+    workflow = _figure_workflow(user, args)
+    raw = args.get("file_id")
+    if not raw:
+        raise ToolError("file_id is required.")
+    try:
+        file_uuid = uuid.UUID(str(raw))
+    except (ValueError, TypeError) as exc:
+        raise ToolError("file_id must be a UUID.") from exc
+    _figure_call(lambda: figure_drafts.detach_input(workflow, file_uuid))
+    return {"workflow_id": str(workflow.id), "detached": True, "status": "draft"}
+
+
+def tool_validate_figure_workflow(args, user, default_workspace_id=None):
+    workflow = _figure_workflow(user, args)
+    result = _figure_call(lambda: figure_biofigure.validate_workflow(workflow))
+    return {
+        "workflow_id": str(workflow.id),
+        "validation": result,
+        "message": (
+            "Trusted BioFigure preparation and Design Spec checks ran. The "
+            "entrypoint was not executed. A passed validation is advisory, not "
+            "a security review."
+        ),
+    }
+
+
+def tool_submit_figure_workflow(args, user, default_workspace_id=None):
+    workflow = _figure_workflow(user, args)
+    revision = _figure_call(lambda: figure_drafts.submit_for_approval(workflow))
+    return {
+        "workflow_id": str(workflow.id),
+        "revision_id": str(revision.id),
+        "revision": revision.number,
+        "status": revision.status,
+        "reply_path": f"/figures?workflow={workflow.id}",
+        "message": (
+            "Revision sealed and awaiting explicit user approval of the exact "
+            "code in the DNALinux UI. You cannot approve or start it."
+        ),
+    }
+
+
+def tool_get_figure_workflow(args, user, default_workspace_id=None):
+    workflow = _figure_workflow(user, args)
+    return {
+        "workflow_id": str(workflow.id),
+        "status": workflow.status,
+        "goal": workflow.goal,
+        "draft_files": [
+            {"path": item.path, "size_bytes": item.size_bytes, "sha256": item.sha256}
+            for item in workflow.draft_files.all()
+        ],
+        "inputs": [
+            {
+                "file_id": str(item.file_id),
+                "path": item.path,
+                "role": item.role,
+                "container_path": f"/ftmp/input/{item.path}",
+            }
+            for item in workflow.inputs.all()
+        ],
+        "last_validation": workflow.last_validation,
+        "revisions": [
+            {
+                "id": str(item.id),
+                "number": item.number,
+                "status": item.status,
+                "approved_at": item.approved_at,
+            }
+            for item in workflow.revisions.all()
+        ],
+        "runs": [
+            {
+                "id": str(item.id),
+                "status": item.status,
+                "error": item.error,
+            }
+            for item in workflow.runs.all()
+        ],
+    }
+
+
 HANDLERS = {
     "list_files": tool_list_files,
     "list_tools": tool_list_tools,
@@ -479,6 +734,18 @@ HANDLERS = {
     "get_artifacts": tool_get_artifacts,
     "list_skills": tool_list_skills,
     "get_skill": tool_get_skill,
+    "search_biofigure_catalog": tool_search_biofigure_catalog,
+    "list_biofigure_references": tool_list_biofigure_references,
+    "read_biofigure_reference": tool_read_biofigure_reference,
+    "profile_figure_data": tool_profile_figure_data,
+    "create_figure_workflow": tool_create_figure_workflow,
+    "write_figure_draft_file": tool_write_figure_draft_file,
+    "delete_figure_draft_file": tool_delete_figure_draft_file,
+    "attach_figure_input": tool_attach_figure_input,
+    "detach_figure_input": tool_detach_figure_input,
+    "validate_figure_workflow": tool_validate_figure_workflow,
+    "submit_figure_workflow": tool_submit_figure_workflow,
+    "get_figure_workflow": tool_get_figure_workflow,
 }
 
 
@@ -691,6 +958,183 @@ TOOL_DEFINITIONS = [
             "additionalProperties": False,
             "required": ["name"],
             "properties": {"name": {"type": "string"}},
+        },
+    },
+    {
+        "name": "search_biofigure_catalog",
+        "description": (
+            "Search the pinned BioFigure figure reference catalog. Read-only; "
+            "runs no generated code."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["query"],
+            "properties": {
+                "query": {"type": "string"},
+                "type": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+            },
+        },
+    },
+    {
+        "name": "list_biofigure_references",
+        "description": (
+            "List allowlisted BioFigure skill references, schemas, and portable "
+            "examples available inside the pinned image."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {},
+        },
+    },
+    {
+        "name": "read_biofigure_reference",
+        "description": (
+            "Read one allowlisted BioFigure reference/schema/example file. "
+            "Guidance only; it does not execute anything."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["path"],
+            "properties": {"path": {"type": "string"}},
+        },
+    },
+    {
+        "name": "profile_figure_data",
+        "description": (
+            "Profile selected workspace tabular data with BioFigure's trusted "
+            "profiler (shape, groups, missing values). Does not choose a chart "
+            "or execute draft code."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["file_id"],
+            "properties": {
+                "workspace_id": _workspace_prop(),
+                "file_id": {"type": "string"},
+                "group": {"type": "string"},
+                "unit": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "create_figure_workflow",
+        "description": (
+            "Create an authored-figure draft in app storage (not the workspace). "
+            "Requires explicit user approval before any generated code can run."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["goal"],
+            "properties": {
+                "workspace_id": _workspace_prop(),
+                "conversation_id": {"type": "string"},
+                "goal": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "write_figure_draft_file",
+        "description": (
+            "Write a text draft file (request.yaml, design-spec.yaml, render.R "
+            "or render.py, or supporting text). Drafts never execute."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["workflow_id", "path", "content"],
+            "properties": {
+                "workflow_id": {"type": "string"},
+                "path": {"type": "string"},
+                "content": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "delete_figure_draft_file",
+        "description": "Delete one file from an editable figure draft.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["workflow_id", "path"],
+            "properties": {
+                "workflow_id": {"type": "string"},
+                "path": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "attach_figure_input",
+        "description": (
+            "Attach a workspace file by file_id as a read-only input snapshot. "
+            "The returned container_path is valid inside validation/render."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["workflow_id", "file_id"],
+            "properties": {
+                "workflow_id": {"type": "string"},
+                "file_id": {"type": "string"},
+                "role": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "detach_figure_input",
+        "description": "Detach an input from an editable figure draft.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["workflow_id", "file_id"],
+            "properties": {
+                "workflow_id": {"type": "string"},
+                "file_id": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "validate_figure_workflow",
+        "description": (
+            "Run trusted BioFigure preparation and Design Spec validation on the "
+            "current draft. The plotting entrypoint is not executed."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["workflow_id"],
+            "properties": {"workflow_id": {"type": "string"}},
+        },
+    },
+    {
+        "name": "submit_figure_workflow",
+        "description": (
+            "Seal the validated draft as an immutable revision for explicit user "
+            "code approval. This never approves or starts a run."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["workflow_id"],
+            "properties": {"workflow_id": {"type": "string"}},
+        },
+    },
+    {
+        "name": "get_figure_workflow",
+        "description": (
+            "Read figure workflow status, draft manifest, validation, revisions "
+            "and runs. Never returns approval/acceptance authority."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["workflow_id"],
+            "properties": {"workflow_id": {"type": "string"}},
         },
     },
 ]

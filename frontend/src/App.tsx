@@ -12,6 +12,7 @@ import { ChatPage } from "./pages/ChatPage";
 import { ToolsPage } from "./pages/ToolsPage";
 import { PlansPage } from "./pages/PlansPage";
 import { RunsPage } from "./pages/RunsPage";
+import { FiguresPage } from "./pages/FiguresPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { Button } from "./components/ui/Button";
 
@@ -70,6 +71,7 @@ function AuthenticatedApp({ user }: { user: User }) {
           <Route path="/tools" element={<ToolsPage />} />
           <Route path="/plans" element={<PlansPage />} />
           <Route path="/runs" element={<RunsPage />} />
+          <Route path="/figures" element={<FiguresPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

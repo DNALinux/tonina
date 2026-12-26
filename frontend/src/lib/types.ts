@@ -371,3 +371,91 @@ export interface S3Status {
   config: S3Settings;
   mounts: S3MountStatus[];
 }
+
+export interface FigureArtifact {
+  path: string;
+  size_bytes: number;
+  sha256: string;
+  format: string;
+  file_url: string;
+}
+
+export interface FigureReview {
+  id: string;
+  verdict: "accepted" | "changes_requested";
+  reviewer_id: string;
+  notes: string;
+  published_paths: string[];
+  created_at: string;
+}
+
+export interface FigureRun {
+  id: string;
+  revision_id: string;
+  status: "queued" | "running" | "review_required" | "failed" | "cancelled";
+  image_digest: string;
+  exit_code: number | null;
+  logs: string;
+  error: string;
+  artifacts: FigureArtifact[];
+  trusted_preflight: Record<string, unknown>;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  review: FigureReview | null;
+}
+
+export interface FigureRevisionFile {
+  path: string;
+  content: string;
+  sha256: string;
+  size_bytes: number;
+}
+
+export interface FigureRevision {
+  id: string;
+  number: number;
+  status: "proposed" | "approved" | "rejected" | "changes_requested" | "superseded";
+  entrypoint: string;
+  interpreter: string;
+  validation: Record<string, unknown>;
+  image: string;
+  limits: Record<string, number>;
+  inputs: { path: string; sha256: string; role: string; container_path: string }[];
+  created_at: string;
+  approved_at: string | null;
+  rejected_at: string | null;
+  rejection_reason: string;
+  files?: FigureRevisionFile[];
+  run: FigureRun | null;
+}
+
+export interface FigureWorkflow {
+  id: string;
+  workspace_id: string;
+  goal: string;
+  status:
+    | "draft"
+    | "awaiting_approval"
+    | "approved"
+    | "running"
+    | "review_required"
+    | "accepted"
+    | "changes_requested"
+    | "failed";
+  last_validation: Record<string, unknown>;
+  last_validated_at: string | null;
+  created_at: string;
+  updated_at: string;
+  inputs: { file_id: string; path: string; role: string; size_bytes: number; container_path: string }[];
+  revisions: FigureRevision[];
+  runs: FigureRun[];
+  draft_files?: FigureRevisionFile[];
+}
+
+export interface FigureStatus {
+  enabled: boolean;
+  image_configured: boolean;
+  generated_code_requires_approval: boolean;
+  generated_code_requires_visual_acceptance: boolean;
+}

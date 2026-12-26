@@ -51,6 +51,11 @@ class PodmanClient:
     def __init__(self, binary: str | None = None):
         self.binary = binary or settings.DNALINUX_PODMAN_BINARY
 
+    @staticmethod
+    def qualify_image_ref(ref: str) -> str:
+        """Public image-reference qualification for isolated job builders."""
+        return _qualify_image_ref(ref)
+
     # --- introspection ----------------------------------------------------
 
     def version(self) -> str:

@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "apps.inference",
     "apps.tool_catalog",
     "apps.runs",
+    "apps.figures",
     "apps.events",
     "apps.runtime_service",
     "apps.system",
@@ -209,6 +210,49 @@ DNALINUX_S3_VFS_CACHE_MAX_SIZE = os.environ.get(
 )
 DNALINUX_S3_MOUNT_POLL_SECONDS = float(
     os.environ.get("DNALINUX_S3_MOUNT_POLL_SECONDS", "2.0")
+)
+
+# --- Authored Figure workflows -------------------------------------------
+# These runs execute generated code only after explicit per-revision approval,
+# so the feature is opt-in. A deployment must pin the image digest.
+DNALINUX_FIGURES_ENABLED = env_bool("DNALINUX_FIGURES_ENABLED", False)
+DNALINUX_FIGURES_IMAGE = os.environ.get("DNALINUX_FIGURES_IMAGE", "dnalinux/biofigure")
+DNALINUX_FIGURES_TAG = os.environ.get("DNALINUX_FIGURES_TAG", "3.9.4-src")
+DNALINUX_FIGURES_DIGEST = os.environ.get("DNALINUX_FIGURES_DIGEST", "")
+DNALINUX_FIGURES_STATE_DIR = Path(
+    os.environ.get(
+        "DNALINUX_FIGURES_STATE_DIR",
+        str(Path.home() / ".local" / "state" / "dnalinux-figures"),
+    )
+).expanduser()
+DNALINUX_FIGURES_POLL_SECONDS = float(
+    os.environ.get("DNALINUX_FIGURES_POLL_SECONDS", "2.0")
+)
+DNALINUX_FIGURES_MAX_DRAFT_FILES = int(
+    os.environ.get("DNALINUX_FIGURES_MAX_DRAFT_FILES", "40")
+)
+DNALINUX_FIGURES_MAX_DRAFT_FILE_BYTES = int(
+    os.environ.get("DNALINUX_FIGURES_MAX_DRAFT_FILE_BYTES", str(256 * 1024))
+)
+DNALINUX_FIGURES_MAX_DRAFT_TOTAL_BYTES = int(
+    os.environ.get("DNALINUX_FIGURES_MAX_DRAFT_TOTAL_BYTES", str(1024 * 1024))
+)
+DNALINUX_FIGURES_MAX_INPUT_BYTES = int(
+    os.environ.get("DNALINUX_FIGURES_MAX_INPUT_BYTES", str(512 * 1024 * 1024))
+)
+DNALINUX_FIGURES_MAX_OUTPUT_BYTES = int(
+    os.environ.get("DNALINUX_FIGURES_MAX_OUTPUT_BYTES", str(512 * 1024 * 1024))
+)
+DNALINUX_FIGURES_MAX_OUTPUT_FILES = int(
+    os.environ.get("DNALINUX_FIGURES_MAX_OUTPUT_FILES", "100")
+)
+DNALINUX_FIGURES_WALL_TIME_SECONDS = int(
+    os.environ.get("DNALINUX_FIGURES_WALL_TIME_SECONDS", "1800")
+)
+DNALINUX_FIGURES_MEMORY_GB = float(os.environ.get("DNALINUX_FIGURES_MEMORY_GB", "6"))
+DNALINUX_FIGURES_CPUS = float(os.environ.get("DNALINUX_FIGURES_CPUS", "2"))
+DNALINUX_FIGURES_PREFLIGHT_TIMEOUT_SECONDS = int(
+    os.environ.get("DNALINUX_FIGURES_PREFLIGHT_TIMEOUT_SECONDS", "120")
 )
 
 # --- MCP agent tools / skills (Phase 4) -----------------------------------

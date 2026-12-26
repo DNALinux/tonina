@@ -78,6 +78,18 @@ def test_initialize_and_tools_list(user):
         "get_artifacts",
         "list_skills",
         "get_skill",
+        "search_biofigure_catalog",
+        "list_biofigure_references",
+        "read_biofigure_reference",
+        "profile_figure_data",
+        "create_figure_workflow",
+        "write_figure_draft_file",
+        "delete_figure_draft_file",
+        "attach_figure_input",
+        "detach_figure_input",
+        "validate_figure_workflow",
+        "submit_figure_workflow",
+        "get_figure_workflow",
     }
 
 

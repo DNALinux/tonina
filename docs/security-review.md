@@ -63,6 +63,16 @@ Runtime Service, MCP server, Hermes and Podman integration, deployment units).
 - Tool containers receive no credentials; the MCP server has no Podman access.
 - `.env` is git-ignored and installed with mode 600.
 
+**Direct URL fetch/download**
+- The assistant can fetch public web pages and download public http(s) files
+  directly into the workspace without a plan or confirmation prompt.
+- Actual TCP peers are checked after connection so private, loopback,
+  link-local, multicast and other non-public addresses cannot be reached even
+  through DNS rebinding; redirects are revalidated and credentials in URLs are
+  refused. Downloads are streamed with a configurable byte cap and saved as
+  untrusted workspace data; fetched text is labelled untrusted and is never
+  executed.
+
 **Authored BioFigure workflows (opt-in)**
 - These execute user-approved generated plotting code, outside the catalog.
   Approval is bound to a sealed revision (file, input, image and limit hashes)

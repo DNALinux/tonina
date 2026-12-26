@@ -44,6 +44,11 @@ simulated in the UI.
   until acceptance; rejected staging output follows the deployment retention
   policy.
 
+- Direct URL downloads are limited to public http(s) destinations without
+  embedded credentials and to `DNALINUX_MAX_DOWNLOAD_BYTES` (default 4 GiB).
+  Private/internal URLs are intentionally blocked, and downloaded files are
+  untrusted data rather than reviewed tool inputs.
+
 ## Tools and execution
 - **Twelve tools integrated (41 versions):** FastQC, fastp, SPAdes, BWA
   (index/mem), samtools (sort/index), Biopython, pyDOCK, Protein Figure, GEO

@@ -71,6 +71,8 @@ def test_initialize_and_tools_list(user):
         "get_tool",
         "read_text_file",
         "write_text_file",
+        "fetch_url_text",
+        "download_url",
         "propose_analysis",
         "start_analysis",
         "get_run_status",

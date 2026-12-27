@@ -9,6 +9,7 @@ import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { Modal } from "../components/ui/Modal";
 import { PageCloseLink } from "../components/PageCloseLink";
 import { DiagnosticsPanel } from "./DiagnosticsPanel";
 import { S3SettingsPanel } from "../components/S3SettingsPanel";
@@ -37,6 +38,7 @@ export function SettingsPage() {
   const [showKey, setShowKey] = useState(false);
   const [modelError, setModelError] = useState<string | null>(null);
   const [modelSaved, setModelSaved] = useState(false);
+  const [anthropicWarningOpen, setAnthropicWarningOpen] = useState(false);
   const theme = useThemeStore((state) => state.theme);
   const setTheme = useThemeStore((state) => state.setTheme);
 
@@ -301,7 +303,13 @@ export function SettingsPage() {
                       </select>
                     </label>
                     <Button
-                      onClick={() => changeModel.mutate()}
+                      onClick={() => {
+                        if (providerChoice === "anthropic") {
+                          setAnthropicWarningOpen(true);
+                        } else {
+                          changeModel.mutate();
+                        }
+                      }}
                       disabled={
                         !modelOptions.data.can_change ||
                         !modelChoice ||
@@ -519,6 +527,43 @@ export function SettingsPage() {
         onCancel={() => setDeleteOpen(false)}
         onConfirm={() => remove.mutate()}
       />
+
+      <Modal
+        open={anthropicWarningOpen}
+        title="Warning: Anthropic Biological Safety Restrictions"
+        onClose={() => setAnthropicWarningOpen(false)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setAnthropicWarningOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                setAnthropicWarningOpen(false);
+                changeModel.mutate();
+              }}
+              disabled={changeModel.isPending}
+            >
+              {changeModel.isPending ? <Spinner /> : null}
+              Accept
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
+          <p>
+            Anthropic enforces strict safety safeguards on biological and life sciences
+            applications. These restrictions may affect legitimate bioinformatics and
+            scientific research tasks, causing requests to be refused, responses to be
+            limited, or workflows to fail.
+          </p>
+          <p>
+            DNALinux cannot override these restrictions or guarantee that Anthropic models
+            will successfully complete biological tasks.
+          </p>
+          <p>If you experience these limitations, consider switching to another AI provider.</p>
+        </div>
+      </Modal>
     </div>
   );
 }

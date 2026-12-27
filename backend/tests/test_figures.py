@@ -272,7 +272,7 @@ def test_worker_marks_success_for_visual_review_not_accepted(
     monkeypatch.setattr(
         worker.biofigure,
         "preflight_files",
-        lambda paths: {"status": "passed", "ok": True, "steps": []},
+        lambda paths, **kwargs: {"status": "passed", "ok": True, "steps": []},
     )
     called = {}
 
@@ -310,7 +310,7 @@ def test_worker_refuses_failed_trusted_preflight(
     monkeypatch.setattr(
         worker.biofigure,
         "preflight_files",
-        lambda paths: {"status": "failed", "ok": False, "steps": []},
+        lambda paths, **kwargs: {"status": "failed", "ok": False, "steps": []},
     )
     monkeypatch.setattr(
         worker.sandbox,
@@ -395,6 +395,57 @@ def test_trusted_validation_does_not_run_entrypoint(
     assert result["status"] == "passed"
     assert all("render.R" not in " ".join(argv) for argv in calls)
     assert len(calls) == 2
+
+
+def test_validation_keeps_preparation_receipt_stable_for_unchanged_request(
+    workspace, user, figure_settings, monkeypatch
+):
+    workflow = drafts.create_workflow(workspace, user, "Stable preparation")
+    drafts.write_draft_file(workflow, "request.yaml", "figure_task: test\n")
+    drafts.write_draft_file(
+        workflow, "design-spec.yaml", "reference_evidence:\n  preparation_id: none\n"
+    )
+    drafts.attach_input(workflow, _csv(workspace).id)
+    counter = {"n": 0}
+
+    def fake_run(argv, **kwargs):
+        paths = kwargs["paths"]
+        if "prepare_figure.py" in argv[1]:
+            counter["n"] += 1
+            receipt = {
+                "status": "PREFLIGHT_COMPLETE",
+                "planning_id": "p" * 64,
+                "invocation_id": f"inv{counter['n']}",
+                "preparation_id": f"{counter['n']:064x}",
+            }
+            out = paths.work / "results" / "preparation.json"
+            out.parent.mkdir(exist_ok=True)
+            out.write_text(__import__("json").dumps(receipt))
+            return sandbox.SandboxResult(exit_code=0, log="prepared")
+        receipt_path = argv[argv.index("--preparation-receipt") + 1]
+        receipt = __import__("json").loads(
+            (paths.work / receipt_path.removeprefix("/ftmp/")).read_text()
+        )
+        spec = (paths.sealed_draft / "design-spec.yaml").read_text()
+        ok = receipt["preparation_id"] in spec
+        return sandbox.SandboxResult(
+            exit_code=0 if ok else 1, log="OK" if ok else "preparation_id mismatch"
+        )
+
+    monkeypatch.setattr(biofigure, "_run", fake_run)
+    first = biofigure.validate_workflow(workflow)
+    assert first["ok"] is False
+    stable_id = first["preparation_id"]
+    assert f"{1:064x}" == stable_id
+    drafts.write_draft_file(
+        workflow,
+        "design-spec.yaml",
+        f"reference_evidence:\n  preparation_id: {stable_id}\n",
+    )
+    second = biofigure.validate_workflow(workflow)
+    assert second["ok"] is True
+    assert second["preparation_id"] == stable_id
+    assert counter["n"] == 2
 
 
 def test_mcp_can_author_and_submit_but_has_no_approval_tool(

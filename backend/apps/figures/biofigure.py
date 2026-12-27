@@ -103,7 +103,41 @@ def _run(
             sandbox.remove_tree(paths.root)
 
 
-def preflight_files(paths: sandbox.SandboxPaths) -> dict:
+def _read_receipt(path: Path) -> dict | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _same_preparation(fresh: dict | None, stored: dict | None) -> bool:
+    """Return True when two receipts came from the same deterministic plan.
+
+    BioFigure assigns each preparation invocation a random invocation_id and
+    derives preparation_id from it, so re-running prepare on an unchanged
+    request yields the same planning_id but a different preparation_id. The
+    receipt bound by the Design Spec must stay stable across validation and the
+    approved worker run; planning_id identifies the deterministic content.
+    """
+    if not isinstance(fresh, dict) or not isinstance(stored, dict):
+        return False
+    planning_id = fresh.get("planning_id")
+    preparation_id = stored.get("preparation_id")
+    return (
+        fresh.get("status") == "PREFLIGHT_COMPLETE"
+        and stored.get("status") == "PREFLIGHT_COMPLETE"
+        and isinstance(planning_id, str)
+        and bool(planning_id)
+        and stored.get("planning_id") == planning_id
+        and isinstance(preparation_id, str)
+        and len(preparation_id) == 64
+    )
+
+
+def preflight_files(
+    paths: sandbox.SandboxPaths, *, preparation_receipt: dict | None = None
+) -> dict:
     """Run trusted preparation/spec checks against an already staged tree."""
     steps = []
     prep = _run(
@@ -116,14 +150,14 @@ def preflight_files(paths: sandbox.SandboxPaths) -> dict:
         ],
         paths=paths,
     )
-    prep_status = ""
-    if prep.exit_code == 0:
-        prep_file = paths.work / "results" / "preparation.json"
-        if prep_file.is_file():
-            try:
-                prep_status = str(json.loads(prep_file.read_text()).get("status", ""))
-            except (OSError, ValueError):
-                prep_status = ""
+    prep_file = paths.work / "results" / "preparation.json"
+    fresh_receipt = _read_receipt(prep_file) if prep.exit_code == 0 else None
+    prep_status = (
+        str(fresh_receipt.get("status", "")) if fresh_receipt is not None else ""
+    )
+    receipt = fresh_receipt
+    if _same_preparation(fresh_receipt, preparation_receipt):
+        receipt = preparation_receipt
     steps.append(
         {
             "name": "prepare",
@@ -135,13 +169,22 @@ def preflight_files(paths: sandbox.SandboxPaths) -> dict:
     )
     validation = None
     if prep.exit_code == 0:
+        receipt_path = prep_file
+        if receipt is not None and receipt is not fresh_receipt:
+            bound = paths.work / "preparation-bound.json"
+            bound.write_text(
+                json.dumps(receipt, ensure_ascii=False, indent=2, sort_keys=True)
+                + "\n",
+                encoding="utf-8",
+            )
+            receipt_path = bound
         validation = _run(
             [
                 "python3",
                 "/opt/biofigure/scripts/validate_design_spec.py",
                 "/ftmp/draft/design-spec.yaml",
                 "--preparation-receipt",
-                "/ftmp/results/preparation.json",
+                "/ftmp/" + receipt_path.relative_to(paths.work).as_posix(),
             ],
             paths=paths,
         )
@@ -160,13 +203,17 @@ def preflight_files(paths: sandbox.SandboxPaths) -> dict:
         and validation is not None
         and validation.exit_code == 0
     )
-    return {
+    result = {
         "status": "passed" if ready else "failed",
         "ok": ready,
         "preparation_status": prep_status,
         "steps": steps,
         "validated_at": timezone.now().isoformat(),
     }
+    if isinstance(receipt, dict):
+        result["preparation_id"] = receipt.get("preparation_id")
+        result["preparation_receipt"] = receipt
+    return result
 
 
 def validate_workflow(workflow: FigureWorkflow) -> dict:
@@ -183,7 +230,13 @@ def validate_workflow(workflow: FigureWorkflow) -> dict:
     try:
         sandbox.stage_draft(paths, draft_snapshot(workflow))
         sandbox.stage_inputs(paths, workflow.workspace, inputs)
-        result = preflight_files(paths)
+        stored = (
+            workflow.preparation_receipt
+            if isinstance(workflow.preparation_receipt, dict)
+            and workflow.preparation_receipt
+            else None
+        )
+        result = preflight_files(paths, preparation_receipt=stored)
     finally:
         sandbox.remove_tree(root)
 
@@ -193,7 +246,12 @@ def validate_workflow(workflow: FigureWorkflow) -> dict:
     }
     workflow.last_validation = result
     workflow.last_validated_at = timezone.now()
-    workflow.save(update_fields=["last_validation", "last_validated_at", "updated_at"])
+    update_fields = ["last_validation", "last_validated_at", "updated_at"]
+    receipt = result.get("preparation_receipt")
+    if isinstance(receipt, dict) and receipt:
+        workflow.preparation_receipt = receipt
+        update_fields.append("preparation_receipt")
+    workflow.save(update_fields=update_fields)
     return result
 
 

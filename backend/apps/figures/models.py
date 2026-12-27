@@ -47,6 +47,7 @@ class FigureWorkflow(models.Model):
     )
     last_validation = models.JSONField(default=dict, blank=True)
     last_validated_at = models.DateTimeField(null=True, blank=True)
+    preparation_receipt = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

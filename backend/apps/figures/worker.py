@@ -113,7 +113,15 @@ def execute_run(run: FigureRun, *, client=None) -> FigureRun:
         run.image_digest = digest
         run.save(update_fields=["image_digest"])
 
-        preflight = biofigure.preflight_files(paths)
+        validation = run.revision.validation
+        stored_receipt = (
+            validation.get("preparation_receipt")
+            if isinstance(validation, dict)
+            else None
+        )
+        preflight = biofigure.preflight_files(
+            paths, preparation_receipt=stored_receipt
+        )
         run.trusted_preflight = preflight
         run.save(update_fields=["trusted_preflight", "updated_at"])
         if not preflight.get("ok"):

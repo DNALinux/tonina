@@ -248,7 +248,7 @@ def search_catalog(query: str, *, figure_type: str = "", limit: int = 5) -> str:
     ):
         raise BioFigureToolError("type is invalid.")
     limit = max(1, min(int(limit), 20))
-    argv = ["biofigure", "find", "--query", query, "--limit", str(limit), "--offline"]
+    argv = ["biofigure", "find", "--query", query, "--limit", str(limit)]
     if figure_type:
         argv.extend(["--type", figure_type])
     result = _run(argv, mounts=False, timeout=120)

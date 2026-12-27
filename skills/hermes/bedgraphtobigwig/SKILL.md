@@ -1,7 +1,7 @@
 ---
 name: bedgraphtobigwig
 description: Convert bedGraph coverage files to binary bigWig format for efficient visualization
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

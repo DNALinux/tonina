@@ -1,7 +1,7 @@
 ---
 name: geo-gsm-download
 description: Download the processed supplementary files of any GEO sample (GSM accession), e.g. 10x scRNA-seq count matrices (features.tsv.gz, barcodes.tsv.gz, matrix.mtx.gz)
-version: 1.1.0
+version: 1.1.1
 platforms: [linux]
 metadata:
   hermes:

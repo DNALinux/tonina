@@ -445,8 +445,8 @@ def test_geo_runtime_downloads_and_validates(workspace, user, monkeypatch):
 
 
 def test_sra_prefetch_and_fasterq_plan(workspace, user):
-    prefetch = tool_version("sra-toolkit", "3.2.1-prefetch")
-    paired = tool_version("sra-toolkit", "3.2.1-fasterq-paired")
+    prefetch = tool_version("sra-toolkit", "3.4.1-prefetch")
+    paired = tool_version("sra-toolkit", "3.4.1-fasterq-paired")
     payload = {
         "goal": "Download and convert a run",
         "steps": [
@@ -490,7 +490,7 @@ def test_sra_prefetch_and_fasterq_plan(workspace, user):
 
 
 def test_sra_invalid_accession_rejected(workspace, user):
-    prefetch = tool_version("sra-toolkit", "3.2.1-prefetch")
+    prefetch = tool_version("sra-toolkit", "3.4.1-prefetch")
     payload = {
         "goal": "Bad accession",
         "steps": [
@@ -526,7 +526,7 @@ def test_runtime_uses_data_mount_and_env_for_seurat(workspace, user):
 
 
 def test_runtime_sra_prefetch_registers_archive(workspace, user):
-    prefetch = tool_version("sra-toolkit", "3.2.1-prefetch")
+    prefetch = tool_version("sra-toolkit", "3.4.1-prefetch")
     payload = {
         "goal": "Prefetch",
         "steps": [

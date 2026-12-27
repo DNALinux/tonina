@@ -1,7 +1,7 @@
 ---
 name: fastp
 description: Ultrafast all-in-one preprocessing and quality control for Illumina short-read FASTQ data
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

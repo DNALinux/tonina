@@ -1,7 +1,7 @@
 ---
 name: seurat-load-qc
 description: Load 10x count matrices into Seurat, apply cell-level QC, and save per-condition QC'd .rds objects (scRNA-seq workflow Actions 1-3); manifest-driven, any files and any conditions; study parameters are confirmed with the user before running
-version: 1.2.0
+version: 1.2.1
 platforms: [linux]
 metadata:
   hermes:

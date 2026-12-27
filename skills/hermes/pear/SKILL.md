@@ -1,7 +1,7 @@
 ---
 name: pear
 description: Merge overlapping paired-end Illumina reads into single assembled sequences
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

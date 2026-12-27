@@ -16,7 +16,7 @@ pytestmark = pytest.mark.django_db
 
 
 def _not_integrated_version():
-    base = tool_version("spades", "4.2.0")
+    base = tool_version("spades", "4.3.0")
     return ToolVersion.objects.create(
         tool=base.tool,
         version="test-not-integrated",
@@ -35,8 +35,8 @@ def _not_integrated_version():
 
 
 def _fastqc_fastp_payload(workspace, f1, f2):
-    fastqc = tool_version("fastqc", "0.12.1")
-    fastp = tool_version("fastp", "1.3.3")
+    fastqc = tool_version("fastqc", "0.13.0")
+    fastp = tool_version("fastp", "1.4.0")
     return {
         "goal": "QC then trim",
         "steps": [
@@ -76,7 +76,7 @@ def test_builds_server_fields_and_outputs(workspace, user):
     assert built["goal"] == "QC then trim"
     assert [step["id"] for step in built["steps"]] == ["s1", "s2"]
     fastqc = built["steps"][0]
-    assert fastqc["display"] == "FastQC 0.12.1"
+    assert fastqc["display"] == "FastQC 0.13.0"
     assert fastqc["image"] == "dnalinux/fastqc"
     assert fastqc["image_digest"].startswith("sha256:")
     assert fastqc["outputs"]["qc_reports"] == [
@@ -123,7 +123,7 @@ def test_unknown_slot_rejected(workspace, user):
         "steps": [
             {
                 "id": "s1",
-                "tool_version_id": str(tool_version("fastqc", "0.12.1").id),
+                "tool_version_id": str(tool_version("fastqc", "0.13.0").id),
                 "inputs": {"bogus": {"file_id": str(f1.id)}},
             }
         ],
@@ -137,7 +137,7 @@ def test_missing_required_slot_rejected(workspace, user):
         "steps": [
             {
                 "id": "s1",
-                "tool_version_id": str(tool_version("fastqc", "0.12.1").id),
+                "tool_version_id": str(tool_version("fastqc", "0.13.0").id),
                 "inputs": {},
             }
         ],
@@ -152,7 +152,7 @@ def test_cardinality_rejected(workspace, user):
         "steps": [
             {
                 "id": "s1",
-                "tool_version_id": str(tool_version("fastp", "1.3.3").id),
+                "tool_version_id": str(tool_version("fastp", "1.4.0").id),
                 "inputs": {
                     "reads_1": [
                         {"file_id": str(f1.id)},
@@ -170,8 +170,8 @@ def test_duplicate_step_id_rejected(workspace, user):
     payload = {
         "goal": "x",
         "steps": [
-            {"id": "s1", "tool_version_id": str(tool_version("fastqc", "0.12.1").id), "inputs": {}},
-            {"id": "s1", "tool_version_id": str(tool_version("fastqc", "0.12.1").id), "inputs": {}},
+            {"id": "s1", "tool_version_id": str(tool_version("fastqc", "0.13.0").id), "inputs": {}},
+            {"id": "s1", "tool_version_id": str(tool_version("fastqc", "0.13.0").id), "inputs": {}},
         ],
     }
     _assert_error(payload, workspace, user, "duplicate_step_id")
@@ -184,12 +184,12 @@ def test_forward_reference_rejected(workspace, user):
         "steps": [
             {
                 "id": "s1",
-                "tool_version_id": str(tool_version("samtools", "1.20-sort").id),
+                "tool_version_id": str(tool_version("samtools", "1.25-sort").id),
                 "inputs": {"alignment": {"from_step": "s2", "output": "sorted_bam"}},
             },
             {
                 "id": "s2",
-                "tool_version_id": str(tool_version("samtools", "1.20-sort").id),
+                "tool_version_id": str(tool_version("samtools", "1.25-sort").id),
                 "inputs": {"alignment": {"file_id": str(f1.id)}},
             },
         ],
@@ -204,7 +204,7 @@ def test_invalid_parameter_rejected(workspace, user):
         "steps": [
             {
                 "id": "s1",
-                "tool_version_id": str(tool_version("fastqc", "0.12.1").id),
+                "tool_version_id": str(tool_version("fastqc", "0.13.0").id),
                 "parameters": {"threads": 99},
                 "inputs": {"reads": [{"file_id": str(f1.id)}]},
             }
@@ -220,7 +220,7 @@ def test_path_hint_mismatch_rejected(workspace, user):
         "steps": [
             {
                 "id": "s1",
-                "tool_version_id": str(tool_version("fastqc", "0.12.1").id),
+                "tool_version_id": str(tool_version("fastqc", "0.13.0").id),
                 "inputs": {"reads": [{"file_id": str(f1.id), "path": "data/wrong.fastq"}]},
             }
         ],
@@ -254,7 +254,7 @@ def test_file_from_another_workspace_rejected(workspace, user):
         "steps": [
             {
                 "id": "s1",
-                "tool_version_id": str(tool_version("fastqc", "0.12.1").id),
+                "tool_version_id": str(tool_version("fastqc", "0.13.0").id),
                 "inputs": {"reads": [{"file_id": str(foreign.id)}]},
             }
         ],
@@ -295,12 +295,12 @@ def test_chained_plan_builds(workspace, user):
         "steps": [
             {
                 "id": "idx",
-                "tool_version_id": str(tool_version("bwa", "0.7.17-index").id),
+                "tool_version_id": str(tool_version("bwa", "0.7.19-index").id),
                 "inputs": {"reference": {"file_id": str(ref.id)}},
             },
             {
                 "id": "mem",
-                "tool_version_id": str(tool_version("bwa", "0.7.17-mem").id),
+                "tool_version_id": str(tool_version("bwa", "0.7.19-mem").id),
                 "parameters": {"threads": 2},
                 "inputs": {
                     "reads_1": {"file_id": str(f1.id)},
@@ -311,12 +311,12 @@ def test_chained_plan_builds(workspace, user):
             },
             {
                 "id": "sort",
-                "tool_version_id": str(tool_version("samtools", "1.20-sort").id),
+                "tool_version_id": str(tool_version("samtools", "1.25-sort").id),
                 "inputs": {"alignment": {"from_step": "mem", "output": "alignment_sam"}},
             },
             {
                 "id": "bai",
-                "tool_version_id": str(tool_version("samtools", "1.20-index").id),
+                "tool_version_id": str(tool_version("samtools", "1.25-index").id),
                 "inputs": {"bam": {"from_step": "sort", "output": "sorted_bam"}},
             },
         ],

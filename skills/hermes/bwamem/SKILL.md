@@ -1,7 +1,7 @@
 ---
 name: bwa-mem
 description: Map Illumina paired-end reads (70-100bp) to reference genomes using BWA-MEM alignment
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

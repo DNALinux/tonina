@@ -1,7 +1,7 @@
 ---
 name: spades
 description: De novo genome assembly from short and long reads for bacteria, small eukaryotes, and metagenomes
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

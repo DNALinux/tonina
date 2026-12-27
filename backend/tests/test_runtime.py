@@ -24,7 +24,7 @@ def _fastqc_plan(workspace, user):
         "steps": [
             {
                 "id": "s1",
-                "tool_version_id": str(tool_version("fastqc", "0.12.1").id),
+                "tool_version_id": str(tool_version("fastqc", "0.13.0").id),
                 "parameters": {"threads": 1},
                 "inputs": {
                     "reads": [{"file_id": str(f1.id)}, {"file_id": str(f2.id)}]
@@ -44,12 +44,12 @@ def _chain_plan(workspace, user):
         "steps": [
             {
                 "id": "idx",
-                "tool_version_id": str(tool_version("bwa", "0.7.17-index").id),
+                "tool_version_id": str(tool_version("bwa", "0.7.19-index").id),
                 "inputs": {"reference": {"file_id": str(ref.id)}},
             },
             {
                 "id": "mem",
-                "tool_version_id": str(tool_version("bwa", "0.7.17-mem").id),
+                "tool_version_id": str(tool_version("bwa", "0.7.19-mem").id),
                 "inputs": {
                     "reads_1": {"file_id": str(f1.id)},
                     "reads_2": {"file_id": str(f2.id)},
@@ -59,12 +59,12 @@ def _chain_plan(workspace, user):
             },
             {
                 "id": "sort",
-                "tool_version_id": str(tool_version("samtools", "1.20-sort").id),
+                "tool_version_id": str(tool_version("samtools", "1.25-sort").id),
                 "inputs": {"alignment": {"from_step": "mem", "output": "alignment_sam"}},
             },
             {
                 "id": "bai",
-                "tool_version_id": str(tool_version("samtools", "1.20-index").id),
+                "tool_version_id": str(tool_version("samtools", "1.25-index").id),
                 "inputs": {"bam": {"from_step": "sort", "output": "sorted_bam"}},
             },
         ],
@@ -103,7 +103,7 @@ def test_executes_and_registers_artifacts(workspace, user):
     assert run.status == AnalysisRun.Status.COMPLETED
     assert run.artifacts.count() == 4
     assert RunArtifact.objects.filter(output_group="qc_reports").count() == 2
-    assert run.provenance["steps"][0]["tool"] == "FastQC 0.12.1"
+    assert run.provenance["steps"][0]["tool"] == "FastQC 0.13.0"
     event_types = set(EventRecord.objects.values_list("type", flat=True))
     assert {"run.started", "run.step.started", "run.step.completed", "run.completed"}.issubset(
         event_types
@@ -165,7 +165,7 @@ def test_chained_gate_blocks_downstream(workspace, user):
     assert mem.status == RunStep.Status.FAILED
     assert "has not completed" in mem.error
     assert run.status == AnalysisRun.Status.FAILED
-    assert not any(call.get("image", "").endswith(":0.7.17-3-deb") for call in fake.runs)
+    assert not any(call.get("image", "").endswith(":0.7.19-src") for call in fake.runs)
 
 
 def test_chained_execution_succeeds(workspace, user):

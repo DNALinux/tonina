@@ -1,7 +1,7 @@
 ---
 name: literature_search
 description: Search and retrieve scientific literature from PubMed, Europe PMC, arXiv, bioRxiv/medRxiv and OpenAlex using the science-api container
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

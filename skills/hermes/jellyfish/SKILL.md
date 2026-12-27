@@ -1,7 +1,7 @@
 ---
 name: jellyfish
 description: Fast, memory-efficient counting of k-mers in DNA sequences
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

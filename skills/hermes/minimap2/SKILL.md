@@ -1,7 +1,7 @@
 ---
 name: minimap2
 description: Align long/short reads or assemblies to a reference genome using minimap2
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

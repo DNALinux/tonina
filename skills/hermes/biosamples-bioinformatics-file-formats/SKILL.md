@@ -1,7 +1,7 @@
 ---
 name: biosamples-bioinformatics-file-formats
 description: Reference corpus of 106 bioinformatics file formats - real sample files, format walkthroughs with gotchas and sources, format detection with confidence, structural validation, and test-fixture export
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

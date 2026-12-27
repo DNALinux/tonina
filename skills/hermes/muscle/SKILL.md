@@ -1,7 +1,7 @@
 ---
 name: muscle
 description: Multiple sequence alignment for protein and nucleotide sequences with high accuracy
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

@@ -1,7 +1,7 @@
 ---
 name: pathway_network
 description: Query curated pathways from Reactome and protein interaction networks from STRING using the science-api container, for pathway membership, interactions and functional enrichment
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

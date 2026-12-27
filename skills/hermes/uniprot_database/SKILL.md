@@ -1,7 +1,7 @@
 ---
 name: uniprot_database
 description: Search and retrieve protein metadata, function, taxonomy and sequences from UniProtKB, UniParc and UniRef using the science-api container
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

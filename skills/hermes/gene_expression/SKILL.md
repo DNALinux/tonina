@@ -1,7 +1,7 @@
 ---
 name: gene_expression
 description: Query tissue expression from GTEx and the Human Protein Atlas using the science-api container, for expression levels, eQTLs, subcellular location and tissue rankings
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

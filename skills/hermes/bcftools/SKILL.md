@@ -1,7 +1,7 @@
 ---
 name: bcftools
 description: Generate pseudo-genome consensus assemblies by applying VCF variants onto a reference genome
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

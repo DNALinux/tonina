@@ -1,7 +1,7 @@
 ---
 name: protein_structure
 description: Search and analyze protein structures from PDB, AlphaFold DB and Foldseek using the science-api container, for experimental structures, predicted models and structural similarity
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

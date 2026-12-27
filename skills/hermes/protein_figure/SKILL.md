@@ -1,7 +1,7 @@
 ---
 name: protein_figure
 description: Publication-ready 3D protein and nucleic-acid structure figures with PyMOL-PUB and PyMOL 2.5.0 - journal layouts, highlights, RMSD overlays, surfaces, active sites, mutation sites, and protein-protein interfaces
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

@@ -1,7 +1,7 @@
 ---
 name: biofigure
 description: Publication-ready figures for biological and multi-omics data with BioFigure 3.9.4 - figure catalog search, R/ggplot2 and ComplexHeatmap rendering, journal layouts, design and statistical gates, and editable code
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

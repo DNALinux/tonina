@@ -1,7 +1,7 @@
 ---
 name: seurat-annotate
 description: Marker-driven cell-type annotation for clustered scRNA-seq data using AddModuleScore (scRNA-seq workflow Action 10); consumes integrated_clustered.rds from seurat-cluster
-version: 1.1.0
+version: 1.1.1
 platforms: [linux]
 metadata:
   hermes:

@@ -1,7 +1,7 @@
 ---
 name: chemical_database
 description: Query small molecules and bioactive compounds from PubChem and ChEMBL using the science-api container, for identifiers, properties, safety data, bioactivity and drug mechanisms
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

@@ -1,7 +1,7 @@
 ---
 name: biopython
 description: Comprehensive Python toolkit for molecular biology - sequence manipulation, file parsing, BLAST, phylogenetics, and structural bioinformatics
-version: 1.1.0
+version: 1.1.1
 platforms: [macos, linux]
 metadata:
   hermes:
@@ -14,7 +14,7 @@ metadata:
 
 > **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.
 
-Biopython is a comprehensive set of freely available Python tools for biological computation: sequence manipulation, file I/O, database access, structural bioinformatics, phylogenetics, and more. Tonina runs it from the `dnalinux/biopython` image, which ships **Biopython 1.88** on **Python 3.13** already installed at `/biopython/bin/python`. There is nothing to `pip install`; invoke that interpreter directly.
+Biopython is a comprehensive set of freely available Python tools for biological computation: sequence manipulation, file I/O, database access, structural bioinformatics, phylogenetics, and more. Tonina runs it from the `dnalinux/biopython` image, which ships **Biopython 1.89** on **Python 3.13** already installed at `/biopython/bin/python`. There is nothing to `pip install`; invoke that interpreter directly.
 
 ## When to Use
 
@@ -373,7 +373,7 @@ The default `gap_score` changed from `0` to `-1`, eliminating trivial tie alignm
 # Test Biopython installation
 podman run --rm dnalinux/biopython /biopython/bin/python -c "from Bio import SeqIO; print('OK')"
 
-# Check version (expect 1.88)
+# Check version (expect 1.89)
 podman run --rm dnalinux/biopython /biopython/bin/python -c "import Bio; print(Bio.__version__)"
 
 # Quick sequence utility check

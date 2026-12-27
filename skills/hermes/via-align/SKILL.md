@@ -1,7 +1,7 @@
 ---
 name: via-align
 description: Pairwise protein structure alignment and fast structural similarity searches across PDB/mmCIF files, folders, and databases
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

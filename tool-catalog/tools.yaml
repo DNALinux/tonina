@@ -1,1860 +1,2260 @@
-catalog_revision: "2026.12.23-1"
+catalog_revision: 2026.12.28-1
 tools:
-  - slug: fastqc
-    name: FastQC
-    category: quality-control
-    description: Quality control reports for raw sequencing reads.
-    versions:
-      - version: "0.12.1"
-        display_name: "FastQC 0.12.1"
-        upstream_version: "0.12.1"
-        image: dnalinux/fastqc
-        tag: "0.12.1"
-        digest: "sha256:b934c897bb20744105827b05b053234875772fb793e5e99a9d30cd9fc35a4f28"
-        adapter: fastqc
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["fastqc", "--version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            threads:
-              type: integer
-              minimum: 1
-              maximum: 8
-              default: 1
-        slots:
-          - name: reads
-            required: true
-            cardinality: many
-            description: FASTQ files to assess.
-        output_groups:
-          - name: qc_reports
-            cardinality: many
-            description: HTML FastQC reports.
-          - name: qc_data
-            cardinality: many
-            description: FastQC data archives.
-
-  - slug: fastp
-    name: fastp
-    category: trimming
-    description: Adapter and quality trimming for paired-end FASTQ.
-    versions:
-      - version: "1.3.3"
-        display_name: "fastp 1.3.3"
-        upstream_version: "1.3.3"
-        image: dnalinux/fastp
-        tag: "1.3.3-conda"
-        digest: "sha256:9eb018f4df49743ab162de5d53a8565426906f7769027c35f29b292a5c52de27"
-        adapter: fastp
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/opt/miniconda3/bin/fastp", "--version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            threads:
-              type: integer
-              minimum: 1
-              maximum: 8
-              default: 1
-            qualified_quality_phred:
-              type: integer
-              minimum: 0
-              maximum: 40
-              default: 20
-            length_required:
-              type: integer
-              minimum: 0
-              maximum: 500
-              default: 30
-        slots:
-          - name: reads_1
-            required: true
-            cardinality: one
-            description: Forward reads.
-          - name: reads_2
-            required: true
-            cardinality: one
-            description: Reverse reads (paired-end only in this MVP).
-        output_groups:
-          - name: read_1_out
-            cardinality: one
-            description: Trimmed forward reads.
-          - name: read_2_out
-            cardinality: one
-            description: Trimmed reverse reads.
-          - name: report
-            cardinality: one
-            description: fastp JSON report.
-          - name: html_report
-            cardinality: one
-            description: fastp HTML report.
-
-  - slug: bwa
-    name: BWA
-    category: alignment
-    description: Burrows-Wheeler alignment; index and mem operations.
-    versions:
-      - version: "0.7.17-index"
-        display_name: "BWA 0.7.17 (index)"
-        upstream_version: "0.7.17"
-        image: dnalinux/bwa
-        tag: "0.7.17-3-deb"
-        digest: "sha256:3c369a8b0d6cbb7698e12fdb8a0d47e1ec2d603266d99f4d4cb44687edfbdb89"
-        adapter: bwa_index
-        support_status: available
-        network: false
-        resources: {memory_gb: 4, cpu: 2, wall_time_seconds: 3600}
-        smoke_command: ["bwa"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties: {}
-        slots:
-          - name: reference
-            required: true
-            cardinality: one
-            description: Reference FASTA.
-        output_groups:
-          - name: bwa_index
-            cardinality: many
-            description: Copied reference and BWA index files.
-      - version: "0.7.17-mem"
-        display_name: "BWA 0.7.17 (mem)"
-        upstream_version: "0.7.17"
-        image: dnalinux/bwa
-        tag: "0.7.17-3-deb"
-        digest: "sha256:3c369a8b0d6cbb7698e12fdb8a0d47e1ec2d603266d99f4d4cb44687edfbdb89"
-        adapter: bwa_mem
-        support_status: available
-        network: false
-        resources: {memory_gb: 4, cpu: 2, wall_time_seconds: 3600}
-        smoke_command: ["bwa"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            threads:
-              type: integer
-              minimum: 1
-              maximum: 16
-              default: 1
-            paired:
-              type: boolean
-              default: true
-        slots:
-          - name: reads_1
-            required: true
-            cardinality: one
-            description: Forward reads.
-          - name: reads_2
-            required: false
-            required_when: {parameter: paired, equals: true}
-            cardinality: one
-            description: Reverse reads when paired.
-          - name: reference
-            required: true
-            cardinality: one
-            description: Reference FASTA (for provenance).
-          - name: bwa_index
-            required: true
-            cardinality: many
-            description: Output group from the BWA index step.
-        output_groups:
-          - name: alignment_sam
-            cardinality: one
-            description: SAM alignment written to results/align.
-
-  - slug: samtools
-    name: samtools
-    category: alignment
-    description: Sort and index SAM/BAM alignments.
-    versions:
-      - version: "1.20-sort"
-        display_name: "samtools 1.20 (sort)"
-        upstream_version: "1.20"
-        image: dnalinux/samtools
-        tag: "1.20-3-deb"
-        digest: "sha256:858f3b6cc92ce6e628392daf751942e4e70d019dda0d9dc19e51c151d23767bc"
-        adapter: samtools_sort
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["samtools", "--version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            threads:
-              type: integer
-              minimum: 1
-              maximum: 8
-              default: 1
-        slots:
-          - name: alignment
-            required: true
-            cardinality: one
-            description: SAM or BAM alignment.
-        output_groups:
-          - name: sorted_bam
-            cardinality: one
-            description: Coordinate-sorted BAM.
-      - version: "1.20-index"
-        display_name: "samtools 1.20 (index)"
-        upstream_version: "1.20"
-        image: dnalinux/samtools
-        tag: "1.20-3-deb"
-        digest: "sha256:858f3b6cc92ce6e628392daf751942e4e70d019dda0d9dc19e51c151d23767bc"
-        adapter: samtools_index
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["samtools", "--version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties: {}
-        slots:
-          - name: bam
-            required: true
-            cardinality: one
-            description: Coordinate-sorted BAM.
-        output_groups:
-          - name: bam_index
-            cardinality: one
-            description: BAM index (.bai).
-
-  - slug: spades
-    name: SPAdes
-    category: assembly
-    description: De novo bacterial genome assembly (not yet integrated).
-    versions:
-      - version: "4.2.0"
-        display_name: "SPAdes 4.2.0"
-        upstream_version: "4.2.0"
-        image: dnalinux/spades
-        tag: "4.2.0-src"
-        digest: "sha256:70fff52e630283cece2d176708ad1741d9b00b81ab0bc3538e07cef33151fa5b"
-        adapter: spades
-        support_status: available
-        network: false
-        resources: {memory_gb: 8, cpu: 4, wall_time_seconds: 14400}
-        smoke_command: ["spades.py", "--version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            threads:
-              type: integer
-              minimum: 1
-              maximum: 8
-              default: 2
-            memory_gb:
-              type: integer
-              minimum: 2
-              maximum: 12
-              default: 8
-        slots:
-          - name: reads_1
-            required: true
-            cardinality: one
-            description: Forward reads.
-          - name: reads_2
-            required: true
-            cardinality: one
-            description: Reverse reads.
-        output_groups:
-          - name: contigs
-            cardinality: one
-            description: Assembled contigs.
-          - name: scaffolds
-            cardinality: one
-            description: Assembled scaffolds.
-
-  - slug: biopython
-    name: Biopython
-    category: sequence-analysis
-    description: Python toolkit for sequence conversion, metrics, translation, alignment, phylogenetics, structures, motifs, restriction analysis, and NCBI access.
-    versions:
-      - version: "1.88"
-        display_name: "Biopython 1.88"
-        upstream_version: "1.88"
-        image: dnalinux/biopython
-        tag: "1.88-pip"
-        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
-        adapter: biopython_stats
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties: {}
-        slots:
-          - name: sequences
-            required: true
-            cardinality: many
-            description: FASTA/FASTQ files (plain or gzip).
-        output_groups:
-          - name: statistics
-            cardinality: one
-            description: Sequence statistics JSON.
-      - version: "1.88-convert"
-        display_name: "Biopython 1.88 (convert)"
-        upstream_version: "1.88"
-        image: dnalinux/biopython
-        tag: "1.88-pip"
-        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
-        adapter: biopython_convert
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            input_format:
-              type: string
-              enum: [auto, fasta, fastq, genbank, embl, clustal, phylip, phylip-relaxed, nexus]
-              default: auto
-            output_format:
-              type: string
-              enum: [fasta, fastq, genbank, embl, clustal, phylip, phylip-relaxed, nexus]
-              default: fasta
-        slots:
-          - name: input
-            required: true
-            cardinality: one
-            description: Sequence or alignment file to convert (FASTA, FASTQ, GenBank, EMBL, Clustal, PHYLIP, or NEXUS, plain or gzip).
-        output_groups:
-          - name: converted
-            cardinality: one
-            description: Converted sequence or alignment file.
-      - version: "1.88-seq-utils"
-        display_name: "Biopython 1.88 (sequence metrics)"
-        upstream_version: "1.88"
-        image: dnalinux/biopython
-        tag: "1.88-pip"
-        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
-        adapter: biopython_seq_utils
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties: {}
-        slots:
-          - name: sequences
-            required: true
-            cardinality: many
-            description: FASTA, FASTQ, GenBank, or EMBL sequence files (plain or gzip).
-        output_groups:
-          - name: metrics
-            cardinality: one
-            description: Per-sequence GC content, molecular weight, and melting temperature JSON.
-      - version: "1.88-translate"
-        display_name: "Biopython 1.88 (translate)"
-        upstream_version: "1.88"
-        image: dnalinux/biopython
-        tag: "1.88-pip"
-        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
-        adapter: biopython_translate
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            table:
-              type: integer
-              minimum: 1
-              maximum: 33
-              default: 1
-            cds:
-              type: boolean
-              default: false
-            to_stop:
-              type: boolean
-              default: false
-        slots:
-          - name: sequences
-            required: true
-            cardinality: many
-            description: Nucleotide sequence files (FASTA, FASTQ, GenBank, or EMBL, plain or gzip).
-        output_groups:
-          - name: proteins
-            cardinality: one
-            description: Translated protein sequences in FASTA format.
-      - version: "1.88-align"
-        display_name: "Biopython 1.88 (pairwise alignment)"
-        upstream_version: "1.88"
-        image: dnalinux/biopython
-        tag: "1.88-pip"
-        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
-        adapter: biopython_align
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            mode:
-              type: string
-              enum: [global, local]
-              default: global
-            match_score:
-              type: number
-              minimum: -100
-              maximum: 100
-              default: 1.0
-            mismatch_score:
-              type: number
-              minimum: -100
-              maximum: 100
-              default: 0.0
-            gap_score:
-              type: number
-              minimum: -100
-              maximum: 100
-              default: -1.0
-        slots:
-          - name: query
-            required: true
-            cardinality: one
-            description: Query sequence file (first record is aligned; FASTA, FASTQ, GenBank, or EMBL, plain or gzip).
-          - name: target
-            required: true
-            cardinality: one
-            description: Target sequence file (first record is aligned; FASTA, FASTQ, GenBank, or EMBL, plain or gzip).
-        output_groups:
-          - name: alignment
-            cardinality: one
-            description: Alignment score and aligned sequences JSON.
-      - version: "1.88-tree"
-        display_name: "Biopython 1.88 (distance tree)"
-        upstream_version: "1.88"
-        image: dnalinux/biopython
-        tag: "1.88-pip"
-        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
-        adapter: biopython_tree
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            input_format:
-              type: string
-              enum: [fasta, clustal, phylip, phylip-relaxed, nexus]
-              default: fasta
-            method:
-              type: string
-              enum: [nj, upgma]
-              default: nj
-            model:
-              type: string
-              enum: [identity, blastn, megablast, trans, blosum62, blastp, dayhoff]
-              default: identity
-        slots:
-          - name: alignment
-            required: true
-            cardinality: one
-            description: Multiple sequence alignment in FASTA, Clustal, PHYLIP, or NEXUS format (plain or gzip).
-        output_groups:
-          - name: tree_newick
-            cardinality: one
-            description: Phylogenetic tree in Newick format.
-          - name: tree_ascii
-            cardinality: one
-            description: ASCII rendering of the phylogenetic tree.
-      - version: "1.88-tree-report"
-        display_name: "Biopython 1.88 (tree report)"
-        upstream_version: "1.88"
-        image: dnalinux/biopython
-        tag: "1.88-pip"
-        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
-        adapter: biopython_tree_report
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            format:
-              type: string
-              enum: [newick, nexus, phyloxml]
-              default: newick
-            taxon_a:
-              type: string
-              minLength: 1
-              maxLength: 200
-            taxon_b:
-              type: string
-              minLength: 1
-              maxLength: 200
-        slots:
-          - name: tree
-            required: true
-            cardinality: one
-            description: Phylogenetic tree file (Newick, NEXUS, or phyloXML, plain or gzip).
-        output_groups:
-          - name: report
-            cardinality: one
-            description: Tree summary JSON with taxa, branch length, and optional tip-to-tip distance.
-      - version: "1.88-pdb"
-        display_name: "Biopython 1.88 (structure report)"
-        upstream_version: "1.88"
-        image: dnalinux/biopython
-        tag: "1.88-pip"
-        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
-        adapter: biopython_pdb
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            chain:
-              type: string
-              pattern: '^[A-Za-z0-9]{1,4}$'
-            residue_a:
-              type: integer
-              minimum: -9999
-              maximum: 99999
-            residue_b:
-              type: integer
-              minimum: -9999
-              maximum: 99999
-        slots:
-          - name: structure
-            required: true
-            cardinality: one
-            description: Protein structure file (.pdb, .ent, .cif, or .mmcif, plain or gzip).
-        output_groups:
-          - name: report
-            cardinality: one
-            description: Structure summary JSON with per-chain counts and optional CA-CA distance.
-      - version: "1.88-restriction"
-        display_name: "Biopython 1.88 (restriction sites)"
-        upstream_version: "1.88"
-        image: dnalinux/biopython
-        tag: "1.88-pip"
-        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
-        adapter: biopython_restriction
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            enzymes:
-              type: string
-              pattern: '^[A-Za-z0-9_]+(?:,[A-Za-z0-9_]+)*$'
-              maxLength: 500
-              default: "EcoRI"
-        slots:
-          - name: sequences
-            required: true
-            cardinality: many
-            description: Nucleotide sequence files (FASTA, FASTQ, GenBank, or EMBL, plain or gzip).
-        output_groups:
-          - name: sites
-            cardinality: one
-            description: Restriction enzyme cut positions JSON.
-      - version: "1.88-motifs"
-        display_name: "Biopython 1.88 (motif analysis)"
-        upstream_version: "1.88"
-        image: dnalinux/biopython
-        tag: "1.88-pip"
-        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
-        adapter: biopython_motifs
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties: {}
-        slots:
-          - name: sequences
-            required: true
-            cardinality: many
-            description: FASTA, FASTQ, GenBank, or EMBL sequence files; each file's records are equal-length motif instances (plain or gzip).
-        output_groups:
-          - name: motifs
-            cardinality: one
-            description: Motif consensus, degenerate consensus, and position counts JSON.
-      - version: "1.88-entrez-search"
-        display_name: "Biopython 1.88 (Entrez search)"
-        upstream_version: "1.88"
-        image: dnalinux/biopython
-        tag: "1.88-pip"
-        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
-        adapter: biopython_entrez_search
-        support_status: available
-        network: true
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          required: [email, term]
-          properties:
-            email:
-              type: string
-              pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
-              maxLength: 254
-              description: Contact email required by NCBI policy.
-            database:
-              type: string
-              enum: [pubmed, nucleotide, protein, gene]
-              default: pubmed
-            term:
-              type: string
-              minLength: 1
-              maxLength: 500
-              description: Entrez search query.
-            retmax:
-              type: integer
-              minimum: 1
-              maximum: 100
-              default: 10
-        slots: []
-        output_groups:
-          - name: results
-            cardinality: one
-            description: Entrez search results JSON (count and ID list).
-      - version: "1.88-entrez-fetch"
-        display_name: "Biopython 1.88 (Entrez fetch)"
-        upstream_version: "1.88"
-        image: dnalinux/biopython
-        tag: "1.88-pip"
-        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
-        adapter: biopython_entrez_fetch
-        support_status: available
-        network: true
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          required: [email, accession]
-          properties:
-            email:
-              type: string
-              pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
-              maxLength: 254
-              description: Contact email required by NCBI policy.
-            database:
-              type: string
-              enum: [nucleotide, protein]
-              default: nucleotide
-            accession:
-              type: string
-              pattern: '^[A-Za-z0-9][A-Za-z0-9_.]{0,62}$'
-              description: NCBI accession or record ID to fetch.
-            output_format:
-              type: string
-              enum: [genbank, fasta]
-              default: genbank
-        slots: []
-        output_groups:
-          - name: record
-            cardinality: one
-            description: Fetched sequence record (GenBank or FASTA).
-      - version: "1.88-blast"
-        display_name: "Biopython 1.88 (BLAST search)"
-        upstream_version: "1.88"
-        image: dnalinux/biopython
-        tag: "1.88-pip"
-        digest: "sha256:0aa7e041901f8278fb2c7750ea6d81c3ecc273ecae66a4a162115b96a9f0c047"
-        adapter: biopython_blast
-        support_status: available
-        network: true
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 3600}
-        smoke_command: ["/biopython/bin/python", "-c", "import Bio; print(Bio.__version__)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          required: [email]
-          properties:
-            email:
-              type: string
-              pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
-              maxLength: 254
-              description: Contact email required by NCBI policy.
-            program:
-              type: string
-              enum: [blastn, blastp, blastx, tblastn, tblastx]
-              default: blastn
-            database:
-              type: string
-              pattern: '^[A-Za-z0-9_]{1,64}$'
-              default: nt
-              description: NCBI BLAST database name (for example nt, nr, refseq_protein, swissprot, pdb).
-            max_hits:
-              type: integer
-              minimum: 1
-              maximum: 50
-              default: 5
-            fetch_hits:
-              type: boolean
-              default: false
-              description: Fetch top-hit FASTA sequences via Entrez and include them in the hits JSON.
-        slots:
-          - name: query
-            required: true
-            cardinality: one
-            description: Query sequence file (first record is searched; FASTA, FASTQ, GenBank, or EMBL, plain or gzip).
-        output_groups:
-          - name: hits
-            cardinality: one
-            description: BLAST hits JSON (accession, title, E-value, bit score, identity, and optional sequences).
-
-  - slug: pydock
-    name: pyDOCK
-    category: molecular-docking
-    description: Molecular docking and virtual screening with pyDOCK (UCSF DOCK 3.8 in Python).
-    versions:
-      - version: "0.9.0-blastermaster"
-        display_name: "pyDOCK 0.9.0 (blastermaster)"
-        upstream_version: "0.9.0"
-        image: dnalinux/pydock
-        tag: "0.9.0-pip"
-        digest: "sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f"
-        adapter: pydock_blastermaster
-        support_status: available
-        network: false
-        resources: {memory_gb: 4, cpu: 2, wall_time_seconds: 5400}
-        smoke_command: ["/pyDOCK/bin/pydock", "--version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            job_name:
-              type: string
-              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$'
-              default: setup
-            clean:
-              type: boolean
-              default: true
-            keep_het:
-              type: string
-              pattern: '^[A-Za-z0-9 ]{0,100}$'
-              default: ""
-        slots:
-          - name: receptor
-            required: true
-            cardinality: one
-            description: Receptor PDB file (.pdb or .ent).
-          - name: ligand
-            required: true
-            cardinality: one
-            description: Co-crystallized crystal ligand PDB file (.pdb or .ent) in the same coordinate frame as the receptor.
-        output_groups:
-          - name: config
-            cardinality: one
-            description: Blastermaster job configuration YAML.
-          - name: dockfiles
-            cardinality: many
-            description: Dockfiles directory contents (INDOCK, settings.yaml, structures, grids, and matching spheres).
-          - name: visualization
-            cardinality: many
-            description: Visualization files (dx maps and PDBs).
-      - version: "0.9.0-ligand-build"
-        display_name: "pyDOCK 0.9.0 (ligand build)"
-        upstream_version: "0.9.0"
-        image: dnalinux/pydock
-        tag: "0.9.0-pip"
-        digest: "sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f"
-        adapter: pydock_ligand_build
-        support_status: available
-        network: false
-        resources: {memory_gb: 4, cpu: 4, wall_time_seconds: 3600}
-        smoke_command: ["/pyDOCK/bin/pydock", "--version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            smiles:
-              type: string
-              minLength: 1
-              maxLength: 2000
-              description: SMILES string to build (use instead of the smiles_file slot).
-            pH:
-              type: number
-              minimum: 0
-              maximum: 14
-              default: 7.4
-            as_is:
-              type: boolean
-              default: false
-            name:
-              type: string
-              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
-              description: Molecule name and output stem for a SMILES string.
-            threads:
-              type: integer
-              minimum: 1
-              maximum: 16
-              default: 1
-        slots:
-          - name: smiles_file
-            required: false
-            cardinality: one
-            description: SMILES file (.smi) with one SMILES and optional name per line (use instead of the smiles parameter).
-        output_groups:
-          - name: ligand_library
-            cardinality: one
-            description: Built DB2 ligand library (.db2.gz).
-      - version: "0.9.0-dock"
-        display_name: "pyDOCK 0.9.0 (dock)"
-        upstream_version: "0.9.0"
-        image: dnalinux/pydock
-        tag: "0.9.0-pip"
-        digest: "sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f"
-        adapter: pydock_dock
-        support_status: available
-        network: false
-        resources: {memory_gb: 4, cpu: 4, wall_time_seconds: 14400}
-        smoke_command: ["/pyDOCK/bin/pydock", "--version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            output_name:
-              type: string
-              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
-              default: docking_output
-            threads:
-              type: integer
-              minimum: 1
-              maximum: 16
-              default: 2
-            engine:
-              type: string
-              enum: [numba, fortran]
-              default: numba
-        slots:
-          - name: dockfiles
-            required: true
-            cardinality: many
-            description: Dockfiles produced by the blastermaster step (must include INDOCK and matching spheres).
-          - name: ligands
-            required: true
-            cardinality: many
-            description: Ligand DB2 files (.db2, .db2.gz, .db2.tgz) or a ZINC bundle list (.txt).
-        output_groups:
-          - name: scores
-            cardinality: one
-            description: Docking scores table (scores.csv.gz).
-          - name: poses
-            cardinality: one
-            description: Docked poses in mol2 format (poses.mol2.gz).
-          - name: progress
-            cardinality: one
-            description: Resume and progress manifest (progress.tsv).
-      - version: "0.9.0-score"
-        display_name: "pyDOCK 0.9.0 (score pose)"
-        upstream_version: "0.9.0"
-        image: dnalinux/pydock
-        tag: "0.9.0-pip"
-        digest: "sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f"
-        adapter: pydock_score
-        support_status: available
-        network: false
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/pyDOCK/bin/pydock", "--version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            output_name:
-              type: string
-              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
-              default: scored_poses
-        slots:
-          - name: dockfiles
-            required: true
-            cardinality: many
-            description: Dockfiles produced by the blastermaster step (must include INDOCK and matching spheres).
-          - name: pose
-            required: true
-            cardinality: one
-            description: Pose file to score (.mol2 or .mol2.gz).
-          - name: db2
-            required: false
-            cardinality: one
-            description: Optional ligand DB2 file matching the pose; if omitted, MolSanitizer builds one from the mol2.
-        output_groups:
-          - name: scores
-            cardinality: one
-            description: Pose scores CSV (name, entry, status, energy terms, total).
-      - version: "0.9.0-zinc-query"
-        display_name: "pyDOCK 0.9.0 (ZINC query)"
-        upstream_version: "0.9.0"
-        image: dnalinux/pydock
-        tag: "0.9.0-pip"
-        digest: "sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f"
-        adapter: pydock_zinc_query
-        support_status: available
-        network: true
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 1800}
-        smoke_command: ["/pyDOCK/bin/pydock", "--version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            in_stock:
-              type: boolean
-              default: true
-            hac_min:
-              type: integer
-              minimum: 1
-              maximum: 100
-            hac_max:
-              type: integer
-              minimum: 1
-              maximum: 100
-            logp_min:
-              type: number
-              minimum: -20
-              maximum: 20
-            logp_max:
-              type: number
-              minimum: -20
-              maximum: 20
-            charge:
-              type: string
-              pattern: '^-?[0-4](?:[ ,]+-?[0-4])*$'
-              maxLength: 100
-            format:
-              type: string
-              enum: [db2, mol2, sdf, pdbqt]
-              default: db2
-            source:
-              type: string
-              enum: [aws, https]
-              default: aws
-            refresh:
-              type: boolean
-              default: false
-        slots: []
-        output_groups:
-          - name: bundles
-            cardinality: one
-            description: Text file of ZINC22 bundle URLs.
-
-  - slug: protein-figure
-    name: Protein Figure
-    category: structural-visualization
-    description: Publication-ready 3D protein and nucleic-acid structure figures with PyMOL-PUB and PyMOL 2.5.0.
-    versions:
-      - version: "1.0.0-render"
-        display_name: "Protein Figure 1.0.0 (render)"
-        upstream_version: "1.0.0"
-        image: dnalinux/protein-figure-skill
-        tag: "a5208c1"
-        digest: "sha256:ca57454c9b8a971d0cbda83bb617c6edbb41c76d13a268cd28f2a341025322c9"
-        adapter: protein_figure_render
-        support_status: available
-        network: false
-        resources: {memory_gb: 4, cpu: 2, wall_time_seconds: 1800}
-        smoke_command: ["protein-figure", "list"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            output_name:
-              type: string
-              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
-              default: structure
-            style:
-              type: string
-              enum: [cartoon, surface, cartoon_surface, sticks, spheres]
-              default: cartoon
-              description: Rendering style for the structure.
-            color_by:
-              type: string
-              enum: [chain, secondary_structure, spectrum, b_factor]
-              default: chain
-              description: Coloring scheme applied to the structure.
-            background:
-              type: string
-              enum: [white, black, transparent]
-              default: white
-            selection:
-              type: string
-              maxLength: 200
-              pattern: '^[A-Za-z0-9 ._+,/():-]*$'
-              default: ""
-              description: Optional PyMOL selection restricting the rendered atoms (for example "chain A" or "resi 10-50").
-            surface_transparency:
-              type: number
-              minimum: 0
-              maximum: 1
-              default: 0.5
-            width:
-              type: integer
-              minimum: 200
-              maximum: 4000
-              default: 1600
-            height:
-              type: integer
-              minimum: 200
-              maximum: 4000
-              default: 1600
-            dpi:
-              type: integer
-              minimum: 72
-              maximum: 600
-              default: 300
-        slots:
-          - name: structure
-            required: true
-            cardinality: one
-            description: Structure file (.pdb, .ent, .cif, or .mmcif).
-        output_groups:
-          - name: figure
-            cardinality: one
-            description: Rendered PNG figure.
-      - version: "1.0.0-highlight"
-        display_name: "Protein Figure 1.0.0 (highlight)"
-        upstream_version: "1.0.0"
-        image: dnalinux/protein-figure-skill
-        tag: "a5208c1"
-        digest: "sha256:ca57454c9b8a971d0cbda83bb617c6edbb41c76d13a268cd28f2a341025322c9"
-        adapter: protein_figure_highlight
-        support_status: available
-        network: false
-        resources: {memory_gb: 4, cpu: 2, wall_time_seconds: 1800}
-        smoke_command: ["protein-figure", "list"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            output_name:
-              type: string
-              pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
-              default: highlight
-            selection:
-              type: string
-              minLength: 1
-              maxLength: 200
-              pattern: '^[A-Za-z0-9 ._+,/():-]+$'
-              description: PyMOL selection to highlight as sticks (for example "chain A and resi 45+67").
-            highlight_color:
-              type: string
-              enum: [red, orange, yellow, green, cyan, blue, magenta, purple, salmon, violet]
-              default: red
-            style:
-              type: string
-              enum: [cartoon, surface, cartoon_surface, sticks, spheres]
-              default: cartoon
-              description: Rendering style for the surrounding structure.
-            color_by:
-              type: string
-              enum: [chain, secondary_structure, gray, spectrum, b_factor]
-              default: chain
-              description: Coloring scheme applied to the surrounding structure.
-            environment_radius:
-              type: number
-              minimum: 0
-              maximum: 20
-              default: 0
-              description: When greater than 0, also show residues within this distance of the highlight as gray sticks.
-            background:
-              type: string
-              enum: [white, black, transparent]
-              default: white
-            surface_transparency:
-              type: number
-              minimum: 0
-              maximum: 1
-              default: 0.5
-            width:
-              type: integer
-              minimum: 200
-              maximum: 4000
-              default: 1600
-            height:
-              type: integer
-              minimum: 200
-              maximum: 4000
-              default: 1600
-            dpi:
-              type: integer
-              minimum: 72
-              maximum: 600
-              default: 300
-        slots:
-          - name: structure
-            required: true
-            cardinality: one
-            description: Structure file (.pdb, .ent, .cif, or .mmcif).
-        output_groups:
-          - name: figure
-            cardinality: one
-            description: Rendered PNG figure with the selected region highlighted.
-
-  - slug: seurat
-    name: Seurat
-    category: single-cell
-    description: scRNA-seq workflow on 10x matrices with Seurat (load/QC through annotation).
-    versions:
-      - version: "1.2.0-load-qc"
-        display_name: "Seurat Load + QC 1.2.0"
-        upstream_version: "1.2.0"
-        image: dnalinux/scrnaseq_r_workflow
-        tag: "1.0.0"
-        digest: "sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9"
-        adapter: seurat_load_qc
-        support_status: available
-        network: false
-        resources: {memory_gb: 8, cpu: 2, wall_time_seconds: 14400}
-        smoke_command: ["Rscript", "-e", "library(Seurat)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            min_cells:
-              type: integer
-              minimum: 0
-              maximum: 100
-              default: 3
-            min_feat:
-              type: integer
-              minimum: 0
-              maximum: 100000
-              default: 500
-            qc_min_genes:
-              type: integer
-              minimum: 0
-              maximum: 100000
-              default: 500
-            qc_max_genes:
-              type: integer
-              minimum: 1
-              maximum: 200000
-              default: 5000
-            qc_max_mito:
-              type: number
-              minimum: 0
-              maximum: 100
-              default: 10
-            mt_pattern:
-              type: string
-              minLength: 1
-              maxLength: 40
-              default: "^MT-"
-        slots:
-          - name: manifest
-            required: true
-            cardinality: one
-            description: TAB-separated samples.tsv with condition, features, barcodes, matrix columns.
-          - name: features
-            required: true
-            cardinality: many
-            description: 10x features.tsv(.gz) files referenced by the manifest.
-          - name: barcodes
-            required: true
-            cardinality: many
-            description: 10x barcodes.tsv(.gz) files referenced by the manifest.
-          - name: matrix
-            required: true
-            cardinality: many
-            description: 10x matrix.mtx(.gz) files referenced by the manifest.
-        output_groups:
-          - name: qc_objects
-            cardinality: many
-            description: One QC'd Seurat .rds per manifest condition.
-          - name: session_info
-            cardinality: one
-            description: R session information for the run.
-      - version: "1.0.0-normalize-hvg"
-        display_name: "Seurat Normalize + HVG 1.0.0"
-        upstream_version: "1.0.0"
-        image: dnalinux/scrnaseq_r_workflow
-        tag: "1.0.0"
-        digest: "sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9"
-        adapter: seurat_normalize_hvg
-        support_status: available
-        network: false
-        resources: {memory_gb: 8, cpu: 2, wall_time_seconds: 14400}
-        smoke_command: ["Rscript", "-e", "library(Seurat)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            norm_method:
-              type: string
-              enum: [LogNormalize, CLR, RC]
-              default: LogNormalize
-            scale_factor:
-              type: number
-              minimum: 1
-              maximum: 1000000
-              default: 10000
-            hvg_method:
-              type: string
-              enum: [vst, mean.var.plot, dispersion]
-              default: vst
-            nfeatures:
-              type: integer
-              minimum: 1
-              maximum: 10000
-              default: 1100
-        slots:
-          - name: manifest
-            required: true
-            cardinality: one
-            description: The same samples.tsv used for load/QC.
-          - name: qc_objects
-            required: true
-            cardinality: many
-            description: QC'd Seurat .rds objects from the load/QC step.
-        output_groups:
-          - name: norm_objects
-            cardinality: many
-            description: One normalized/HVG Seurat .rds per condition.
-          - name: session_info
-            cardinality: one
-            description: R session information for the run.
-      - version: "1.0.0-hvg-report"
-        display_name: "Seurat HVG Report 1.0.0"
-        upstream_version: "1.0.0"
-        image: dnalinux/scrnaseq_r_workflow
-        tag: "1.0.0"
-        digest: "sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9"
-        adapter: seurat_hvg_report
-        support_status: available
-        network: false
-        resources: {memory_gb: 8, cpu: 2, wall_time_seconds: 14400}
-        smoke_command: ["Rscript", "-e", "library(Seurat)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            top_n_labels:
-              type: integer
-              minimum: 1
-              maximum: 100
-              default: 10
-            plot_dpi:
-              type: integer
-              minimum: 30
-              maximum: 600
-              default: 150
-        slots:
-          - name: manifest
-            required: true
-            cardinality: one
-            description: The same samples.tsv used for load/QC.
-          - name: norm_objects
-            required: true
-            cardinality: many
-            description: Normalized/HVG Seurat .rds objects.
-        output_groups:
-          - name: hvg_tables
-            cardinality: many
-            description: One ranked HVG table per condition.
-          - name: hvg_plots
-            cardinality: many
-            description: Variable-feature plots, plain and labeled, per condition.
-          - name: membership
-            cardinality: one
-            description: Cross-condition HVG membership matrix.
-          - name: session_info
-            cardinality: one
-            description: R session information for the run.
-      - version: "1.0.0-integrate-rpca"
-        display_name: "Seurat Integrate (RPCA) 1.0.0"
-        upstream_version: "1.0.0"
-        image: dnalinux/scrnaseq_r_workflow
-        tag: "1.0.0"
-        digest: "sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9"
-        adapter: seurat_integrate_rpca
-        support_status: available
-        network: false
-        resources: {memory_gb: 12, cpu: 4, wall_time_seconds: 21600}
-        smoke_command: ["Rscript", "-e", "library(Seurat)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            nfeatures_int:
-              type: integer
-              minimum: 100
-              maximum: 10000
-              default: 2000
-            npcs:
-              type: integer
-              minimum: 10
-              maximum: 200
-              default: 50
-            rpca_dims:
-              type: string
-              pattern: '^[0-9]+:[0-9]+$'
-              default: "1:30"
-            k_anchor:
-              type: integer
-              minimum: 1
-              maximum: 20
-              default: 5
-            run_integration:
-              type: boolean
-              const: true
-              default: true
-        slots:
-          - name: manifest
-            required: true
-            cardinality: one
-            description: The same samples.tsv used for load/QC.
-          - name: norm_objects
-            required: true
-            cardinality: many
-            description: Normalized/HVG Seurat .rds objects.
-        output_groups:
-          - name: integration_features
-            cardinality: one
-            description: Selected integration features.
-          - name: elbow_plots
-            cardinality: many
-            description: PCA elbow plot per condition.
-          - name: prepped_objects
-            cardinality: many
-            description: Scaled/PCA Seurat .rds per condition.
-          - name: integrated_object
-            cardinality: one
-            description: RPCA-integrated Seurat object.
-          - name: session_info
-            cardinality: one
-            description: R session information for the run.
-      - version: "1.0.0-cluster"
-        display_name: "Seurat Cluster + t-SNE 1.0.0"
-        upstream_version: "1.0.0"
-        image: dnalinux/scrnaseq_r_workflow
-        tag: "1.0.0"
-        digest: "sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9"
-        adapter: seurat_cluster
-        support_status: available
-        network: false
-        resources: {memory_gb: 12, cpu: 4, wall_time_seconds: 21600}
-        smoke_command: ["Rscript", "-e", "library(Seurat)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            npcs:
-              type: integer
-              minimum: 10
-              maximum: 200
-              default: 50
-            cluster_dims:
-              type: string
-              pattern: '^[0-9]+:[0-9]+$'
-              default: "1:35"
-            tsne_dims:
-              type: string
-              pattern: '^[0-9]+:[0-9]+$'
-              default: "1:35"
-            res_grid:
-              type: string
-              pattern: '^[0-9]+(\.[0-9]+)?(,[0-9]+(\.[0-9]+)?)*$'
-              default: "0.2,0.3,0.4,0.6,0.8,1.0"
-            target_clusters:
-              type: integer
-              minimum: 1
-              maximum: 100
-              default: 13
-            tsne_perplexity:
-              type: number
-              minimum: 2
-              maximum: 100
-              default: 30
-        slots:
-          - name: integrated_object
-            required: true
-            cardinality: one
-            description: integrated.rds from the RPCA integration step.
-        output_groups:
-          - name: clustered_object
-            cardinality: one
-            description: Clustered Seurat object with t-SNE.
-          - name: elbow_plot
-            cardinality: one
-            description: PCA elbow plot for the integrated object.
-          - name: tsne_clusters
-            cardinality: one
-            description: t-SNE colored by cluster.
-          - name: tsne_condition
-            cardinality: one
-            description: t-SNE colored by condition.
-          - name: resolution_scan
-            cardinality: one
-            description: Cluster count at each resolution.
-          - name: cluster_sizes
-            cardinality: one
-            description: Final cluster sizes.
-          - name: session_info
-            cardinality: one
-            description: R session information for the run.
-      - version: "1.1.0-annotate"
-        display_name: "Seurat Annotate 1.1.0"
-        upstream_version: "1.1.0"
-        image: dnalinux/scrnaseq_r_workflow
-        tag: "1.0.0"
-        digest: "sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9"
-        adapter: seurat_annotate
-        support_status: available
-        network: false
-        resources: {memory_gb: 8, cpu: 2, wall_time_seconds: 14400}
-        smoke_command: ["Rscript", "-e", "library(Seurat)"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            min_markers:
-              type: integer
-              minimum: 1
-              maximum: 50
-              default: 2
-            nbin:
-              type: integer
-              minimum: 1
-              maximum: 1000
-              default: 24
-            score_seed:
-              type: integer
-              minimum: 0
-              maximum: 2147483647
-              default: 1
-        slots:
-          - name: clustered_object
-            required: true
-            cardinality: one
-            description: integrated_clustered.rds from the cluster step.
-          - name: markers
-            required: true
-            cardinality: one
-            description: TAB-separated markers.tsv with set and gene columns (from the resolved tissue reference panel or a custom panel).
-        output_groups:
-          - name: annotated_object
-            cardinality: one
-            description: Annotated Seurat object.
-          - name: celltype_evidence
-            cardinality: one
-            description: Per-cluster marker evidence table.
-          - name: tsne_celltypes
-            cardinality: one
-            description: t-SNE colored by assigned cell type.
-          - name: session_info
-            cardinality: one
-            description: R session information for the run.
-
-  - slug: sra-toolkit
-    name: SRA Toolkit
-    category: data-acquisition
-    description: Download SRA accessions and convert them to FASTQ (requires network).
-    versions:
-      - version: "3.2.1-prefetch"
-        display_name: "SRA Toolkit Prefetch 3.2.1"
-        upstream_version: "3.2.1"
-        image: dnalinux/sra-toolkit
-        tag: "3.2.1-deb"
-        digest: "sha256:25f636f3e25beb1a573fe1fa41b41616dc0885256022205f45f015c0e2e3bd38"
-        adapter: sra_prefetch
-        support_status: available
-        network: true
-        resources: {memory_gb: 4, cpu: 1, wall_time_seconds: 86400}
-        smoke_command: ["prefetch", "--version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          required: [accession]
-          properties:
-            accession:
-              type: string
-              pattern: '^(SRR|ERR|DRR)[0-9]{5,12}$'
-              description: NCBI SRA run accession.
-        slots: []
-        output_groups:
-          - name: sra_archive
-            cardinality: one
-            description: Downloaded .sra archive with its accession directory.
-      - version: "3.2.1-fasterq-paired"
-        display_name: "SRA Toolkit fasterq-dump (paired) 3.2.1"
-        upstream_version: "3.2.1"
-        image: dnalinux/sra-toolkit
-        tag: "3.2.1-deb"
-        digest: "sha256:25f636f3e25beb1a573fe1fa41b41616dc0885256022205f45f015c0e2e3bd38"
-        adapter: sra_fasterq_paired
-        support_status: available
-        network: true
-        resources: {memory_gb: 8, cpu: 4, wall_time_seconds: 86400}
-        smoke_command: ["fasterq-dump", "--version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          required: [accession]
-          properties:
-            accession:
-              type: string
-              pattern: '^(SRR|ERR|DRR)[0-9]{5,12}$'
-              description: NCBI SRA run accession.
-            threads:
-              type: integer
-              minimum: 1
-              maximum: 16
-              default: 4
-        slots:
-          - name: sra_archive
-            required: false
-            cardinality: one
-            description: Optional local .sra archive from prefetch; omit to download directly.
-        output_groups:
-          - name: fastq_1
-            cardinality: one
-            description: Forward paired-end FASTQ.
-          - name: fastq_2
-            cardinality: one
-            description: Reverse paired-end FASTQ.
-      - version: "3.2.1-fasterq-single"
-        display_name: "SRA Toolkit fasterq-dump (single) 3.2.1"
-        upstream_version: "3.2.1"
-        image: dnalinux/sra-toolkit
-        tag: "3.2.1-deb"
-        digest: "sha256:25f636f3e25beb1a573fe1fa41b41616dc0885256022205f45f015c0e2e3bd38"
-        adapter: sra_fasterq_single
-        support_status: available
-        network: true
-        resources: {memory_gb: 8, cpu: 4, wall_time_seconds: 86400}
-        smoke_command: ["fasterq-dump", "--version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          required: [accession]
-          properties:
-            accession:
-              type: string
-              pattern: '^(SRR|ERR|DRR)[0-9]{5,12}$'
-              description: NCBI SRA run accession.
-            threads:
-              type: integer
-              minimum: 1
-              maximum: 16
-              default: 4
-        slots:
-          - name: sra_archive
-            required: false
-            cardinality: one
-            description: Optional local .sra archive from prefetch; omit to download directly.
-        output_groups:
-          - name: fastq
-            cardinality: one
-            description: Single-end FASTQ.
-
-  - slug: geo
-    name: GEO
-    category: data-acquisition
-    description: Download the processed supplementary .gz files for a GEO sample (GSM).
-    versions:
-      - version: "1.1.0-download"
-        display_name: "GEO Sample Download 1.1.0"
-        upstream_version: "1.1.0"
-        image: python
-        tag: "3.12-slim"
-        digest: "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
-        adapter: geo_download
-        support_status: available
-        network: true
-        resources: {memory_gb: 2, cpu: 1, wall_time_seconds: 21600}
-        smoke_command: ["python", "-c", "print('ok')"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          required: [accession]
-          properties:
-            accession:
-              type: string
-              pattern: '^GSM[0-9]{4,9}$'
-              description: GEO sample accession (GSM...).
-        slots: []
-        output_groups:
-          - name: downloaded_files
-            cardinality: many
-            description: All .gz supplementary files for the sample.
-
-  - slug: via-align
-    name: via-align
-    category: structural-alignment
-    description: Pairwise protein structure alignment and superposition, folder search, and all-against-all structural comparison.
-    versions:
-      - version: "0.3.1-align"
-        display_name: "via-align Pairwise Alignment 0.3.1"
-        upstream_version: "0.3.1"
-        image: dnalinux/via-align
-        tag: "0.3.1-conda"
-        digest: "sha256:656fa47d6f034c2f8957b6226ec9e043062287cbe07c9011bd26e89e7c17f9f8"
-        adapter: via_align
-        support_status: available
-        network: false
-        resources: {memory_gb: 4, cpu: 1, wall_time_seconds: 3600}
-        smoke_command: ["via-align", "version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            query_chain:
-              type: string
-              pattern: '^[A-Za-z0-9]{1,4}$'
-              description: Optional chain identifier selected from the query structure.
-            target_chain:
-              type: string
-              pattern: '^[A-Za-z0-9]{1,4}$'
-              description: Optional chain identifier selected from the target structure.
-            input_kind:
-              type: string
-              enum: [auto, predicted, solved]
-              default: auto
-              description: Structure kind for both inputs; predicted reads pLDDT from the B column.
-            query_kind:
-              type: string
-              enum: [auto, predicted, solved]
-              default: auto
-            target_kind:
-              type: string
-              enum: [auto, predicted, solved]
-              default: auto
-            threads:
-              type: integer
-              minimum: 1
-              maximum: 16
-              default: 1
-        slots:
-          - name: query
-            required: true
-            cardinality: one
-            description: Query protein structure (PDB or mmCIF, plain or .gz).
-          - name: target
-            required: true
-            cardinality: one
-            description: Target protein structure (PDB or mmCIF, plain or .gz).
-        output_groups:
-          - name: alignment_tsv
-            cardinality: one
-            description: Complete tab-separated pairwise alignment results, including aligned sequences and residue pairs.
-      - version: "0.3.1-superpose"
-        display_name: "via-align Pairwise Superposition 0.3.1"
-        upstream_version: "0.3.1"
-        image: dnalinux/via-align
-        tag: "0.3.1-conda"
-        digest: "sha256:656fa47d6f034c2f8957b6226ec9e043062287cbe07c9011bd26e89e7c17f9f8"
-        adapter: via_align_superpose
-        support_status: available
-        network: false
-        resources: {memory_gb: 4, cpu: 1, wall_time_seconds: 3600}
-        smoke_command: ["via-align", "version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            query_chain:
-              type: string
-              pattern: '^[A-Za-z0-9]{1,4}$'
-              description: Optional chain identifier selected from the query structure.
-            target_chain:
-              type: string
-              pattern: '^[A-Za-z0-9]{1,4}$'
-              description: Optional chain identifier selected from the target structure.
-            input_kind:
-              type: string
-              enum: [auto, predicted, solved]
-              default: auto
-              description: Structure kind for both inputs; predicted reads pLDDT from the B column.
-            query_kind:
-              type: string
-              enum: [auto, predicted, solved]
-              default: auto
-            target_kind:
-              type: string
-              enum: [auto, predicted, solved]
-              default: auto
-            threads:
-              type: integer
-              minimum: 1
-              maximum: 16
-              default: 1
-        slots:
-          - name: query
-            required: true
-            cardinality: one
-            description: Query protein structure (PDB or mmCIF, plain or .gz).
-          - name: target
-            required: true
-            cardinality: one
-            description: Target protein structure (PDB or mmCIF, plain or .gz).
-        output_groups:
-          - name: alignment_tsv
-            cardinality: one
-            description: Complete tab-separated alignment and superposition table, including matrix fit columns.
-          - name: superposed_pdb
-            cardinality: one
-            description: Superposed PDB with the query as chain A and target as chain B.
-      - version: "0.3.1-search"
-        display_name: "via-align Folder Search 0.3.1"
-        upstream_version: "0.3.1"
-        image: dnalinux/via-align
-        tag: "0.3.1-conda"
-        digest: "sha256:656fa47d6f034c2f8957b6226ec9e043062287cbe07c9011bd26e89e7c17f9f8"
-        adapter: via_align_search
-        support_status: available
-        network: false
-        resources: {memory_gb: 8, cpu: 2, wall_time_seconds: 7200}
-        smoke_command: ["via-align", "version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            query_chain:
-              type: string
-              pattern: '^[A-Za-z0-9]{1,4}$'
-              description: Optional chain identifier selected from the query structure.
-            input_kind:
-              type: string
-              enum: [auto, predicted, solved]
-              default: auto
-              description: Structure kind for all inputs; predicted reads pLDDT from the B column.
-            query_kind:
-              type: string
-              enum: [auto, predicted, solved]
-              default: auto
-            target_kind:
-              type: string
-              enum: [auto, predicted, solved]
-              default: auto
-            threads:
-              type: integer
-              minimum: 1
-              maximum: 16
-              default: 1
-            min_z:
-              type: string
-              pattern: '^(off|[0-9]+(\.[0-9]+)?)$'
-              default: "4"
-              description: Lowest Z-score kept; use off for no Z filter.
-            min_score:
-              type: number
-              minimum: -1000
-              maximum: 1000
-              description: Lowest search score kept; not allowed with exhaustive.
-            max_hits:
-              type: integer
-              minimum: 0
-              maximum: 100000
-              description: Maximum hits aligned per query (0 means all).
-            sort:
-              type: string
-              enum: [score, z, both]
-              default: both
-            exhaustive:
-              type: boolean
-              default: false
-              description: Align query against every target and rank by Z; slower, Z-only ranking.
-            adjust:
-              type: string
-              enum: ["on", "off"]
-              default: "on"
-        slots:
-          - name: query
-            required: true
-            cardinality: one
-            description: Query protein structure (PDB or mmCIF, plain or .gz).
-          - name: targets
-            required: true
-            cardinality: many
-            description: Target protein structures searched as a folder (PDB or mmCIF, plain or .gz).
-        output_groups:
-          - name: hits_tsv
-            cardinality: one
-            description: Complete tab-separated search hits, ordered by score+z by default.
-      - version: "0.3.1-all-vs-all"
-        display_name: "via-align All-vs-All 0.3.1"
-        upstream_version: "0.3.1"
-        image: dnalinux/via-align
-        tag: "0.3.1-conda"
-        digest: "sha256:656fa47d6f034c2f8957b6226ec9e043062287cbe07c9011bd26e89e7c17f9f8"
-        adapter: via_align_all_vs_all
-        support_status: available
-        network: false
-        resources: {memory_gb: 16, cpu: 4, wall_time_seconds: 14400}
-        smoke_command: ["via-align", "version"]
-        parameters_schema:
-          type: object
-          additionalProperties: false
-          properties:
-            input_kind:
-              type: string
-              enum: [auto, predicted, solved]
-              default: auto
-              description: Structure kind for all inputs; predicted reads pLDDT from the B column.
-            threads:
-              type: integer
-              minimum: 1
-              maximum: 16
-              default: 1
-            min_z:
-              type: string
-              pattern: '^(off|[0-9]+(\.[0-9]+)?)$'
-              default: "4"
-              description: Lowest Z-score kept; use off for no Z filter.
-            min_score:
-              type: number
-              minimum: -1000
-              maximum: 1000
-              description: Lowest search score kept.
-            max_hits:
-              type: integer
-              minimum: 0
-              maximum: 100000
-              description: Maximum hits aligned per query (0 means all).
-            sort:
-              type: string
-              enum: [score, z, both]
-              default: both
-            adjust:
-              type: string
-              enum: ["on", "off"]
-              default: "on"
-        slots:
-          - name: structures
-            required: true
-            cardinality: many
-            description: Protein structures to compare all against all (PDB or mmCIF, plain or .gz).
-        output_groups:
-          - name: hits_tsv
-            cardinality: one
-            description: Complete tab-separated all-against-all comparison table.
+- slug: fastqc
+  name: FastQC
+  category: quality-control
+  description: Quality control reports for raw sequencing reads.
+  versions:
+  - version: 0.13.0
+    display_name: FastQC 0.13.0
+    upstream_version: 0.13.0
+    image: dnalinux/fastqc
+    tag: 0.13.0
+    digest: sha256:f270602636b5845698c45a21ede72d52ce063a34b71fd81d884d8883e155a7c0
+    adapter: fastqc
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - fastqc
+    - --version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        threads:
+          type: integer
+          minimum: 1
+          maximum: 8
+          default: 1
+    slots:
+    - name: reads
+      required: true
+      cardinality: many
+      description: FASTQ files to assess.
+    output_groups:
+    - name: qc_reports
+      cardinality: many
+      description: HTML FastQC reports.
+    - name: qc_data
+      cardinality: many
+      description: FastQC data archives.
+- slug: fastp
+  name: fastp
+  category: trimming
+  description: Adapter and quality trimming for paired-end FASTQ.
+  versions:
+  - version: 1.4.0
+    display_name: fastp 1.4.0
+    upstream_version: 1.4.0
+    image: dnalinux/fastp
+    tag: 1.4.0-conda
+    digest: sha256:cd8ed836dcbffdb4e75ff898a63cda3fdee48fe6fd8495cdf67f1f0df54cc14d
+    adapter: fastp
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /opt/miniconda3/bin/fastp
+    - --version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        threads:
+          type: integer
+          minimum: 1
+          maximum: 8
+          default: 1
+        qualified_quality_phred:
+          type: integer
+          minimum: 0
+          maximum: 40
+          default: 20
+        length_required:
+          type: integer
+          minimum: 0
+          maximum: 500
+          default: 30
+    slots:
+    - name: reads_1
+      required: true
+      cardinality: one
+      description: Forward reads.
+    - name: reads_2
+      required: true
+      cardinality: one
+      description: Reverse reads (paired-end only in this MVP).
+    output_groups:
+    - name: read_1_out
+      cardinality: one
+      description: Trimmed forward reads.
+    - name: read_2_out
+      cardinality: one
+      description: Trimmed reverse reads.
+    - name: report
+      cardinality: one
+      description: fastp JSON report.
+    - name: html_report
+      cardinality: one
+      description: fastp HTML report.
+- slug: bwa
+  name: BWA
+  category: alignment
+  description: Burrows-Wheeler alignment; index and mem operations.
+  versions:
+  - version: 0.7.19-index
+    display_name: BWA 0.7.19 (index)
+    upstream_version: 0.7.19
+    image: dnalinux/bwa
+    tag: 0.7.19-src
+    digest: sha256:2fbf6e465659ae0f13117ba7df637fd6d3ee56c8e440d3f8c3c905ee2809c5cc
+    adapter: bwa_index
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 4
+      cpu: 2
+      wall_time_seconds: 3600
+    smoke_command:
+    - bwa
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties: {}
+    slots:
+    - name: reference
+      required: true
+      cardinality: one
+      description: Reference FASTA.
+    output_groups:
+    - name: bwa_index
+      cardinality: many
+      description: Copied reference and BWA index files.
+  - version: 0.7.19-mem
+    display_name: BWA 0.7.19 (mem)
+    upstream_version: 0.7.19
+    image: dnalinux/bwa
+    tag: 0.7.19-src
+    digest: sha256:2fbf6e465659ae0f13117ba7df637fd6d3ee56c8e440d3f8c3c905ee2809c5cc
+    adapter: bwa_mem
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 4
+      cpu: 2
+      wall_time_seconds: 3600
+    smoke_command:
+    - bwa
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        threads:
+          type: integer
+          minimum: 1
+          maximum: 16
+          default: 1
+        paired:
+          type: boolean
+          default: true
+    slots:
+    - name: reads_1
+      required: true
+      cardinality: one
+      description: Forward reads.
+    - name: reads_2
+      required: false
+      required_when:
+        parameter: paired
+        equals: true
+      cardinality: one
+      description: Reverse reads when paired.
+    - name: reference
+      required: true
+      cardinality: one
+      description: Reference FASTA (for provenance).
+    - name: bwa_index
+      required: true
+      cardinality: many
+      description: Output group from the BWA index step.
+    output_groups:
+    - name: alignment_sam
+      cardinality: one
+      description: SAM alignment written to results/align.
+- slug: samtools
+  name: samtools
+  category: alignment
+  description: Sort and index SAM/BAM alignments.
+  versions:
+  - version: 1.25-sort
+    display_name: samtools 1.25 (sort)
+    upstream_version: '1.25'
+    image: dnalinux/samtools
+    tag: 1.25-src
+    digest: sha256:067e65ea8ad9d8d868b57b28b4efa0f3d0415f04de92bc6f861d4cd4361afa37
+    adapter: samtools_sort
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - samtools
+    - --version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        threads:
+          type: integer
+          minimum: 1
+          maximum: 8
+          default: 1
+    slots:
+    - name: alignment
+      required: true
+      cardinality: one
+      description: SAM or BAM alignment.
+    output_groups:
+    - name: sorted_bam
+      cardinality: one
+      description: Coordinate-sorted BAM.
+  - version: 1.25-index
+    display_name: samtools 1.25 (index)
+    upstream_version: '1.25'
+    image: dnalinux/samtools
+    tag: 1.25-src
+    digest: sha256:067e65ea8ad9d8d868b57b28b4efa0f3d0415f04de92bc6f861d4cd4361afa37
+    adapter: samtools_index
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - samtools
+    - --version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties: {}
+    slots:
+    - name: bam
+      required: true
+      cardinality: one
+      description: Coordinate-sorted BAM.
+    output_groups:
+    - name: bam_index
+      cardinality: one
+      description: BAM index (.bai).
+- slug: spades
+  name: SPAdes
+  category: assembly
+  description: De novo bacterial genome assembly (not yet integrated).
+  versions:
+  - version: 4.3.0
+    display_name: SPAdes 4.3.0
+    upstream_version: 4.3.0
+    image: dnalinux/spades
+    tag: 4.3.0-src
+    digest: sha256:52ee4bc0c1e8f155054fd3a6e5b58ad031a37a900e19ddc8e32d702c093352f8
+    adapter: spades
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 8
+      cpu: 4
+      wall_time_seconds: 14400
+    smoke_command:
+    - spades.py
+    - --version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        threads:
+          type: integer
+          minimum: 1
+          maximum: 8
+          default: 2
+        memory_gb:
+          type: integer
+          minimum: 2
+          maximum: 12
+          default: 8
+    slots:
+    - name: reads_1
+      required: true
+      cardinality: one
+      description: Forward reads.
+    - name: reads_2
+      required: true
+      cardinality: one
+      description: Reverse reads.
+    output_groups:
+    - name: contigs
+      cardinality: one
+      description: Assembled contigs.
+    - name: scaffolds
+      cardinality: one
+      description: Assembled scaffolds.
+- slug: biopython
+  name: Biopython
+  category: sequence-analysis
+  description: Python toolkit for sequence conversion, metrics, translation, alignment,
+    phylogenetics, structures, motifs, restriction analysis, and NCBI access.
+  versions:
+  - version: '1.89'
+    display_name: Biopython 1.89
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_stats
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties: {}
+    slots:
+    - name: sequences
+      required: true
+      cardinality: many
+      description: FASTA/FASTQ files (plain or gzip).
+    output_groups:
+    - name: statistics
+      cardinality: one
+      description: Sequence statistics JSON.
+  - version: 1.89-convert
+    display_name: Biopython 1.89 (convert)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_convert
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        input_format:
+          type: string
+          enum:
+          - auto
+          - fasta
+          - fastq
+          - genbank
+          - embl
+          - clustal
+          - phylip
+          - phylip-relaxed
+          - nexus
+          default: auto
+        output_format:
+          type: string
+          enum:
+          - fasta
+          - fastq
+          - genbank
+          - embl
+          - clustal
+          - phylip
+          - phylip-relaxed
+          - nexus
+          default: fasta
+    slots:
+    - name: input
+      required: true
+      cardinality: one
+      description: Sequence or alignment file to convert (FASTA, FASTQ, GenBank, EMBL,
+        Clustal, PHYLIP, or NEXUS, plain or gzip).
+    output_groups:
+    - name: converted
+      cardinality: one
+      description: Converted sequence or alignment file.
+  - version: 1.89-seq-utils
+    display_name: Biopython 1.89 (sequence metrics)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_seq_utils
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties: {}
+    slots:
+    - name: sequences
+      required: true
+      cardinality: many
+      description: FASTA, FASTQ, GenBank, or EMBL sequence files (plain or gzip).
+    output_groups:
+    - name: metrics
+      cardinality: one
+      description: Per-sequence GC content, molecular weight, and melting temperature
+        JSON.
+  - version: 1.89-translate
+    display_name: Biopython 1.89 (translate)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_translate
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        table:
+          type: integer
+          minimum: 1
+          maximum: 33
+          default: 1
+        cds:
+          type: boolean
+          default: false
+        to_stop:
+          type: boolean
+          default: false
+    slots:
+    - name: sequences
+      required: true
+      cardinality: many
+      description: Nucleotide sequence files (FASTA, FASTQ, GenBank, or EMBL, plain
+        or gzip).
+    output_groups:
+    - name: proteins
+      cardinality: one
+      description: Translated protein sequences in FASTA format.
+  - version: 1.89-align
+    display_name: Biopython 1.89 (pairwise alignment)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_align
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum:
+          - global
+          - local
+          default: global
+        match_score:
+          type: number
+          minimum: -100
+          maximum: 100
+          default: 1.0
+        mismatch_score:
+          type: number
+          minimum: -100
+          maximum: 100
+          default: 0.0
+        gap_score:
+          type: number
+          minimum: -100
+          maximum: 100
+          default: -1.0
+    slots:
+    - name: query
+      required: true
+      cardinality: one
+      description: Query sequence file (first record is aligned; FASTA, FASTQ, GenBank,
+        or EMBL, plain or gzip).
+    - name: target
+      required: true
+      cardinality: one
+      description: Target sequence file (first record is aligned; FASTA, FASTQ, GenBank,
+        or EMBL, plain or gzip).
+    output_groups:
+    - name: alignment
+      cardinality: one
+      description: Alignment score and aligned sequences JSON.
+  - version: 1.89-tree
+    display_name: Biopython 1.89 (distance tree)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_tree
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        input_format:
+          type: string
+          enum:
+          - fasta
+          - clustal
+          - phylip
+          - phylip-relaxed
+          - nexus
+          default: fasta
+        method:
+          type: string
+          enum:
+          - nj
+          - upgma
+          default: nj
+        model:
+          type: string
+          enum:
+          - identity
+          - blastn
+          - megablast
+          - trans
+          - blosum62
+          - blastp
+          - dayhoff
+          default: identity
+    slots:
+    - name: alignment
+      required: true
+      cardinality: one
+      description: Multiple sequence alignment in FASTA, Clustal, PHYLIP, or NEXUS
+        format (plain or gzip).
+    output_groups:
+    - name: tree_newick
+      cardinality: one
+      description: Phylogenetic tree in Newick format.
+    - name: tree_ascii
+      cardinality: one
+      description: ASCII rendering of the phylogenetic tree.
+  - version: 1.89-tree-report
+    display_name: Biopython 1.89 (tree report)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_tree_report
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        format:
+          type: string
+          enum:
+          - newick
+          - nexus
+          - phyloxml
+          default: newick
+        taxon_a:
+          type: string
+          minLength: 1
+          maxLength: 200
+        taxon_b:
+          type: string
+          minLength: 1
+          maxLength: 200
+    slots:
+    - name: tree
+      required: true
+      cardinality: one
+      description: Phylogenetic tree file (Newick, NEXUS, or phyloXML, plain or gzip).
+    output_groups:
+    - name: report
+      cardinality: one
+      description: Tree summary JSON with taxa, branch length, and optional tip-to-tip
+        distance.
+  - version: 1.89-pdb
+    display_name: Biopython 1.89 (structure report)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_pdb
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        chain:
+          type: string
+          pattern: ^[A-Za-z0-9]{1,4}$
+        residue_a:
+          type: integer
+          minimum: -9999
+          maximum: 99999
+        residue_b:
+          type: integer
+          minimum: -9999
+          maximum: 99999
+    slots:
+    - name: structure
+      required: true
+      cardinality: one
+      description: Protein structure file (.pdb, .ent, .cif, or .mmcif, plain or gzip).
+    output_groups:
+    - name: report
+      cardinality: one
+      description: Structure summary JSON with per-chain counts and optional CA-CA
+        distance.
+  - version: 1.89-restriction
+    display_name: Biopython 1.89 (restriction sites)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_restriction
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        enzymes:
+          type: string
+          pattern: ^[A-Za-z0-9_]+(?:,[A-Za-z0-9_]+)*$
+          maxLength: 500
+          default: EcoRI
+    slots:
+    - name: sequences
+      required: true
+      cardinality: many
+      description: Nucleotide sequence files (FASTA, FASTQ, GenBank, or EMBL, plain
+        or gzip).
+    output_groups:
+    - name: sites
+      cardinality: one
+      description: Restriction enzyme cut positions JSON.
+  - version: 1.89-motifs
+    display_name: Biopython 1.89 (motif analysis)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_motifs
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties: {}
+    slots:
+    - name: sequences
+      required: true
+      cardinality: many
+      description: FASTA, FASTQ, GenBank, or EMBL sequence files; each file's records
+        are equal-length motif instances (plain or gzip).
+    output_groups:
+    - name: motifs
+      cardinality: one
+      description: Motif consensus, degenerate consensus, and position counts JSON.
+  - version: 1.89-entrez-search
+    display_name: Biopython 1.89 (Entrez search)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_entrez_search
+    support_status: available
+    network: true
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      - term
+      properties:
+        email:
+          type: string
+          pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+          maxLength: 254
+          description: Contact email required by NCBI policy.
+        database:
+          type: string
+          enum:
+          - pubmed
+          - nucleotide
+          - protein
+          - gene
+          default: pubmed
+        term:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Entrez search query.
+        retmax:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 10
+    slots: []
+    output_groups:
+    - name: results
+      cardinality: one
+      description: Entrez search results JSON (count and ID list).
+  - version: 1.89-entrez-fetch
+    display_name: Biopython 1.89 (Entrez fetch)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_entrez_fetch
+    support_status: available
+    network: true
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      - accession
+      properties:
+        email:
+          type: string
+          pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+          maxLength: 254
+          description: Contact email required by NCBI policy.
+        database:
+          type: string
+          enum:
+          - nucleotide
+          - protein
+          default: nucleotide
+        accession:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.]{0,62}$
+          description: NCBI accession or record ID to fetch.
+        output_format:
+          type: string
+          enum:
+          - genbank
+          - fasta
+          default: genbank
+    slots: []
+    output_groups:
+    - name: record
+      cardinality: one
+      description: Fetched sequence record (GenBank or FASTA).
+  - version: 1.89-blast
+    display_name: Biopython 1.89 (BLAST search)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_blast
+    support_status: available
+    network: true
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 3600
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      properties:
+        email:
+          type: string
+          pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+          maxLength: 254
+          description: Contact email required by NCBI policy.
+        program:
+          type: string
+          enum:
+          - blastn
+          - blastp
+          - blastx
+          - tblastn
+          - tblastx
+          default: blastn
+        database:
+          type: string
+          pattern: ^[A-Za-z0-9_]{1,64}$
+          default: nt
+          description: NCBI BLAST database name (for example nt, nr, refseq_protein,
+            swissprot, pdb).
+        max_hits:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 5
+        fetch_hits:
+          type: boolean
+          default: false
+          description: Fetch top-hit FASTA sequences via Entrez and include them in
+            the hits JSON.
+    slots:
+    - name: query
+      required: true
+      cardinality: one
+      description: Query sequence file (first record is searched; FASTA, FASTQ, GenBank,
+        or EMBL, plain or gzip).
+    output_groups:
+    - name: hits
+      cardinality: one
+      description: BLAST hits JSON (accession, title, E-value, bit score, identity,
+        and optional sequences).
+- slug: pydock
+  name: pyDOCK
+  category: molecular-docking
+  description: Molecular docking and virtual screening with pyDOCK (UCSF DOCK 3.8
+    in Python).
+  versions:
+  - version: 0.9.0-blastermaster
+    display_name: pyDOCK 0.9.0 (blastermaster)
+    upstream_version: 0.9.0
+    image: dnalinux/pydock
+    tag: 0.9.0-pip
+    digest: sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f
+    adapter: pydock_blastermaster
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 4
+      cpu: 2
+      wall_time_seconds: 5400
+    smoke_command:
+    - /pyDOCK/bin/pydock
+    - --version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        job_name:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$
+          default: setup
+        clean:
+          type: boolean
+          default: true
+        keep_het:
+          type: string
+          pattern: ^[A-Za-z0-9 ]{0,100}$
+          default: ''
+    slots:
+    - name: receptor
+      required: true
+      cardinality: one
+      description: Receptor PDB file (.pdb or .ent).
+    - name: ligand
+      required: true
+      cardinality: one
+      description: Co-crystallized crystal ligand PDB file (.pdb or .ent) in the same
+        coordinate frame as the receptor.
+    output_groups:
+    - name: config
+      cardinality: one
+      description: Blastermaster job configuration YAML.
+    - name: dockfiles
+      cardinality: many
+      description: Dockfiles directory contents (INDOCK, settings.yaml, structures,
+        grids, and matching spheres).
+    - name: visualization
+      cardinality: many
+      description: Visualization files (dx maps and PDBs).
+  - version: 0.9.0-ligand-build
+    display_name: pyDOCK 0.9.0 (ligand build)
+    upstream_version: 0.9.0
+    image: dnalinux/pydock
+    tag: 0.9.0-pip
+    digest: sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f
+    adapter: pydock_ligand_build
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 4
+      cpu: 4
+      wall_time_seconds: 3600
+    smoke_command:
+    - /pyDOCK/bin/pydock
+    - --version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        smiles:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: SMILES string to build (use instead of the smiles_file slot).
+        pH:
+          type: number
+          minimum: 0
+          maximum: 14
+          default: 7.4
+        as_is:
+          type: boolean
+          default: false
+        name:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$
+          description: Molecule name and output stem for a SMILES string.
+        threads:
+          type: integer
+          minimum: 1
+          maximum: 16
+          default: 1
+    slots:
+    - name: smiles_file
+      required: false
+      cardinality: one
+      description: SMILES file (.smi) with one SMILES and optional name per line (use
+        instead of the smiles parameter).
+    output_groups:
+    - name: ligand_library
+      cardinality: one
+      description: Built DB2 ligand library (.db2.gz).
+  - version: 0.9.0-dock
+    display_name: pyDOCK 0.9.0 (dock)
+    upstream_version: 0.9.0
+    image: dnalinux/pydock
+    tag: 0.9.0-pip
+    digest: sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f
+    adapter: pydock_dock
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 4
+      cpu: 4
+      wall_time_seconds: 14400
+    smoke_command:
+    - /pyDOCK/bin/pydock
+    - --version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        output_name:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$
+          default: docking_output
+        threads:
+          type: integer
+          minimum: 1
+          maximum: 16
+          default: 2
+        engine:
+          type: string
+          enum:
+          - numba
+          - fortran
+          default: numba
+    slots:
+    - name: dockfiles
+      required: true
+      cardinality: many
+      description: Dockfiles produced by the blastermaster step (must include INDOCK
+        and matching spheres).
+    - name: ligands
+      required: true
+      cardinality: many
+      description: Ligand DB2 files (.db2, .db2.gz, .db2.tgz) or a ZINC bundle list
+        (.txt).
+    output_groups:
+    - name: scores
+      cardinality: one
+      description: Docking scores table (scores.csv.gz).
+    - name: poses
+      cardinality: one
+      description: Docked poses in mol2 format (poses.mol2.gz).
+    - name: progress
+      cardinality: one
+      description: Resume and progress manifest (progress.tsv).
+  - version: 0.9.0-score
+    display_name: pyDOCK 0.9.0 (score pose)
+    upstream_version: 0.9.0
+    image: dnalinux/pydock
+    tag: 0.9.0-pip
+    digest: sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f
+    adapter: pydock_score
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /pyDOCK/bin/pydock
+    - --version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        output_name:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$
+          default: scored_poses
+    slots:
+    - name: dockfiles
+      required: true
+      cardinality: many
+      description: Dockfiles produced by the blastermaster step (must include INDOCK
+        and matching spheres).
+    - name: pose
+      required: true
+      cardinality: one
+      description: Pose file to score (.mol2 or .mol2.gz).
+    - name: db2
+      required: false
+      cardinality: one
+      description: Optional ligand DB2 file matching the pose; if omitted, MolSanitizer
+        builds one from the mol2.
+    output_groups:
+    - name: scores
+      cardinality: one
+      description: Pose scores CSV (name, entry, status, energy terms, total).
+  - version: 0.9.0-zinc-query
+    display_name: pyDOCK 0.9.0 (ZINC query)
+    upstream_version: 0.9.0
+    image: dnalinux/pydock
+    tag: 0.9.0-pip
+    digest: sha256:ce10f68a6bb3c56767356beea7867a084264731a7c17987c4da53098ead79b5f
+    adapter: pydock_zinc_query
+    support_status: available
+    network: true
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /pyDOCK/bin/pydock
+    - --version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        in_stock:
+          type: boolean
+          default: true
+        hac_min:
+          type: integer
+          minimum: 1
+          maximum: 100
+        hac_max:
+          type: integer
+          minimum: 1
+          maximum: 100
+        logp_min:
+          type: number
+          minimum: -20
+          maximum: 20
+        logp_max:
+          type: number
+          minimum: -20
+          maximum: 20
+        charge:
+          type: string
+          pattern: ^-?[0-4](?:[ ,]+-?[0-4])*$
+          maxLength: 100
+        format:
+          type: string
+          enum:
+          - db2
+          - mol2
+          - sdf
+          - pdbqt
+          default: db2
+        source:
+          type: string
+          enum:
+          - aws
+          - https
+          default: aws
+        refresh:
+          type: boolean
+          default: false
+    slots: []
+    output_groups:
+    - name: bundles
+      cardinality: one
+      description: Text file of ZINC22 bundle URLs.
+- slug: protein-figure
+  name: Protein Figure
+  category: structural-visualization
+  description: Publication-ready 3D protein and nucleic-acid structure figures with
+    PyMOL-PUB and PyMOL 2.5.0.
+  versions:
+  - version: 1.0.0-render
+    display_name: Protein Figure 1.0.0 (render)
+    upstream_version: 1.0.0
+    image: dnalinux/protein-figure-skill
+    tag: a5208c1
+    digest: sha256:ca57454c9b8a971d0cbda83bb617c6edbb41c76d13a268cd28f2a341025322c9
+    adapter: protein_figure_render
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 4
+      cpu: 2
+      wall_time_seconds: 1800
+    smoke_command:
+    - protein-figure
+    - list
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        output_name:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$
+          default: structure
+        style:
+          type: string
+          enum:
+          - cartoon
+          - surface
+          - cartoon_surface
+          - sticks
+          - spheres
+          default: cartoon
+          description: Rendering style for the structure.
+        color_by:
+          type: string
+          enum:
+          - chain
+          - secondary_structure
+          - spectrum
+          - b_factor
+          default: chain
+          description: Coloring scheme applied to the structure.
+        background:
+          type: string
+          enum:
+          - white
+          - black
+          - transparent
+          default: white
+        selection:
+          type: string
+          maxLength: 200
+          pattern: ^[A-Za-z0-9 ._+,/():-]*$
+          default: ''
+          description: Optional PyMOL selection restricting the rendered atoms (for
+            example "chain A" or "resi 10-50").
+        surface_transparency:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.5
+        width:
+          type: integer
+          minimum: 200
+          maximum: 4000
+          default: 1600
+        height:
+          type: integer
+          minimum: 200
+          maximum: 4000
+          default: 1600
+        dpi:
+          type: integer
+          minimum: 72
+          maximum: 600
+          default: 300
+    slots:
+    - name: structure
+      required: true
+      cardinality: one
+      description: Structure file (.pdb, .ent, .cif, or .mmcif).
+    output_groups:
+    - name: figure
+      cardinality: one
+      description: Rendered PNG figure.
+  - version: 1.0.0-highlight
+    display_name: Protein Figure 1.0.0 (highlight)
+    upstream_version: 1.0.0
+    image: dnalinux/protein-figure-skill
+    tag: a5208c1
+    digest: sha256:ca57454c9b8a971d0cbda83bb617c6edbb41c76d13a268cd28f2a341025322c9
+    adapter: protein_figure_highlight
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 4
+      cpu: 2
+      wall_time_seconds: 1800
+    smoke_command:
+    - protein-figure
+    - list
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        output_name:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$
+          default: highlight
+        selection:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: ^[A-Za-z0-9 ._+,/():-]+$
+          description: PyMOL selection to highlight as sticks (for example "chain
+            A and resi 45+67").
+        highlight_color:
+          type: string
+          enum:
+          - red
+          - orange
+          - yellow
+          - green
+          - cyan
+          - blue
+          - magenta
+          - purple
+          - salmon
+          - violet
+          default: red
+        style:
+          type: string
+          enum:
+          - cartoon
+          - surface
+          - cartoon_surface
+          - sticks
+          - spheres
+          default: cartoon
+          description: Rendering style for the surrounding structure.
+        color_by:
+          type: string
+          enum:
+          - chain
+          - secondary_structure
+          - gray
+          - spectrum
+          - b_factor
+          default: chain
+          description: Coloring scheme applied to the surrounding structure.
+        environment_radius:
+          type: number
+          minimum: 0
+          maximum: 20
+          default: 0
+          description: When greater than 0, also show residues within this distance
+            of the highlight as gray sticks.
+        background:
+          type: string
+          enum:
+          - white
+          - black
+          - transparent
+          default: white
+        surface_transparency:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.5
+        width:
+          type: integer
+          minimum: 200
+          maximum: 4000
+          default: 1600
+        height:
+          type: integer
+          minimum: 200
+          maximum: 4000
+          default: 1600
+        dpi:
+          type: integer
+          minimum: 72
+          maximum: 600
+          default: 300
+    slots:
+    - name: structure
+      required: true
+      cardinality: one
+      description: Structure file (.pdb, .ent, .cif, or .mmcif).
+    output_groups:
+    - name: figure
+      cardinality: one
+      description: Rendered PNG figure with the selected region highlighted.
+- slug: seurat
+  name: Seurat
+  category: single-cell
+  description: scRNA-seq workflow on 10x matrices with Seurat (load/QC through annotation).
+  versions:
+  - version: 1.2.0-load-qc
+    display_name: Seurat Load + QC 1.2.0
+    upstream_version: 1.2.0
+    image: dnalinux/scrnaseq_r_workflow
+    tag: 1.0.0
+    digest: sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9
+    adapter: seurat_load_qc
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 8
+      cpu: 2
+      wall_time_seconds: 14400
+    smoke_command:
+    - Rscript
+    - -e
+    - library(Seurat)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        min_cells:
+          type: integer
+          minimum: 0
+          maximum: 100
+          default: 3
+        min_feat:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          default: 500
+        qc_min_genes:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          default: 500
+        qc_max_genes:
+          type: integer
+          minimum: 1
+          maximum: 200000
+          default: 5000
+        qc_max_mito:
+          type: number
+          minimum: 0
+          maximum: 100
+          default: 10
+        mt_pattern:
+          type: string
+          minLength: 1
+          maxLength: 40
+          default: ^MT-
+    slots:
+    - name: manifest
+      required: true
+      cardinality: one
+      description: TAB-separated samples.tsv with condition, features, barcodes, matrix
+        columns.
+    - name: features
+      required: true
+      cardinality: many
+      description: 10x features.tsv(.gz) files referenced by the manifest.
+    - name: barcodes
+      required: true
+      cardinality: many
+      description: 10x barcodes.tsv(.gz) files referenced by the manifest.
+    - name: matrix
+      required: true
+      cardinality: many
+      description: 10x matrix.mtx(.gz) files referenced by the manifest.
+    output_groups:
+    - name: qc_objects
+      cardinality: many
+      description: One QC'd Seurat .rds per manifest condition.
+    - name: session_info
+      cardinality: one
+      description: R session information for the run.
+  - version: 1.0.0-normalize-hvg
+    display_name: Seurat Normalize + HVG 1.0.0
+    upstream_version: 1.0.0
+    image: dnalinux/scrnaseq_r_workflow
+    tag: 1.0.0
+    digest: sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9
+    adapter: seurat_normalize_hvg
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 8
+      cpu: 2
+      wall_time_seconds: 14400
+    smoke_command:
+    - Rscript
+    - -e
+    - library(Seurat)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        norm_method:
+          type: string
+          enum:
+          - LogNormalize
+          - CLR
+          - RC
+          default: LogNormalize
+        scale_factor:
+          type: number
+          minimum: 1
+          maximum: 1000000
+          default: 10000
+        hvg_method:
+          type: string
+          enum:
+          - vst
+          - mean.var.plot
+          - dispersion
+          default: vst
+        nfeatures:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          default: 1100
+    slots:
+    - name: manifest
+      required: true
+      cardinality: one
+      description: The same samples.tsv used for load/QC.
+    - name: qc_objects
+      required: true
+      cardinality: many
+      description: QC'd Seurat .rds objects from the load/QC step.
+    output_groups:
+    - name: norm_objects
+      cardinality: many
+      description: One normalized/HVG Seurat .rds per condition.
+    - name: session_info
+      cardinality: one
+      description: R session information for the run.
+  - version: 1.0.0-hvg-report
+    display_name: Seurat HVG Report 1.0.0
+    upstream_version: 1.0.0
+    image: dnalinux/scrnaseq_r_workflow
+    tag: 1.0.0
+    digest: sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9
+    adapter: seurat_hvg_report
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 8
+      cpu: 2
+      wall_time_seconds: 14400
+    smoke_command:
+    - Rscript
+    - -e
+    - library(Seurat)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        top_n_labels:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 10
+        plot_dpi:
+          type: integer
+          minimum: 30
+          maximum: 600
+          default: 150
+    slots:
+    - name: manifest
+      required: true
+      cardinality: one
+      description: The same samples.tsv used for load/QC.
+    - name: norm_objects
+      required: true
+      cardinality: many
+      description: Normalized/HVG Seurat .rds objects.
+    output_groups:
+    - name: hvg_tables
+      cardinality: many
+      description: One ranked HVG table per condition.
+    - name: hvg_plots
+      cardinality: many
+      description: Variable-feature plots, plain and labeled, per condition.
+    - name: membership
+      cardinality: one
+      description: Cross-condition HVG membership matrix.
+    - name: session_info
+      cardinality: one
+      description: R session information for the run.
+  - version: 1.0.0-integrate-rpca
+    display_name: Seurat Integrate (RPCA) 1.0.0
+    upstream_version: 1.0.0
+    image: dnalinux/scrnaseq_r_workflow
+    tag: 1.0.0
+    digest: sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9
+    adapter: seurat_integrate_rpca
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 12
+      cpu: 4
+      wall_time_seconds: 21600
+    smoke_command:
+    - Rscript
+    - -e
+    - library(Seurat)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        nfeatures_int:
+          type: integer
+          minimum: 100
+          maximum: 10000
+          default: 2000
+        npcs:
+          type: integer
+          minimum: 10
+          maximum: 200
+          default: 50
+        rpca_dims:
+          type: string
+          pattern: ^[0-9]+:[0-9]+$
+          default: '1:30'
+        k_anchor:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 5
+        run_integration:
+          type: boolean
+          const: true
+          default: true
+    slots:
+    - name: manifest
+      required: true
+      cardinality: one
+      description: The same samples.tsv used for load/QC.
+    - name: norm_objects
+      required: true
+      cardinality: many
+      description: Normalized/HVG Seurat .rds objects.
+    output_groups:
+    - name: integration_features
+      cardinality: one
+      description: Selected integration features.
+    - name: elbow_plots
+      cardinality: many
+      description: PCA elbow plot per condition.
+    - name: prepped_objects
+      cardinality: many
+      description: Scaled/PCA Seurat .rds per condition.
+    - name: integrated_object
+      cardinality: one
+      description: RPCA-integrated Seurat object.
+    - name: session_info
+      cardinality: one
+      description: R session information for the run.
+  - version: 1.0.0-cluster
+    display_name: Seurat Cluster + t-SNE 1.0.0
+    upstream_version: 1.0.0
+    image: dnalinux/scrnaseq_r_workflow
+    tag: 1.0.0
+    digest: sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9
+    adapter: seurat_cluster
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 12
+      cpu: 4
+      wall_time_seconds: 21600
+    smoke_command:
+    - Rscript
+    - -e
+    - library(Seurat)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        npcs:
+          type: integer
+          minimum: 10
+          maximum: 200
+          default: 50
+        cluster_dims:
+          type: string
+          pattern: ^[0-9]+:[0-9]+$
+          default: '1:35'
+        tsne_dims:
+          type: string
+          pattern: ^[0-9]+:[0-9]+$
+          default: '1:35'
+        res_grid:
+          type: string
+          pattern: ^[0-9]+(\.[0-9]+)?(,[0-9]+(\.[0-9]+)?)*$
+          default: 0.2,0.3,0.4,0.6,0.8,1.0
+        target_clusters:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 13
+        tsne_perplexity:
+          type: number
+          minimum: 2
+          maximum: 100
+          default: 30
+    slots:
+    - name: integrated_object
+      required: true
+      cardinality: one
+      description: integrated.rds from the RPCA integration step.
+    output_groups:
+    - name: clustered_object
+      cardinality: one
+      description: Clustered Seurat object with t-SNE.
+    - name: elbow_plot
+      cardinality: one
+      description: PCA elbow plot for the integrated object.
+    - name: tsne_clusters
+      cardinality: one
+      description: t-SNE colored by cluster.
+    - name: tsne_condition
+      cardinality: one
+      description: t-SNE colored by condition.
+    - name: resolution_scan
+      cardinality: one
+      description: Cluster count at each resolution.
+    - name: cluster_sizes
+      cardinality: one
+      description: Final cluster sizes.
+    - name: session_info
+      cardinality: one
+      description: R session information for the run.
+  - version: 1.1.0-annotate
+    display_name: Seurat Annotate 1.1.0
+    upstream_version: 1.1.0
+    image: dnalinux/scrnaseq_r_workflow
+    tag: 1.0.0
+    digest: sha256:7789d73c1ec4b3bdf3a105d4b713294fe472cf48584232a6146c8c567336bed9
+    adapter: seurat_annotate
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 8
+      cpu: 2
+      wall_time_seconds: 14400
+    smoke_command:
+    - Rscript
+    - -e
+    - library(Seurat)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        min_markers:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 2
+        nbin:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          default: 24
+        score_seed:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          default: 1
+    slots:
+    - name: clustered_object
+      required: true
+      cardinality: one
+      description: integrated_clustered.rds from the cluster step.
+    - name: markers
+      required: true
+      cardinality: one
+      description: TAB-separated markers.tsv with set and gene columns (from the resolved
+        tissue reference panel or a custom panel).
+    output_groups:
+    - name: annotated_object
+      cardinality: one
+      description: Annotated Seurat object.
+    - name: celltype_evidence
+      cardinality: one
+      description: Per-cluster marker evidence table.
+    - name: tsne_celltypes
+      cardinality: one
+      description: t-SNE colored by assigned cell type.
+    - name: session_info
+      cardinality: one
+      description: R session information for the run.
+- slug: sra-toolkit
+  name: SRA Toolkit
+  category: data-acquisition
+  description: Download SRA accessions and convert them to FASTQ (requires network).
+  versions:
+  - version: 3.4.1-prefetch
+    display_name: SRA Toolkit Prefetch 3.4.1
+    upstream_version: 3.4.1
+    image: dnalinux/sra-toolkit
+    tag: 3.4.1-bin
+    digest: sha256:13fc5b2cd59c68b3b380a97709579003d6c0440cc1171bc472e7d59256568bbb
+    adapter: sra_prefetch
+    support_status: available
+    network: true
+    resources:
+      memory_gb: 4
+      cpu: 1
+      wall_time_seconds: 86400
+    smoke_command:
+    - prefetch
+    - --version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      required:
+      - accession
+      properties:
+        accession:
+          type: string
+          pattern: ^(SRR|ERR|DRR)[0-9]{5,12}$
+          description: NCBI SRA run accession.
+    slots: []
+    output_groups:
+    - name: sra_archive
+      cardinality: one
+      description: Downloaded .sra archive with its accession directory.
+  - version: 3.4.1-fasterq-paired
+    display_name: SRA Toolkit fasterq-dump (paired) 3.4.1
+    upstream_version: 3.4.1
+    image: dnalinux/sra-toolkit
+    tag: 3.4.1-bin
+    digest: sha256:13fc5b2cd59c68b3b380a97709579003d6c0440cc1171bc472e7d59256568bbb
+    adapter: sra_fasterq_paired
+    support_status: available
+    network: true
+    resources:
+      memory_gb: 8
+      cpu: 4
+      wall_time_seconds: 86400
+    smoke_command:
+    - fasterq-dump
+    - --version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      required:
+      - accession
+      properties:
+        accession:
+          type: string
+          pattern: ^(SRR|ERR|DRR)[0-9]{5,12}$
+          description: NCBI SRA run accession.
+        threads:
+          type: integer
+          minimum: 1
+          maximum: 16
+          default: 4
+    slots:
+    - name: sra_archive
+      required: false
+      cardinality: one
+      description: Optional local .sra archive from prefetch; omit to download directly.
+    output_groups:
+    - name: fastq_1
+      cardinality: one
+      description: Forward paired-end FASTQ.
+    - name: fastq_2
+      cardinality: one
+      description: Reverse paired-end FASTQ.
+  - version: 3.4.1-fasterq-single
+    display_name: SRA Toolkit fasterq-dump (single) 3.4.1
+    upstream_version: 3.4.1
+    image: dnalinux/sra-toolkit
+    tag: 3.4.1-bin
+    digest: sha256:13fc5b2cd59c68b3b380a97709579003d6c0440cc1171bc472e7d59256568bbb
+    adapter: sra_fasterq_single
+    support_status: available
+    network: true
+    resources:
+      memory_gb: 8
+      cpu: 4
+      wall_time_seconds: 86400
+    smoke_command:
+    - fasterq-dump
+    - --version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      required:
+      - accession
+      properties:
+        accession:
+          type: string
+          pattern: ^(SRR|ERR|DRR)[0-9]{5,12}$
+          description: NCBI SRA run accession.
+        threads:
+          type: integer
+          minimum: 1
+          maximum: 16
+          default: 4
+    slots:
+    - name: sra_archive
+      required: false
+      cardinality: one
+      description: Optional local .sra archive from prefetch; omit to download directly.
+    output_groups:
+    - name: fastq
+      cardinality: one
+      description: Single-end FASTQ.
+- slug: geo
+  name: GEO
+  category: data-acquisition
+  description: Download the processed supplementary .gz files for a GEO sample (GSM).
+  versions:
+  - version: 1.1.0-download
+    display_name: GEO Sample Download 1.1.0
+    upstream_version: 1.1.0
+    image: python
+    tag: 3.12-slim
+    digest: sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    adapter: geo_download
+    support_status: available
+    network: true
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 21600
+    smoke_command:
+    - python
+    - -c
+    - print('ok')
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      required:
+      - accession
+      properties:
+        accession:
+          type: string
+          pattern: ^GSM[0-9]{4,9}$
+          description: GEO sample accession (GSM...).
+    slots: []
+    output_groups:
+    - name: downloaded_files
+      cardinality: many
+      description: All .gz supplementary files for the sample.
+- slug: via-align
+  name: via-align
+  category: structural-alignment
+  description: Pairwise protein structure alignment and superposition, folder search,
+    and all-against-all structural comparison.
+  versions:
+  - version: 0.3.1-align
+    display_name: via-align Pairwise Alignment 0.3.1
+    upstream_version: 0.3.1
+    image: dnalinux/via-align
+    tag: 0.3.1-conda
+    digest: sha256:656fa47d6f034c2f8957b6226ec9e043062287cbe07c9011bd26e89e7c17f9f8
+    adapter: via_align
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 4
+      cpu: 1
+      wall_time_seconds: 3600
+    smoke_command:
+    - via-align
+    - version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        query_chain:
+          type: string
+          pattern: ^[A-Za-z0-9]{1,4}$
+          description: Optional chain identifier selected from the query structure.
+        target_chain:
+          type: string
+          pattern: ^[A-Za-z0-9]{1,4}$
+          description: Optional chain identifier selected from the target structure.
+        input_kind:
+          type: string
+          enum:
+          - auto
+          - predicted
+          - solved
+          default: auto
+          description: Structure kind for both inputs; predicted reads pLDDT from
+            the B column.
+        query_kind:
+          type: string
+          enum:
+          - auto
+          - predicted
+          - solved
+          default: auto
+        target_kind:
+          type: string
+          enum:
+          - auto
+          - predicted
+          - solved
+          default: auto
+        threads:
+          type: integer
+          minimum: 1
+          maximum: 16
+          default: 1
+    slots:
+    - name: query
+      required: true
+      cardinality: one
+      description: Query protein structure (PDB or mmCIF, plain or .gz).
+    - name: target
+      required: true
+      cardinality: one
+      description: Target protein structure (PDB or mmCIF, plain or .gz).
+    output_groups:
+    - name: alignment_tsv
+      cardinality: one
+      description: Complete tab-separated pairwise alignment results, including aligned
+        sequences and residue pairs.
+  - version: 0.3.1-superpose
+    display_name: via-align Pairwise Superposition 0.3.1
+    upstream_version: 0.3.1
+    image: dnalinux/via-align
+    tag: 0.3.1-conda
+    digest: sha256:656fa47d6f034c2f8957b6226ec9e043062287cbe07c9011bd26e89e7c17f9f8
+    adapter: via_align_superpose
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 4
+      cpu: 1
+      wall_time_seconds: 3600
+    smoke_command:
+    - via-align
+    - version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        query_chain:
+          type: string
+          pattern: ^[A-Za-z0-9]{1,4}$
+          description: Optional chain identifier selected from the query structure.
+        target_chain:
+          type: string
+          pattern: ^[A-Za-z0-9]{1,4}$
+          description: Optional chain identifier selected from the target structure.
+        input_kind:
+          type: string
+          enum:
+          - auto
+          - predicted
+          - solved
+          default: auto
+          description: Structure kind for both inputs; predicted reads pLDDT from
+            the B column.
+        query_kind:
+          type: string
+          enum:
+          - auto
+          - predicted
+          - solved
+          default: auto
+        target_kind:
+          type: string
+          enum:
+          - auto
+          - predicted
+          - solved
+          default: auto
+        threads:
+          type: integer
+          minimum: 1
+          maximum: 16
+          default: 1
+    slots:
+    - name: query
+      required: true
+      cardinality: one
+      description: Query protein structure (PDB or mmCIF, plain or .gz).
+    - name: target
+      required: true
+      cardinality: one
+      description: Target protein structure (PDB or mmCIF, plain or .gz).
+    output_groups:
+    - name: alignment_tsv
+      cardinality: one
+      description: Complete tab-separated alignment and superposition table, including
+        matrix fit columns.
+    - name: superposed_pdb
+      cardinality: one
+      description: Superposed PDB with the query as chain A and target as chain B.
+  - version: 0.3.1-search
+    display_name: via-align Folder Search 0.3.1
+    upstream_version: 0.3.1
+    image: dnalinux/via-align
+    tag: 0.3.1-conda
+    digest: sha256:656fa47d6f034c2f8957b6226ec9e043062287cbe07c9011bd26e89e7c17f9f8
+    adapter: via_align_search
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 8
+      cpu: 2
+      wall_time_seconds: 7200
+    smoke_command:
+    - via-align
+    - version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        query_chain:
+          type: string
+          pattern: ^[A-Za-z0-9]{1,4}$
+          description: Optional chain identifier selected from the query structure.
+        input_kind:
+          type: string
+          enum:
+          - auto
+          - predicted
+          - solved
+          default: auto
+          description: Structure kind for all inputs; predicted reads pLDDT from the
+            B column.
+        query_kind:
+          type: string
+          enum:
+          - auto
+          - predicted
+          - solved
+          default: auto
+        target_kind:
+          type: string
+          enum:
+          - auto
+          - predicted
+          - solved
+          default: auto
+        threads:
+          type: integer
+          minimum: 1
+          maximum: 16
+          default: 1
+        min_z:
+          type: string
+          pattern: ^(off|[0-9]+(\.[0-9]+)?)$
+          default: '4'
+          description: Lowest Z-score kept; use off for no Z filter.
+        min_score:
+          type: number
+          minimum: -1000
+          maximum: 1000
+          description: Lowest search score kept; not allowed with exhaustive.
+        max_hits:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          description: Maximum hits aligned per query (0 means all).
+        sort:
+          type: string
+          enum:
+          - score
+          - z
+          - both
+          default: both
+        exhaustive:
+          type: boolean
+          default: false
+          description: Align query against every target and rank by Z; slower, Z-only
+            ranking.
+        adjust:
+          type: string
+          enum:
+          - 'on'
+          - 'off'
+          default: 'on'
+    slots:
+    - name: query
+      required: true
+      cardinality: one
+      description: Query protein structure (PDB or mmCIF, plain or .gz).
+    - name: targets
+      required: true
+      cardinality: many
+      description: Target protein structures searched as a folder (PDB or mmCIF, plain
+        or .gz).
+    output_groups:
+    - name: hits_tsv
+      cardinality: one
+      description: Complete tab-separated search hits, ordered by score+z by default.
+  - version: 0.3.1-all-vs-all
+    display_name: via-align All-vs-All 0.3.1
+    upstream_version: 0.3.1
+    image: dnalinux/via-align
+    tag: 0.3.1-conda
+    digest: sha256:656fa47d6f034c2f8957b6226ec9e043062287cbe07c9011bd26e89e7c17f9f8
+    adapter: via_align_all_vs_all
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 16
+      cpu: 4
+      wall_time_seconds: 14400
+    smoke_command:
+    - via-align
+    - version
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        input_kind:
+          type: string
+          enum:
+          - auto
+          - predicted
+          - solved
+          default: auto
+          description: Structure kind for all inputs; predicted reads pLDDT from the
+            B column.
+        threads:
+          type: integer
+          minimum: 1
+          maximum: 16
+          default: 1
+        min_z:
+          type: string
+          pattern: ^(off|[0-9]+(\.[0-9]+)?)$
+          default: '4'
+          description: Lowest Z-score kept; use off for no Z filter.
+        min_score:
+          type: number
+          minimum: -1000
+          maximum: 1000
+          description: Lowest search score kept.
+        max_hits:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          description: Maximum hits aligned per query (0 means all).
+        sort:
+          type: string
+          enum:
+          - score
+          - z
+          - both
+          default: both
+        adjust:
+          type: string
+          enum:
+          - 'on'
+          - 'off'
+          default: 'on'
+    slots:
+    - name: structures
+      required: true
+      cardinality: many
+      description: Protein structures to compare all against all (PDB or mmCIF, plain
+        or .gz).
+    output_groups:
+    - name: hits_tsv
+      cardinality: one
+      description: Complete tab-separated all-against-all comparison table.

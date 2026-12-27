@@ -1,7 +1,7 @@
 ---
 name: tabix
 description: Index and query TAB-delimited genome position files for fast region retrieval
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

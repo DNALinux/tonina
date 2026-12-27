@@ -1,7 +1,7 @@
 ---
 name: seurat-normalize-hvg
 description: Normalize each QC'd sample (LogNormalize) and select highly variable genes per sample (VST), scRNA-seq workflow Actions 4-5; consumes the .rds outputs of seurat-load-qc
-version: 1.0.0
+version: 1.0.1
 platforms: [linux]
 metadata:
   hermes:

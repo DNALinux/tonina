@@ -1,7 +1,7 @@
 ---
 name: ontology_protein_function
 description: Query Gene Ontology annotations, protein domains and families, and ontology terms from QuickGO, InterPro and EMBL-EBI OLS using the science-api container
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

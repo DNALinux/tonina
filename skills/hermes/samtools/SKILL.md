@@ -1,7 +1,7 @@
 ---
 name: samtools
 description: Manipulate, convert, sort, index, and query SAM, BAM, and CRAM alignment files
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

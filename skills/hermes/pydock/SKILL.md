@@ -1,7 +1,7 @@
 ---
 name: pydock
 description: Molecular docking and virtual screening with pyDOCK (UCSF DOCK 3.8 in Python) - receptor grid preparation, ligand building from SMILES, ZINC22 streaming, pose scoring, and docking
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

@@ -28,7 +28,7 @@ def _seed_result(conversation, workspace, user):
                 "id": "qc",
                 "index": 0,
                 "tool_slug": "fastqc",
-                "display": "FastQC 0.12.1",
+                "display": "FastQC 0.13.0",
                 "parameters": {"threads": 2},
                 "outputs": {"report": ["results/fastqc/report.html"]},
                 "input_paths": {"reads": ["data/reads.fastq.gz"]},
@@ -48,10 +48,10 @@ def _seed_result(conversation, workspace, user):
     version = ToolVersion.objects.create(
         tool=tool,
         adapter="fastqc",
-        version="0.12.1",
-        display_name="FastQC 0.12.1",
+        version="0.13.0",
+        display_name="FastQC 0.13.0",
         image_repository="docker.io/biocontainers/fastqc",
-        image_tag="0.12.1",
+        image_tag="0.13.0",
     )
     RunStep.objects.create(
         run=run,
@@ -120,7 +120,7 @@ def test_export_data_collects_prompts_answers_and_results(conversation, workspac
     assert result["id"] == str(plan.id)
     assert result["goal"] == "QC the RNA-seq reads"
     assert result["status_label"] == "Approved"
-    assert result["steps"][0]["display"] == "FastQC 0.12.1"
+    assert result["steps"][0]["display"] == "FastQC 0.13.0"
     assert result["runs"][0]["id"] == str(run.id)
     assert result["runs"][0]["summary"].startswith("Completed: 1 of 1 step completed, 1 artifact.")
     assert result["runs"][0]["steps"][0]["exit_code"] == 0

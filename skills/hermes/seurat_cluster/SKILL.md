@@ -1,7 +1,7 @@
 ---
 name: seurat-cluster
 description: Build the latent space and neighbor graph on the integrated object, then cluster (resolution scan toward a target cluster count) and compute t-SNE (scRNA-seq workflow Actions 8-9); consumes integrated.rds from seurat-integrate-rpca
-version: 1.0.0
+version: 1.0.1
 platforms: [linux]
 metadata:
   hermes:

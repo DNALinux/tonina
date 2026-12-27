@@ -22,7 +22,7 @@ def _run_with_step(workspace, user):
         "steps": [
             {
                 "id": "s1",
-                "tool_version_id": str(tool_version("fastqc", "0.12.1").id),
+                "tool_version_id": str(tool_version("fastqc", "0.13.0").id),
                 "inputs": {
                     "reads": [{"file_id": str(f1.id)}, {"file_id": str(f2.id)}]
                 },
@@ -53,7 +53,7 @@ def test_prune_events_and_logs(workspace, user):
     recent = run.steps.create(
         index=1,
         step_key="s2",
-        tool_version=tool_version("fastqc", "0.12.1"),
+        tool_version=tool_version("fastqc", "0.13.0"),
         status="completed",
         completed_at=now,
         log_tail="recent log",

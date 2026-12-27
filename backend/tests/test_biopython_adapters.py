@@ -31,29 +31,29 @@ def _f(workspace, name="data/sequences.fasta", content=b">s1\nACGTACGT\n"):
 def test_biopython_catalog_exposes_all_operations():
     versions = {
         version.version: version
-        for version in tool_version("biopython", "1.88").tool.versions.all()
+        for version in tool_version("biopython", "1.89").tool.versions.all()
     }
     expected = {
-        "1.88": ("biopython_stats", False),
-        "1.88-convert": ("biopython_convert", False),
-        "1.88-seq-utils": ("biopython_seq_utils", False),
-        "1.88-translate": ("biopython_translate", False),
-        "1.88-align": ("biopython_align", False),
-        "1.88-tree": ("biopython_tree", False),
-        "1.88-tree-report": ("biopython_tree_report", False),
-        "1.88-pdb": ("biopython_pdb", False),
-        "1.88-restriction": ("biopython_restriction", False),
-        "1.88-motifs": ("biopython_motifs", False),
-        "1.88-entrez-search": ("biopython_entrez_search", True),
-        "1.88-entrez-fetch": ("biopython_entrez_fetch", True),
-        "1.88-blast": ("biopython_blast", True),
+        "1.89": ("biopython_stats", False),
+        "1.89-convert": ("biopython_convert", False),
+        "1.89-seq-utils": ("biopython_seq_utils", False),
+        "1.89-translate": ("biopython_translate", False),
+        "1.89-align": ("biopython_align", False),
+        "1.89-tree": ("biopython_tree", False),
+        "1.89-tree-report": ("biopython_tree_report", False),
+        "1.89-pdb": ("biopython_pdb", False),
+        "1.89-restriction": ("biopython_restriction", False),
+        "1.89-motifs": ("biopython_motifs", False),
+        "1.89-entrez-search": ("biopython_entrez_search", True),
+        "1.89-entrez-fetch": ("biopython_entrez_fetch", True),
+        "1.89-blast": ("biopython_blast", True),
     }
     for version, (adapter, network) in expected.items():
         assert version in versions
         assert versions[version].adapter == adapter
         assert versions[version].network is network
         assert versions[version].support_status == "available"
-    tool = versions["1.88"].tool
+    tool = versions["1.89"].tool
     assert "not yet integrated" not in tool.description.lower()
 
 
@@ -62,7 +62,7 @@ def test_convert_plan_and_command(workspace, user):
     built = _build(
         workspace,
         user,
-        "1.88-convert",
+        "1.89-convert",
         {"input": {"file_id": str(source.id)}},
         {"output_format": "fasta"},
     )
@@ -85,7 +85,7 @@ def test_seq_utils_plan_and_command(workspace, user):
     step = _build(
         workspace,
         user,
-        "1.88-seq-utils",
+        "1.89-seq-utils",
         {"sequences": [{"file_id": str(source.id)}]},
     )["steps"][0]
     assert step["outputs"] == {
@@ -106,7 +106,7 @@ def test_translate_plan_and_options(workspace, user):
     step = _build(
         workspace,
         user,
-        "1.88-translate",
+        "1.89-translate",
         {"sequences": [{"file_id": str(source.id)}]},
         {"table": 2},
     )["steps"][0]
@@ -126,7 +126,7 @@ def test_translate_plan_and_options(workspace, user):
         _build(
             workspace,
             user,
-            "1.88-translate",
+            "1.89-translate",
             {"sequences": [{"file_id": str(source.id)}]},
             {"cds": True, "to_stop": True},
         )
@@ -139,7 +139,7 @@ def test_align_plan_and_command(workspace, user):
     step = _build(
         workspace,
         user,
-        "1.88-align",
+        "1.89-align",
         {
             "query": {"file_id": str(query.id)},
             "target": {"file_id": str(target.id)},
@@ -168,13 +168,13 @@ def test_tree_and_tree_report_chain(workspace, user):
     alignment = _f(workspace, "data/alignment.fasta", b">a\nACGT\n>b\nACGA\n>c\nACCT\n")
     tree_step = {
         "id": "tree",
-        "tool_version_id": str(tool_version("biopython", "1.88-tree").id),
+        "tool_version_id": str(tool_version("biopython", "1.89-tree").id),
         "parameters": {"method": "upgma", "model": "blastn"},
         "inputs": {"alignment": {"file_id": str(alignment.id)}},
     }
     report_step = {
         "id": "report",
-        "tool_version_id": str(tool_version("biopython", "1.88-tree-report").id),
+        "tool_version_id": str(tool_version("biopython", "1.89-tree-report").id),
         "parameters": {"taxon_a": "a", "taxon_b": "b"},
         "inputs": {"tree": {"from_step": "tree", "output": "tree_newick"}},
     }
@@ -218,7 +218,7 @@ def test_tree_and_tree_report_chain(workspace, user):
                     {
                         "id": "report",
                         "tool_version_id": str(
-                            tool_version("biopython", "1.88-tree-report").id
+                            tool_version("biopython", "1.89-tree-report").id
                         ),
                         "parameters": {"taxon_a": "a"},
                         "inputs": {"tree": {"file_id": str(alignment.id)}},
@@ -238,7 +238,7 @@ def test_pdb_plan_and_command(workspace, user):
     step = _build(
         workspace,
         user,
-        "1.88-pdb",
+        "1.89-pdb",
         {"structure": {"file_id": str(structure.id)}},
         {"chain": "A", "residue_a": 1, "residue_b": 10},
     )["steps"][0]
@@ -260,7 +260,7 @@ def test_pdb_plan_and_command(workspace, user):
         _build(
             workspace,
             user,
-            "1.88-pdb",
+            "1.89-pdb",
             {"structure": {"file_id": str(structure.id)}},
             {"residue_a": 1},
         )
@@ -272,7 +272,7 @@ def test_restriction_and_motifs_plans(workspace, user):
     restriction = _build(
         workspace,
         user,
-        "1.88-restriction",
+        "1.89-restriction",
         {"sequences": [{"file_id": str(source.id)}]},
         {"enzymes": "EcoRI,BamHI"},
     )["steps"][0]
@@ -295,7 +295,7 @@ def test_restriction_and_motifs_plans(workspace, user):
     motifs = _build(
         workspace,
         user,
-        "1.88-motifs",
+        "1.89-motifs",
         {"sequences": [{"file_id": str(source.id)}]},
     )["steps"][0]
     assert motifs["outputs"] == {"motifs": ["results/biopython/motifs.json"]}
@@ -316,7 +316,7 @@ def test_entrez_and_blast_plans(workspace, user):
     search = _build(
         workspace,
         user,
-        "1.88-entrez-search",
+        "1.89-entrez-search",
         {},
         {"email": "researcher@example.org", "term": "biopython", "retmax": 5},
     )["steps"][0]
@@ -339,7 +339,7 @@ def test_entrez_and_blast_plans(workspace, user):
     fetch = _build(
         workspace,
         user,
-        "1.88-entrez-fetch",
+        "1.89-entrez-fetch",
         {},
         {
             "email": "researcher@example.org",
@@ -367,7 +367,7 @@ def test_entrez_and_blast_plans(workspace, user):
     blast = _build(
         workspace,
         user,
-        "1.88-blast",
+        "1.89-blast",
         {"query": {"file_id": str(query.id)}},
         {
             "email": "researcher@example.org",
@@ -401,7 +401,7 @@ def test_invalid_biopython_inputs_and_parameters(workspace, user):
         _build(
             workspace,
             user,
-            "1.88-seq-utils",
+            "1.89-seq-utils",
             {"sequences": [{"file_id": str(notes.id)}]},
         )
     assert "output_contract" in {error["code"] for error in exc.value.errors}
@@ -411,7 +411,7 @@ def test_invalid_biopython_inputs_and_parameters(workspace, user):
         _build(
             workspace,
             user,
-            "1.88-tree",
+            "1.89-tree",
             {"alignment": {"file_id": str(notes.id)}},
         )
     assert "output_contract" in {error["code"] for error in exc.value.errors}
@@ -420,7 +420,7 @@ def test_invalid_biopython_inputs_and_parameters(workspace, user):
         _build(
             workspace,
             user,
-            "1.88-entrez-search",
+            "1.89-entrez-search",
             {},
             {"email": "not-an-email", "term": "biopython"},
         )
@@ -430,7 +430,7 @@ def test_invalid_biopython_inputs_and_parameters(workspace, user):
         _build(
             workspace,
             user,
-            "1.88-restriction",
+            "1.89-restriction",
             {"sequences": [{"file_id": str(notes.id)}]},
             {"enzymes": "EcoRI;rm"},
         )
@@ -444,7 +444,7 @@ def test_biopython_runtime_validates_and_registers(workspace, user):
         "steps": [
             {
                 "id": "convert",
-                "tool_version_id": str(tool_version("biopython", "1.88-convert").id),
+                "tool_version_id": str(tool_version("biopython", "1.89-convert").id),
                 "parameters": {"output_format": "fasta"},
                 "inputs": {"input": {"file_id": str(source.id)}},
             }

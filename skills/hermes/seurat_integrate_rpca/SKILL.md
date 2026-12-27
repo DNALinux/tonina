@@ -1,7 +1,7 @@
 ---
 name: seurat-integrate-rpca
 description: Select shared integration features, run per-sample PCA, and perform RPCA anchor integration (scRNA-seq workflow Actions 6-7); consumes the .rds outputs of seurat-normalize-hvg; integration itself is a user-confirmed decision
-version: 1.0.0
+version: 1.0.1
 platforms: [linux]
 metadata:
   hermes:

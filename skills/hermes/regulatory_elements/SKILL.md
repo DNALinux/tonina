@@ -1,7 +1,7 @@
 ---
 name: regulatory_elements
 description: Query transcription factor binding sites and regulatory elements from JASPAR, UCSC, UniBind and ENCODE SCREEN using the science-api container
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

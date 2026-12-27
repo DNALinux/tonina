@@ -1,7 +1,7 @@
 ---
 name: sra-toolkit
 description: Download and convert NCBI SRA accessions to FASTQ/FASTA format
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

@@ -1,7 +1,7 @@
 ---
 name: cvtree
 description: Generate phylogenetic trees from whole-genome sequences using composition vector analysis
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

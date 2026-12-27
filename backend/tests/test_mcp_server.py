@@ -37,7 +37,7 @@ def _fastqc_payload(workspace, f1, f2, conversation=None):
         "steps": [
             {
                 "id": "qc",
-                "tool_version_id": str(tool_version("fastqc", "0.12.1").id),
+                "tool_version_id": str(tool_version("fastqc", "0.13.0").id),
                 "parameters": {"threads": 1},
                 "inputs": {
                     "reads": [{"file_id": str(f1.id)}, {"file_id": str(f2.id)}]
@@ -126,15 +126,15 @@ def test_list_tools_returns_only_runnable_tools(workspace, user):
     )
     assert is_error is False
     displays = {tool["display"] for tool in payload["tools"]}
-    assert "FastQC 0.12.1" in displays
-    assert "SPAdes 4.2.0" in displays
-    assert "Biopython 1.88" in displays
+    assert "FastQC 0.13.0" in displays
+    assert "SPAdes 4.3.0" in displays
+    assert "Biopython 1.89" in displays
     fastqc = next(tool for tool in payload["tools"] if tool["tool_slug"] == "fastqc")
     assert fastqc["slots"][0]["name"] == "reads"
 
 
 def test_get_tool_contract(workspace, user):
-    fastqc = tool_version("fastqc", "0.12.1")
+    fastqc = tool_version("fastqc", "0.13.0")
     payload, is_error = _call(
         "get_tool", {"tool_version_id": str(fastqc.id)}, user
     )
@@ -323,7 +323,7 @@ def test_propose_analysis_returns_specific_errors(workspace, user):
                 "steps": [
                     {
                         "id": "s1",
-                        "tool_version_id": str(tool_version("fastqc", "0.12.1").id),
+                        "tool_version_id": str(tool_version("fastqc", "0.13.0").id),
                         "inputs": {},
                     }
                 ],

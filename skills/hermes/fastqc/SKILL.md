@@ -1,7 +1,7 @@
 ---
 name: fastqc
 description: Quality control analysis for high-throughput sequencing data using FastQC container
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

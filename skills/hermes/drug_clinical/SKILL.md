@@ -1,7 +1,7 @@
 ---
 name: drug_clinical
 description: Query drug and clinical data from openFDA, ClinicalTrials.gov and Open Targets using the science-api container, for adverse events, labels, trials and target-disease associations
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

@@ -1,7 +1,7 @@
 ---
 name: variant_databases
 description: Query human variant data from gnomAD, ClinVar and dbSNP using the science-api container, for allele frequencies, clinical significance and variant records
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

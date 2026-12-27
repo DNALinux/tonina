@@ -1,7 +1,7 @@
 ---
 name: protein_sequence_search
 description: Align and search protein sequences using MMseqs2, EBI BLAST and Clustal Omega, using the science-api container
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

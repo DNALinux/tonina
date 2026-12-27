@@ -1,7 +1,7 @@
 ---
 name: genome_annotation
 description: Retrieve gene models, sequences and annotations from Ensembl and NCBI E-utilities using the science-api container, for gene resolution, transcripts, variants and cross-database links
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

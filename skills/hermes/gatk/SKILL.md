@@ -1,7 +1,7 @@
 ---
 name: gatk
 description: Variant discovery in high-throughput sequencing data - SNP and indel calling for germline and somatic variants
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

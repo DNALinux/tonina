@@ -9,7 +9,7 @@ pytestmark = pytest.mark.django_db
 
 
 def _not_integrated_version():
-    base = tool_version("spades", "4.2.0")
+    base = tool_version("spades", "4.3.0")
     return ToolVersion.objects.create(
         tool=base.tool,
         version="test-not-integrated",
@@ -37,7 +37,7 @@ def _payload(workspace):
             "steps": [
                 {
                     "id": "s1",
-                    "tool_version_id": str(tool_version("fastqc", "0.12.1").id),
+                    "tool_version_id": str(tool_version("fastqc", "0.13.0").id),
                     "inputs": {
                         "reads": [
                             {"file_id": str(f1.id)},
@@ -79,7 +79,7 @@ def test_plan_create_approve_and_runs(auth_client, workspace):
     assert created.status_code == 201, created.data
     plan = created.data
     assert plan["status"] == "proposed"
-    assert plan["steps"][0]["display"] == "FastQC 0.12.1"
+    assert plan["steps"][0]["display"] == "FastQC 0.13.0"
 
     approved = auth_client.post(f"/api/v1/plans/{plan['id']}/approve/", {}, format="json")
     assert approved.status_code == 201, approved.data

@@ -1,7 +1,7 @@
 ---
 name: ncbi-datasets
 description: Search NCBI and download genomes, genes, proteins or annotations with NCBI Datasets
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

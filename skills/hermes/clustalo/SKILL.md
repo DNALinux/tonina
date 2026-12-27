@@ -1,7 +1,7 @@
 ---
 name: clustalo
 description: Multiple sequence alignment for protein and DNA/RNA sequences
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

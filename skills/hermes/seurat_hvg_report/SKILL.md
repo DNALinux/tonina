@@ -1,7 +1,7 @@
 ---
 name: seurat-hvg-report
 description: Extract, tabulate and visualize the highly variable genes selected in Action 5 (VST), per condition, with cross-condition membership comparison; consumes the .rds outputs of seurat-normalize-hvg
-version: 1.0.0
+version: 1.0.1
 platforms: [linux]
 metadata:
   hermes:

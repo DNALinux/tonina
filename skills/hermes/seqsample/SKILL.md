@@ -1,7 +1,7 @@
 ---
 name: seqsample
 description: Sample or generate random sequences from FASTA or FASTQ files
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

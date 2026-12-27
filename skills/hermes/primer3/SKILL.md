@@ -1,7 +1,7 @@
 ---
 name: primer3
 description: Design PCR primers from a DNA template using the industry-standard Primer3 tool
-version: 1.0.0
+version: 1.0.1
 platforms: [macos, linux]
 metadata:
   hermes:

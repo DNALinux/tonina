@@ -280,10 +280,14 @@ export const api = {
     request<InferenceStatus>("/api/v1/inference/status/"),
   inferenceModel: () =>
     request<InferenceModelSettings>("/api/v1/inference/model/"),
-  updateInferenceModel: (model: string) =>
+  updateInferenceModel: (model: string, provider?: string, api_key?: string) =>
     request<ChangeInferenceModelResponse>("/api/v1/inference/model/", {
       method: "PUT",
-      body: JSON.stringify({ model }),
+      body: JSON.stringify({
+        model,
+        ...(provider ? { provider } : {}),
+        ...(api_key ? { api_key } : {}),
+      }),
     }),
 
   listTools: () => request<ToolDefinition[]>("/api/v1/tools/"),

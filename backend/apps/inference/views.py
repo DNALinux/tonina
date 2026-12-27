@@ -20,7 +20,11 @@ class InferenceModelView(APIView):
 
     def put(self, request):
         try:
-            payload = change_model(request.data.get("model"))
+            payload = change_model(
+                request.data.get("model"),
+                provider=request.data.get("provider"),
+                api_key=request.data.get("api_key"),
+            )
         except ModelConfigurationError as exc:
             return Response(
                 {"error": {"code": exc.code, "message": exc.message}},

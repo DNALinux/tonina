@@ -23,6 +23,10 @@ from apps.agent.models import AgentRun
 
 _MODEL_CHANGE_LOCK = threading.Lock()
 
+ANTHROPIC_PROVIDER = "anthropic"
+OLLAMA_PROVIDER = "ollama-launch"
+ANTHROPIC_ENV_KEY = "DNALINUX_ANTHROPIC_API_KEY"
+
 
 class ModelConfigurationError(Exception):
     def __init__(self, code: str, message: str, *, status_code: int = 400):
@@ -98,6 +102,89 @@ def inference_status() -> dict:
     }
 
 
+# --- .env helpers for Anthropic key ----------------------------------------
+
+
+def _env_path() -> Path:
+    return Path(getattr(settings, "DNALINUX_ENV_PATH", settings.BASE_DIR.parent / ".env")).expanduser()
+
+
+def _read_anthropic_key() -> str:
+    """Return the stored Anthropic API key from .env or env var, or empty string."""
+    # Prefer file content, fall back to process env (useful in tests).
+    path = _env_path()
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        text = ""
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if "=" not in stripped:
+            continue
+        key, value = stripped.split("=", 1)
+        if key.strip() == ANTHROPIC_ENV_KEY:
+            return value.strip()
+    # Fallback to settings (populated from process env via DOTENV)
+    return str(getattr(settings, "DNALINUX_ANTHROPIC_API_KEY", "") or "").strip()
+
+
+def _validate_api_key(raw) -> str:
+    if not isinstance(raw, str):
+        raise ModelConfigurationError("invalid_api_key", "API key must be a string.")
+    value = raw.strip()
+    if not value:
+        raise ModelConfigurationError("invalid_api_key", "API key is required.")
+    if len(value) > 500 or any(ord(ch) < 32 for ch in value):
+        raise ModelConfigurationError("invalid_api_key", "API key is not valid.")
+    return value
+
+
+def _write_env_key(value: str) -> None:
+    path = _env_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        existing = path.read_text(encoding="utf-8") if path.exists() else ""
+    except OSError:
+        existing = ""
+    lines = existing.splitlines()
+    found = False
+    new_lines: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            new_lines.append(line)
+            continue
+        key = stripped.split("=", 1)[0].strip()
+        if key == ANTHROPIC_ENV_KEY:
+            if not found:
+                new_lines.append(f"{ANTHROPIC_ENV_KEY}={value}")
+                found = True
+            # drop duplicate occurrences
+        else:
+            new_lines.append(line)
+    if not found:
+        new_lines.append(f"{ANTHROPIC_ENV_KEY}={value}")
+    text = "\n".join(new_lines) + "\n"
+    # atomic write with 0600
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_name, 0o600)
+        os.replace(tmp_name, path)
+        os.chmod(path, 0o600)
+    finally:
+        if os.path.exists(tmp_name):
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+
+
 # --- global assistant model selection -------------------------------------
 
 
@@ -130,15 +217,44 @@ def _load_config() -> dict:
     return payload
 
 
+def _collect_providers(config: dict) -> dict:
+    """Return normalized providers dict: name -> {name, models, default_model, api}."""
+    providers = config.get("providers")
+    if not isinstance(providers, dict):
+        return {}
+    result: dict[str, dict] = {}
+    for pname, pcfg in providers.items():
+        if not isinstance(pname, str) or not isinstance(pcfg, dict):
+            continue
+        models: list[str] = []
+        for item in pcfg.get("models") or []:
+            if not isinstance(item, str):
+                continue
+            cand = item.strip()
+            if cand and cand not in models:
+                models.append(cand)
+        # canonical display name
+        display = pcfg.get("name")
+        if not isinstance(display, str) or not display.strip():
+            display = pname
+        result[pname] = {
+            "name": display.strip(),
+            "models": sorted(models, key=str.lower),
+            "default_model": str(pcfg.get("default_model") or "").strip(),
+            "api": str(pcfg.get("api") or "").strip(),
+        }
+    return result
+
+
 def _config_model_info(config: dict) -> dict:
     model_cfg = config.get("model")
     if not isinstance(model_cfg, dict):
         model_cfg = {}
-    providers = config.get("providers")
-    if not isinstance(providers, dict):
-        providers = {}
+    providers_raw = config.get("providers")
+    if not isinstance(providers_raw, dict):
+        providers_raw = {}
     provider = str(model_cfg.get("provider") or "").strip()
-    provider_cfg = providers.get(provider)
+    provider_cfg = providers_raw.get(provider)
     if not isinstance(provider_cfg, dict):
         provider_cfg = {}
 
@@ -154,15 +270,23 @@ def _config_model_info(config: dict) -> dict:
         models.append(current)
     models.sort(key=str.lower)
 
+    # Full providers map for frontend
+    collected = _collect_providers(config)
+
     reason = None
     if not provider:
         reason = "No Hermes model provider is configured."
     elif not models:
         reason = "No models are configured for the Hermes provider."
+
+    anthropic_configured = bool(_read_anthropic_key())
+
     return {
         "provider": provider or None,
         "current": current or None,
         "models": models,
+        "providers": collected,
+        "anthropic_key_configured": anthropic_configured,
         "can_change": reason is None,
         "reason": reason,
     }
@@ -176,6 +300,8 @@ def model_configuration() -> dict:
             "provider": None,
             "current": None,
             "models": [],
+            "providers": {},
+            "anthropic_key_configured": bool(_read_anthropic_key()),
             "can_change": False,
             "reason": exc.message,
         }
@@ -191,6 +317,35 @@ def _normalize_model(raw) -> str:
     if len(model) > 200 or any(ord(ch) < 32 for ch in model):
         raise ModelConfigurationError("invalid_model", "model is not a valid model name.")
     return model
+
+
+def _resolve_provider(config: dict, model: str, explicit_provider: str | None) -> str:
+    providers = _collect_providers(config)
+    if explicit_provider:
+        p = explicit_provider.strip()
+        if p not in providers:
+            raise ModelConfigurationError(
+                "invalid_model", f"Provider {p!r} is not configured."
+            )
+        if model not in providers[p]["models"]:
+            raise ModelConfigurationError(
+                "invalid_model",
+                f"Model {model!r} is not in the configured provider model list.",
+            )
+        return p
+    # Infer from providers
+    candidates = [pname for pname, pinfo in providers.items() if model in pinfo["models"]]
+    if len(candidates) == 1:
+        return candidates[0]
+    if len(candidates) == 0:
+        raise ModelConfigurationError(
+            "invalid_model",
+            f"Model {model!r} is not in the configured provider model list.",
+        )
+    raise ModelConfigurationError(
+        "invalid_model",
+        f"Model {model!r} is available from multiple providers; specify provider.",
+    )
 
 
 def _active_chat_turn() -> bool:
@@ -274,41 +429,67 @@ def _wait_for_hermes_model(model: str) -> dict:
     )
 
 
-def change_model(requested_model) -> dict:
+def change_model(requested_model, provider=None, api_key=None) -> dict:
     model = _normalize_model(requested_model)
+
     with _MODEL_CHANGE_LOCK:
+        # Persist api_key if provided (inside lock for atomicity)
+        if api_key is not None:
+            if isinstance(api_key, str) and api_key.strip() != "":
+                validated = _validate_api_key(api_key)
+                _write_env_key(validated)
+            elif isinstance(api_key, str) and api_key.strip() == "":
+                pass
         config = _load_config()
         info = _config_model_info(config)
         if not info["can_change"]:
             raise ModelConfigurationError(
                 "config_unavailable", info["reason"] or "Model is not configurable.", status_code=503
             )
-        if model not in info["models"]:
-            raise ModelConfigurationError(
-                "invalid_model",
-                f"Model {model!r} is not in the configured provider model list.",
-            )
+
+        # Resolve target provider
+        explicit_provider = None
+        if provider is not None:
+            if not isinstance(provider, str) or not provider.strip():
+                raise ModelConfigurationError("invalid_model", "provider must be a string.")
+            explicit_provider = provider.strip()
+        target_provider = _resolve_provider(config, model, explicit_provider)
+
+        # Check active chat turn
         if _active_chat_turn():
             raise ModelConfigurationError(
                 "chat_busy",
                 "A chat response is currently running; wait for it to finish before changing the model.",
                 status_code=409,
             )
-        if model == info["current"]:
+        # No-op if same model and same provider
+        if model == info["current"] and target_provider == info["provider"]:
             return {**info, "changed": False}
 
-        status = ollama_status(model)
-        if not status.get("served"):
-            detail = status.get("error") or "not served by Ollama"
-            raise ModelConfigurationError(
-                "model_unavailable",
-                f"Model {model!r} is not available from Ollama ({detail}).",
-            )
-        if status.get("tool_calling") is False:
-            raise ModelConfigurationError(
-                "model_no_tools",
-                f"Model {model!r} does not support tool calling.",
-            )
+        # Provider-specific validation
+        if target_provider == OLLAMA_PROVIDER:
+            status = ollama_status(model)
+            if not status.get("served"):
+                detail = status.get("error") or "not served by Ollama"
+                raise ModelConfigurationError(
+                    "model_unavailable",
+                    f"Model {model!r} is not available from Ollama ({detail}).",
+                )
+            if status.get("tool_calling") is False:
+                raise ModelConfigurationError(
+                    "model_no_tools",
+                    f"Model {model!r} does not support tool calling.",
+                )
+        elif target_provider == ANTHROPIC_PROVIDER:
+            key = _read_anthropic_key()
+            if not key:
+                raise ModelConfigurationError(
+                    "missing_api_key",
+                    "An Anthropic API key is required. Provide it in the model settings.",
+                )
+        else:
+            # Generic: at least ensure model in provider list (already validated)
+            pass
 
         path = _config_path()
         try:
@@ -325,11 +506,33 @@ def change_model(requested_model) -> dict:
         if not isinstance(updated.get("model"), dict):
             updated["model"] = {}
         updated["model"]["default"] = model
-        provider_cfg = updated["providers"][info["provider"]]
+        updated["model"]["provider"] = target_provider
+
+        # Update provider default_model
+        providers = updated.get("providers")
+        if not isinstance(providers, dict):
+            providers = {}
+            updated["providers"] = providers
+        provider_cfg = providers.get(target_provider)
         if not isinstance(provider_cfg, dict):
             provider_cfg = {}
-            updated["providers"][info["provider"]] = provider_cfg
+            providers[target_provider] = provider_cfg
         provider_cfg["default_model"] = model
+
+        # Update model-level api_key and base_url for the target provider.
+        if target_provider == ANTHROPIC_PROVIDER:
+            anthropic_key = _read_anthropic_key()
+            updated["model"]["api_key"] = anthropic_key
+            # Use provider api as base_url
+            api_url = provider_cfg.get("api") or "https://api.anthropic.com"
+            updated["model"]["base_url"] = api_url
+        elif target_provider == OLLAMA_PROVIDER:
+            # Preserve existing api_key or set Ollama api placeholder
+            ollama_api = provider_cfg.get("api") or "http://127.0.0.1:11434/v1"
+            updated["model"]["base_url"] = ollama_api
+            # Keep existing api_key if present; otherwise leave as is
+            # Do not clear Anthropic key from .env.
+
         new_text = yaml.safe_dump(updated, sort_keys=False, allow_unicode=True)
 
         try:
@@ -354,4 +557,9 @@ def change_model(requested_model) -> dict:
                 status_code=502,
             ) from exc
 
-        return {**info, "current": model, "changed": True}
+        # Return fresh info with current updated
+        fresh_info = _config_model_info(updated)
+        # Ensure current reflects the new model even if helper miscomputes
+        fresh_info["current"] = model
+        fresh_info["provider"] = target_provider
+        return {**fresh_info, "changed": True}

@@ -2,7 +2,8 @@
 #
 # Render this file at instance first boot to ~/.hermes/config.yaml (mode 0600,
 # owned by the DNALinux service user), replacing these placeholders:
-#   ${DNALINUX_HERMES_MODEL_API_KEY}  - Hermes model/provider API key (secret)
+#   ${DNALINUX_HERMES_MODEL_API_KEY}  - Hermes model/provider API key (secret, Ollama)
+#   ${DNALINUX_ANTHROPIC_API_KEY}     - Anthropic API key (secret, for anthropic provider)
 #   ${DNALINUX_MCP_USER_ID}           - DNALinux MCP user id (generated locally)
 #   ${DNALINUX_MCP_WORKSPACE_ID}      - DNALinux MCP workspace UUID (generated locally)
 #
@@ -11,7 +12,7 @@
 # non-secret Hermes settings.
 #
 # The model catalog below is kept in alphabetical order. Update it in one place:
-# providers.ollama-launch.models (and default_model/model.default).
+# providers.<name>.models (and default_model/model.default).
 _config_version: 58
 agent:
   daybreak: false
@@ -105,6 +106,16 @@ plugins:
   - weixin
   disabled: []
 providers:
+  anthropic:
+    api: https://api.anthropic.com
+    default_model: claude-sonnet-4-20250514
+    models:
+    - claude-haiku-4-5-20251001
+    - claude-opus-4-1-20250805
+    - claude-opus-4-20250514
+    - claude-sonnet-4-20250514
+    - claude-sonnet-4-5-20250929
+    name: Anthropic
   ollama-launch:
     api: http://127.0.0.1:11434/v1
     default_model: glm-5.3-flash:cloud

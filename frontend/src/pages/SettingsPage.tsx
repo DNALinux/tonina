@@ -31,7 +31,10 @@ export function SettingsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [providerChoice, setProviderChoice] = useState("");
   const [modelChoice, setModelChoice] = useState("");
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const [showKey, setShowKey] = useState(false);
   const [modelError, setModelError] = useState<string | null>(null);
   const [modelSaved, setModelSaved] = useState(false);
   const theme = useThemeStore((state) => state.theme);
@@ -56,13 +59,34 @@ export function SettingsPage() {
 
   useEffect(() => {
     if (!modelOptions.data) return;
-    setModelChoice(
-      modelOptions.data.current ?? modelOptions.data.models[0] ?? "",
-    );
+    const data = modelOptions.data;
+    if (!providerChoice) {
+      setProviderChoice(data.provider ?? Object.keys(data.providers ?? {})[0] ?? "ollama-launch");
+    }
+    // Keep modelChoice in sync when provider changes externally, but don't clobber user selection unnecessarily.
+    if (!modelChoice) {
+      setModelChoice(data.current ?? data.models[0] ?? "");
+    }
   }, [modelOptions.data]);
 
+  // When providerChoice changes, default modelChoice to first model of that provider if current not in it.
+  useEffect(() => {
+    if (!modelOptions.data || !providerChoice) return;
+    const prov = modelOptions.data.providers?.[providerChoice];
+    if (!prov) return;
+    const models = prov.models ?? [];
+    if (models.length && !models.includes(modelChoice)) {
+      // If current model belongs to this provider, prefer it
+      if (modelOptions.data.provider === providerChoice && modelOptions.data.current && models.includes(modelOptions.data.current)) {
+        setModelChoice(modelOptions.data.current);
+      } else {
+        setModelChoice(models[0]);
+      }
+    }
+  }, [providerChoice]);
+
   const changeModel = useMutation({
-    mutationFn: () => api.updateInferenceModel(modelChoice),
+    mutationFn: () => api.updateInferenceModel(modelChoice, providerChoice || undefined, apiKeyInput || undefined),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["inference-model"] }),
@@ -70,6 +94,7 @@ export function SettingsPage() {
       ]);
       setModelSaved(true);
       setModelError(null);
+      setApiKeyInput("");
     },
     onError: (error) => {
       setModelSaved(false);
@@ -208,7 +233,9 @@ export function SettingsPage() {
               <h2 className="mb-1 text-sm font-semibold">Assistant model (global)</h2>
               <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
                 Applies to every workspace and conversation. Applying a model updates
-                Hermes configuration and restarts the Hermes gateway.
+                Hermes configuration and restarts the Hermes gateway. You can switch
+                between Ollama and Anthropic at any time — the Anthropic key is kept in{" "}
+                <span className="mono">.env</span>.
               </p>
               {modelOptions.isPending ? (
                 <div className="flex h-16 items-center justify-center">
@@ -220,6 +247,31 @@ export function SettingsPage() {
                 </p>
               ) : (
                 <div className="space-y-3">
+                  {modelOptions.data.providers && Object.keys(modelOptions.data.providers).length > 0 ? (
+                    <label className="block space-y-1.5">
+                      <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                        Provider
+                      </span>
+                      <select
+                        value={providerChoice}
+                        onChange={(event) => {
+                          setProviderChoice(event.target.value);
+                          setModelSaved(false);
+                          setModelError(null);
+                        }}
+                        disabled={changeModel.isPending || !modelOptions.data.can_change}
+                        className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      >
+                        {Object.entries(modelOptions.data.providers).map(([key, prov]) => (
+                          <option key={key} value={key}>
+                            {prov.name} ({key})
+                            {key === modelOptions.data.provider ? " — current" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+
                   <div className="flex flex-wrap items-end gap-3">
                     <label className="min-w-[16rem] flex-1 space-y-1.5">
                       <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -237,7 +289,10 @@ export function SettingsPage() {
                         }
                         className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                       >
-                        {modelOptions.data.models.map((model) => (
+                        {(providerChoice && modelOptions.data.providers?.[providerChoice]
+                          ? modelOptions.data.providers[providerChoice].models
+                          : modelOptions.data.models
+                        ).map((model) => (
                           <option key={model} value={model}>
                             {model}
                             {model === modelOptions.data.current ? " (current)" : ""}
@@ -250,7 +305,9 @@ export function SettingsPage() {
                       disabled={
                         !modelOptions.data.can_change ||
                         !modelChoice ||
-                        modelChoice === modelOptions.data.current ||
+                        (modelChoice === modelOptions.data.current &&
+                          providerChoice === modelOptions.data.provider &&
+                          !apiKeyInput) ||
                         changeModel.isPending
                       }
                     >
@@ -258,11 +315,55 @@ export function SettingsPage() {
                       Apply model
                     </Button>
                   </div>
+
+                  {providerChoice === "anthropic" ? (
+                    <div className="space-y-1.5">
+                      <label className="block space-y-1.5">
+                        <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                          Anthropic API key {modelOptions.data.anthropic_key_configured ? "(configured: ••••••••)" : "(not configured)"}
+                        </span>
+                        <div className="flex gap-2">
+                          <Input
+                            type={showKey ? "text" : "password"}
+                            value={apiKeyInput}
+                            onChange={(event) => {
+                              setApiKeyInput(event.target.value);
+                              setModelSaved(false);
+                              setModelError(null);
+                            }}
+                            placeholder={
+                              modelOptions.data.anthropic_key_configured
+                                ? "•••••••• — leave blank to keep existing key"
+                                : "sk-ant-..."
+                            }
+                            className="flex-1"
+                          />
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            type="button"
+                            onClick={() => setShowKey(!showKey)}
+                          >
+                            {showKey ? "Hide" : "Show"}
+                          </Button>
+                        </div>
+                      </label>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Stored in <span className="mono">.env</span> as{" "}
+                        <span className="mono">DNALINUX_ANTHROPIC_API_KEY</span>; never shown again.
+                        You can switch back to Ollama at any time — the key is kept.
+                      </p>
+                    </div>
+                  ) : null}
+
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Provider:{" "}
                     <span className="mono">{modelOptions.data.provider ?? "—"}</span>
                     {" · "}Current:{" "}
                     <span className="mono">{modelOptions.data.current ?? "—"}</span>
+                    {modelOptions.data.anthropic_key_configured ? (
+                      <>{" · "}Anthropic key: <span className="mono">configured</span></>
+                    ) : null}
                   </p>
                   {!modelOptions.data.can_change && modelOptions.data.reason ? (
                     <p className="text-xs text-amber-600 dark:text-amber-400">

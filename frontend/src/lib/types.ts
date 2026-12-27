@@ -285,6 +285,8 @@ export interface InferenceModelSettings {
   provider: string | null;
   current: string | null;
   models: string[];
+  providers: Record<string, { name: string; models: string[]; default_model: string; api: string }>;
+  anthropic_key_configured: boolean;
   can_change: boolean;
   reason: string | null;
 }

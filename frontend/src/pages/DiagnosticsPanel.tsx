@@ -96,20 +96,26 @@ export function DiagnosticsPanel() {
                   label="Ollama reachable"
                   value={inference.data.ollama.reachable ? "yes" : "no"}
                 />
-                <Row
-                  label="Ollama model kind"
-                  value={inference.data.ollama.model_kind}
-                />
-                <Row
-                  label="Tool calling"
-                  value={
-                    inference.data.ollama.tool_calling === null
-                      ? "—"
-                      : inference.data.ollama.tool_calling
-                        ? "yes"
-                        : "no"
-                  }
-                />
+                {inference.data.hermes.provider === "ollama-launch" ? (
+                  <>
+                    <Row
+                      label="Ollama model kind"
+                      value={inference.data.ollama.model_kind}
+                    />
+                    <Row
+                      label="Tool calling"
+                      value={
+                        inference.data.ollama.tool_calling === null
+                          ? "—"
+                          : inference.data.ollama.tool_calling
+                            ? "yes"
+                            : "no"
+                      }
+                    />
+                  </>
+                ) : (
+                  <Row label="Ollama status" value="not applicable for current provider" />
+                )}
                 <Row
                   label="Chat ready"
                   value={

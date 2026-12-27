@@ -294,6 +294,10 @@ DNALINUX_HERMES_GATEWAY_RESTART_COMMAND = os.environ.get(
 DNALINUX_HERMES_MODEL_CHANGE_TIMEOUT = float(
     os.environ.get("DNALINUX_HERMES_MODEL_CHANGE_TIMEOUT", "30")
 )
+DNALINUX_ENV_PATH = Path(
+    os.environ.get("DNALINUX_ENV_PATH", str(BASE_DIR.parent / ".env"))
+).expanduser()
+DNALINUX_ANTHROPIC_API_KEY = os.environ.get("DNALINUX_ANTHROPIC_API_KEY", "")
 
 # Large uploads spool to a temporary file instead of being buffered in memory.
 FILE_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024

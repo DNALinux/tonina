@@ -129,8 +129,124 @@ def test_list_tools_returns_only_runnable_tools(workspace, user):
     assert "FastQC 0.13.0" in displays
     assert "SPAdes 4.3.0" in displays
     assert "Biopython 1.89" in displays
+    assert len(payload["tools"]) == 41
     fastqc = next(tool for tool in payload["tools"] if tool["tool_slug"] == "fastqc")
-    assert fastqc["slots"][0]["name"] == "reads"
+    assert set(fastqc) == {
+        "tool_version_id",
+        "display",
+        "tool_slug",
+        "category",
+        "version",
+        "support_status",
+    }
+    assert "slots" not in fastqc
+
+    details, is_error = _call(
+        "list_tools",
+        {"workspace_id": str(workspace.id), "tool_slug": "fastqc", "details": True},
+        user,
+    )
+    assert is_error is False
+    assert len(details["tools"]) == 1
+    assert details["tools"][0]["slots"][0]["name"] == "reads"
+    assert details["tools"][0]["output_groups"][0]["name"] == "qc_reports"
+
+    seurat, is_error = _call(
+        "list_tools",
+        {"workspace_id": str(workspace.id), "tool_slug": "seurat"},
+        user,
+    )
+    assert is_error is False
+    assert len(seurat["tools"]) == 6
+    assert {tool["tool_slug"] for tool in seurat["tools"]} == {"seurat"}
+    assert any(
+        tool["version"] == "1.2.0-load-qc" for tool in seurat["tools"]
+    )
+
+
+def test_list_tools_hides_old_catalog_revisions(workspace, user):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.tool_catalog.models import ToolVersion
+
+    fastqc = tool_version("fastqc", "0.13.0")
+    old = ToolVersion.objects.create(
+        tool=fastqc.tool,
+        version="0.12.1",
+        display_name="FastQC 0.12.1",
+        image_repository="docker.io/dnalinux/fastqc",
+        image_tag="0.12.1",
+        image_digest="sha256:" + "b" * 64,
+        adapter="fastqc",
+        slots=[{"name": "reads"}],
+        output_groups=[{"name": "qc_reports"}],
+        support_status=ToolVersion.SupportStatus.AVAILABLE,
+        catalog_revision="2026.12.23-1",
+    )
+    ToolVersion.objects.filter(pk=old.pk).update(
+        updated_at=timezone.now() - timedelta(days=1)
+    )
+
+    payload, is_error = _call(
+        "list_tools",
+        {"workspace_id": str(workspace.id), "tool_slug": "fastqc"},
+        user,
+    )
+    assert is_error is False
+    assert [tool["version"] for tool in payload["tools"]] == ["0.13.0"]
+
+    # An explicit old tool_version_id remains resolvable for historical plans.
+    old_payload, is_error = _call(
+        "get_tool", {"tool_version_id": str(old.id)}, user
+    )
+    assert is_error is False
+    assert old_payload["display"] == "FastQC 0.12.1"
+    assert old_payload["catalog_revision"] == "2026.12.23-1"
+
+
+def test_workspace_scoped_tools_require_explicit_workspace_id(workspace, user):
+    from apps.files.models import WorkspaceFile
+    from apps.agent.mcp_server import handle_message, TOOL_DEFINITIONS
+
+    # Simulate the deployed MCP server having a configured default workspace.
+    for name, arguments in (
+        ("list_files", {"path": "data"}),
+        ("write_text_file", {"path": "data/wrong.txt", "content": "x"}),
+        ("propose_analysis", {"plan": {"goal": "x", "steps": []}}),
+    ):
+        response = handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            },
+            user,
+            default_workspace_id=str(workspace.id),
+        )
+        payload = json.loads(response["result"]["content"][0]["text"])
+        assert response["result"]["isError"] is True
+        assert "workspace_id is required" in payload["error"]["message"]
+
+    assert not WorkspaceFile.objects.filter(
+        workspace=workspace, path="data/wrong.txt"
+    ).exists()
+
+    required_names = {
+        "list_files",
+        "list_tools",
+        "read_text_file",
+        "write_text_file",
+        "download_url",
+        "propose_analysis",
+        "profile_figure_data",
+        "create_figure_workflow",
+    }
+    schemas = {tool["name"]: tool["inputSchema"] for tool in TOOL_DEFINITIONS}
+    for name in required_names:
+        assert "workspace_id" in (schemas[name].get("required") or []), name
 
 
 def test_get_tool_contract(workspace, user):

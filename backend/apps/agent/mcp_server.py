@@ -11,11 +11,11 @@ import logging
 import re
 import sys
 import uuid
-from functools import lru_cache
 from pathlib import Path
 
 from django.conf import settings
 
+from apps.agent.skills import enabled_skill_catalog, skill_catalog
 from apps.chat.models import Conversation
 from apps.files import remote as file_remote
 from apps.files.services import list_directory, write_text_file
@@ -52,20 +52,20 @@ def _workspace_id(value) -> uuid.UUID:
 
 
 def _workspace(user, args, default_workspace_id=None) -> Workspace:
-    raw = args.get("workspace_id") or default_workspace_id
-    if raw:
-        workspace = Workspace.objects.filter(
-            pk=_workspace_id(raw), owner=user
-        ).first()
-        if workspace is None:
-            raise ToolError("Workspace not found or not authorized.")
-        return workspace
-    workspace = (
-        Workspace.objects.filter(owner=user, is_default=True).first()
-        or Workspace.objects.filter(owner=user).order_by("created_at").first()
-    )
+    # Never silently fall back to the MCP server's configured/default workspace:
+    # the chat system prompt names the active workspace, and using a different
+    # one writes downloads/manifests/plans into the wrong workspace.
+    raw = str(args.get("workspace_id") or "").strip()
+    if not raw:
+        raise ToolError(
+            "workspace_id is required. Pass the active workspace_id from the "
+            "system prompt; tools never fall back to another workspace."
+        )
+    workspace = Workspace.objects.filter(
+        pk=_workspace_id(raw), owner=user
+    ).first()
     if workspace is None:
-        raise ToolError("No workspace is available for this user.")
+        raise ToolError("Workspace not found or not authorized.")
     return workspace
 
 
@@ -146,27 +146,40 @@ def tool_list_files(args, user, default_workspace_id=None):
 
 def tool_list_tools(args, user, default_workspace_id=None):
     workspace = _optional_workspace(user, args, default_workspace_id)
+    revision = _catalog_revision()
     queryset = ToolVersion.objects.filter(
         support_status=ToolVersion.SupportStatus.AVAILABLE
     ).select_related("tool")
+    if revision:
+        # Older catalog revisions stay in the database for historical plan/run
+        # provenance, but only current versions are advertised to the assistant.
+        queryset = queryset.filter(catalog_revision=revision)
     if workspace is not None:
         enabled = (workspace.settings or {}).get("enabled_tool_ids") or []
         if enabled:
             queryset = queryset.filter(id__in=[str(item) for item in enabled])
-    tools = [
-        {
+    tool_slug = args.get("tool_slug")
+    if tool_slug is not None:
+        slug = str(tool_slug).strip()
+        if not slug:
+            raise ToolError("tool_slug must be a non-empty string.")
+        queryset = queryset.filter(tool__slug=slug)
+    details = bool(args.get("details", False))
+    tools = []
+    for version in queryset:
+        item = {
             "tool_version_id": str(version.id),
             "display": version.display_name,
             "tool_slug": version.tool.slug,
             "category": version.tool.category,
             "version": version.version,
             "support_status": version.support_status,
-            "slots": version.slots,
-            "output_groups": version.output_groups,
         }
-        for version in queryset
-    ]
-    return {"catalog_revision": _catalog_revision(), "tools": tools}
+        if details:
+            item["slots"] = version.slots
+            item["output_groups"] = version.output_groups
+        tools.append(item)
+    return {"catalog_revision": revision, "tools": tools}
 
 
 def _catalog_revision() -> str:
@@ -202,6 +215,7 @@ def tool_get_tool(args, user, default_workspace_id=None):
         "output_groups": version.output_groups,
         "resources": version.resources,
         "network": version.network,
+        "catalog_revision": version.catalog_revision,
     }
 
 
@@ -443,40 +457,8 @@ def tool_get_artifacts(args, user, default_workspace_id=None):
     }
 
 
-@lru_cache(maxsize=1)
 def _skill_catalog() -> list[dict]:
-    catalog: list[dict] = []
-    root = Path(settings.DNALINUX_SKILLS_DIR)
-    for path in sorted(root.glob("*/SKILL.md")):
-        try:
-            text = path.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        match = re.match(r"^---\s*\n(.*?)\n---", text, re.S)
-        if not match:
-            continue
-        name = None
-        description = ""
-        category = ""
-        for line in match.group(1).splitlines():
-            stripped = line.strip()
-            lower = stripped.lower()
-            if lower.startswith("name:"):
-                name = stripped.split(":", 1)[1].strip().strip('"').strip("'")
-            elif lower.startswith("description:"):
-                description = stripped.split(":", 1)[1].strip().strip('"').strip("'")
-            elif lower.startswith("category:"):
-                category = stripped.split(":", 1)[1].strip().strip('"').strip("'")
-        if name:
-            catalog.append(
-                {
-                    "name": name,
-                    "description": description,
-                    "category": category,
-                    "path": path,
-                }
-            )
-    return catalog
+    return skill_catalog()
 
 
 def _skill_index() -> dict[str, Path]:
@@ -484,16 +466,13 @@ def _skill_index() -> dict[str, Path]:
 
 
 def tool_list_skills(args, user, default_workspace_id=None):
-    enabled = list(settings.DNALINUX_ENABLED_SKILLS)
-    all_enabled = not enabled or "*" in enabled
     skills = [
         {
             "name": item["name"],
             "description": item["description"],
             "category": item["category"],
         }
-        for item in _skill_catalog()
-        if all_enabled or item["name"] in enabled
+        for item in enabled_skill_catalog()
     ]
     return {"count": len(skills), "skills": skills}
 
@@ -823,7 +802,10 @@ HANDLERS = {
 def _workspace_prop():
     return {
         "type": "string",
-        "description": "Workspace UUID. Defaults to the configured workspace.",
+        "description": (
+            "Active workspace UUID (required for workspace-scoped tools; use "
+            "the workspace_id from the system prompt)."
+        ),
     }
 
 
@@ -839,6 +821,7 @@ TOOL_DEFINITIONS = [
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
+            "required": ["workspace_id"],
             "properties": {
                 "workspace_id": _workspace_prop(),
                 "path": {"type": "string", "description": "Workspace-relative directory."},
@@ -848,20 +831,37 @@ TOOL_DEFINITIONS = [
     {
         "name": "list_tools",
         "description": (
-            "List enabled runnable tool versions with their input slots and output "
-            "groups. This is the authoritative vocabulary source."
+            "List enabled runnable tool versions from the current catalog as a "
+            "compact summary (id, display, tool_slug, version, category). This is "
+            "the authoritative vocabulary source. Pass tool_slug to filter one "
+            "tool family, and details=true only when you need slots and output "
+            "groups inline; otherwise call get_tool for the chosen tool_version_id."
         ),
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "properties": {"workspace_id": _workspace_prop()},
+            "required": ["workspace_id"],
+            "properties": {
+                "workspace_id": _workspace_prop(),
+                "tool_slug": {
+                    "type": "string",
+                    "description": "Optional tool family slug, e.g. seurat or fastqc.",
+                },
+                "details": {
+                    "type": "boolean",
+                    "description": "Include full slots and output_groups inline.",
+                    "default": False,
+                },
+            },
         },
     },
     {
         "name": "get_tool",
         "description": (
             "Get one tool version's parameter schema, slots, required_when rules, "
-            "cardinalities, output groups, and support status."
+            "cardinalities, output groups, support status, and catalog revision. "
+            "Use this after list_tools to fetch the full contract for a chosen "
+            "tool_version_id before propose_analysis."
         ),
         "inputSchema": {
             "type": "object",
@@ -882,7 +882,7 @@ TOOL_DEFINITIONS = [
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["path"],
+            "required": ["workspace_id", "path"],
             "properties": {
                 "workspace_id": _workspace_prop(),
                 "path": {"type": "string"},
@@ -902,7 +902,7 @@ TOOL_DEFINITIONS = [
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["path", "content"],
+            "required": ["workspace_id", "path", "content"],
             "properties": {
                 "workspace_id": _workspace_prop(),
                 "path": {
@@ -954,7 +954,7 @@ TOOL_DEFINITIONS = [
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["url"],
+            "required": ["workspace_id", "url"],
             "properties": {
                 "workspace_id": _workspace_prop(),
                 "url": {"type": "string"},
@@ -979,7 +979,7 @@ TOOL_DEFINITIONS = [
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["plan"],
+            "required": ["workspace_id", "plan"],
             "properties": {
                 "workspace_id": _workspace_prop(),
                 "conversation_id": {
@@ -1071,8 +1071,11 @@ TOOL_DEFINITIONS = [
     {
         "name": "get_skill",
         "description": (
-            "Optional fallback to read one enabled Tonina skill's guidance. Native "
-            "skill loading is primary; skill scripts are never executed."
+            "Load the full guidance for one enabled Tonina skill listed in the "
+            "system prompt's Available Tonina skills index; use this for every "
+            "listed skill, including GEO/GSM and NCBI/SRA downloads, BioFigure "
+            "and Protein Figure rendering, Seurat/scRNA-seq, alignment, "
+            "assembly, and variant tools. Skill scripts are never executed."
         ),
         "inputSchema": {
             "type": "object",
@@ -1137,7 +1140,7 @@ TOOL_DEFINITIONS = [
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["file_id"],
+            "required": ["workspace_id", "file_id"],
             "properties": {
                 "workspace_id": _workspace_prop(),
                 "file_id": {"type": "string"},
@@ -1156,7 +1159,7 @@ TOOL_DEFINITIONS = [
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["goal"],
+            "required": ["workspace_id", "goal"],
             "properties": {
                 "workspace_id": _workspace_prop(),
                 "conversation_id": {"type": "string"},

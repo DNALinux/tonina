@@ -10,6 +10,17 @@ metadata:
     requires_toolsets: [terminal]
 ---
 
+
+## In Tonina
+
+Tonina chat exposes the workspace through DNALinux MCP tools, not a host
+terminal. Do not ask the user to run these shell commands or provide host paths.
+Use `/workspace/...` paths with `list_files`, `read_text_file`, and
+`write_text_file`; use `fetch_url_text` and `download_url` for public URLs; and
+use `propose_analysis` when a catalog tool covers the analysis. If the commands
+above require tools that are not available in this session, explain the
+limitation rather than simulating execution.
+
 # biosamples — Bioinformatics File Formats Reference Corpus
 
 > **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), substitute `docker` in place of `podman` and omit `--userns=keep-id`. The container runs as the unprivileged user `biosamples` (uid 1000), so under rootless Podman keep `--userns=keep-id` so exported files in the mounted directory remain owned by you; on Linux with Docker add `--user $(id -u):$(id -g)` if you hit permission errors. All other flags are identical.

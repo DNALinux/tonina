@@ -178,3 +178,27 @@ def test_system_prompt_includes_workspace_and_tool_guidance(workspace, conversat
     assert "skills/hermes" in prompt
     assert "Never claim a plan was approved" in prompt
     assert "write_text_file" in prompt
+    assert "Available Tonina skills" in prompt
+    assert "geo-gsm-download" in prompt
+    assert "mcp__dnalinux__get_skill" in prompt
+    assert "tool_search" in prompt
+    assert "fetch_url_text" in prompt
+    assert "must NOT be sent workspace_id" in prompt
+
+
+def test_system_prompt_auto_loads_matching_skill_guidance(workspace, conversation):
+    geo_prompt = system_prompt_for(
+        conversation, "Download GSM5821748 and GSM5821749"
+    )
+    assert "Auto-loaded Tonina skill guidance" in geo_prompt
+    assert "Skill: geo-gsm-download" in geo_prompt
+    assert "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM5821nnn/GSM5821748/suppl/" in geo_prompt
+
+    seurat_prompt = system_prompt_for(
+        conversation, "Load processed 10x matrix and create seurat object"
+    )
+    assert "Skill: seurat-load-qc" in seurat_prompt
+    assert "Seurat Load + Cell-Level QC" in seurat_prompt
+
+    unrelated = system_prompt_for(conversation, "Hello there")
+    assert "Auto-loaded Tonina skill guidance" not in unrelated

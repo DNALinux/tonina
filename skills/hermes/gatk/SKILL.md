@@ -10,6 +10,17 @@ metadata:
     requires_toolsets: [terminal]
 ---
 
+
+## In Tonina
+
+Tonina chat exposes the workspace through DNALinux MCP tools, not a host
+terminal. Do not ask the user to run these shell commands or provide host paths.
+Use `/workspace/...` paths with `list_files`, `read_text_file`, and
+`write_text_file`; use `fetch_url_text` and `download_url` for public URLs; and
+use `propose_analysis` when a catalog tool covers the analysis. If the commands
+above require tools that are not available in this session, explain the
+limitation rather than simulating execution.
+
 # GATK - Genome Analysis Toolkit
 
 > **Container runtime:** the commands below use `podman`. On a host without Podman (for example Docker Desktop), run the same commands with `docker` in place of `podman` — all flags used here are identical.

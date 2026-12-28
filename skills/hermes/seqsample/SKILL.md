@@ -10,6 +10,17 @@ metadata:
     requires_toolsets: [terminal]
 ---
 
+
+## In Tonina
+
+Tonina chat exposes the workspace through DNALinux MCP tools, not a host
+terminal. Do not ask the user to run these shell commands or provide host paths.
+Use `/workspace/...` paths with `list_files`, `read_text_file`, and
+`write_text_file`; use `fetch_url_text` and `download_url` for public URLs; and
+use `propose_analysis` when a catalog tool covers the analysis. If the commands
+above require tools that are not available in this session, explain the
+limitation rather than simulating execution.
+
 # SeqSample - Sequence Sampling and Generation
 
 SeqSample extracts subsets of sequences from FASTA/FASTQ files or generates synthetic random sequences. It streams one record at a time and never loads the entire file into memory.

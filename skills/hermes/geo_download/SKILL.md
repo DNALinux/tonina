@@ -10,6 +10,24 @@ metadata:
     requires_toolsets: [terminal]
 ---
 
+
+## In Tonina
+
+Tonina chat has no host terminal. Do not fetch GEO web pages (they are
+reCAPTCHA-protected) and do not ask the user for direct links. Build the NCBI
+FTP supplement directory directly from the GSM accession: replace the last
+three digits of the accession with `nnn`, for example:
+
+- `GSM5821748` -> `https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM5821nnn/GSM5821748/suppl/`
+- `GSM5821749` -> `https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM5821nnn/GSM5821749/suppl/`
+
+Read each directory listing with `fetch_url_text`, then download every `.gz`
+file with `download_url` into a workspace path such as
+`data/<GSM>/<filename>` preserving the remote filename. Verify the files with
+`list_files`. For sample metadata, call the NCBI E-utilities URLs in the
+section below with `fetch_url_text`. Never ask the user for FTP URLs or to
+run curl.
+
 # GEO Sample (GSM) Supplementary File Download
 
 Downloads the processed data files attached to any GEO **sample record** (GSM accession) from the NCBI FTP mirror over plain HTTP — no special tools or accounts required. For 10x scRNA-seq samples these are the three files needed to rebuild the gene × cell count matrix: `*_matrix.mtx.gz` (sparse counts), `*_features.tsv.gz` (genes), `*_barcodes.tsv.gz` (cells).

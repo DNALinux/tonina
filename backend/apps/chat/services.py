@@ -13,6 +13,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.agent.hermes import HermesClient, HermesError
 from apps.agent.models import AgentRun
+from apps.agent.skills import auto_loaded_skill_prompt, skill_index_prompt
 
 from .models import Conversation, Message
 
@@ -20,8 +21,13 @@ BASE_SYSTEM_PROMPT = """You are the DNALinux assistant, a careful bioinformatics
 
 Rules:
 - Never fabricate tool results, QC metrics, alignments, assemblies, or summaries.
-- Use the DNALinux MCP tools to inspect files and the tool catalog. `list_tools` and
-  `get_tool` are the authoritative vocabulary for slots, parameters, and outputs.
+- Use the DNALinux MCP tools to inspect files and the tool catalog. `list_tools`
+  is the authoritative vocabulary of current runnable tool versions: it returns
+  a compact summary by default, accepts `tool_slug="seurat"` (or another family)
+  to filter, and `details=true` to include slots/output groups inline. Call
+  `get_tool(tool_version_id)` for the full parameter schema, slots, and outputs
+  before `propose_analysis`. Old catalog revisions remain only for historical
+  plan/run provenance and are not listed.
 - Workspace files live under `/workspace/<folder>`; when S3 storage is mounted,
   its objects are accessible as `/workspace/s3/...` through the same file tools.
 - For execution requests, first discover the exact tool contract, then call
@@ -60,9 +66,10 @@ Rules:
   `get_artifacts` confirms it.
 - Unsupported or not-yet-integrated tools must be described as unavailable, never
   simulated or approximated.
-- `list_tools` lists executable tools, not skills. To answer questions about
-  skills or count them, call `list_skills`; never infer the skill count from the
-  tool catalog.
+- `list_tools` lists executable tools, not skills. The Available Tonina skills
+  index below lists every enabled skill for this session; call `get_skill` to
+  load any matching skill before acting, and `list_skills` for the authoritative
+  count or full machine-readable list.
 - Label interpretation as interpretation. Exit code zero alone is not proof of success.
 - If a request is ambiguous or needs data you do not have, ask a concise question.
 - Use Markdown for structure and code blocks where they help."""
@@ -79,20 +86,33 @@ def title_from_content(content: str) -> str:
     return first_line if len(first_line) <= 80 else first_line[:77] + "…"
 
 
-def system_prompt_for(conversation: Conversation) -> str:
+def system_prompt_for(conversation: Conversation, query: str | None = None) -> str:
     workspace = conversation.workspace
     enabled_skills = settings.DNALINUX_ENABLED_SKILLS
     if not enabled_skills or "*" in enabled_skills:
         skills = "all skills in skills/hermes"
     else:
         skills = ", ".join(enabled_skills)
+    skills_section = skill_index_prompt()
     context = (
         f"Active workspace: {workspace.name} (workspace_id: {workspace.id}).\n"
         f"Conversation id: {conversation.id}. Pass this as conversation_id to "
-        f"propose_analysis so the plan is attached to this chat.\n"
-        f"Use this workspace_id in DNALinux MCP tool calls.\n"
+        f"propose_analysis and create_figure_workflow so plans/figures attach "
+        f"to this chat.\n"
+        f"MANDATORY: pass workspace_id={workspace.id} on every workspace-scoped "
+        f"DNALinux MCP tool call (list_files, read_text_file, write_text_file, "
+        f"download_url, list_tools, propose_analysis, profile_figure_data, "
+        f"create_figure_workflow). Tools never fall back to another workspace; "
+        f"calls without workspace_id are rejected. Tools whose schema has no "
+        f"workspace_id property (fetch_url_text, get_skill, list_skills, "
+        f"get_tool) must NOT be sent workspace_id.\n"
         f"Enabled DNALinux skills: {skills}."
     )
+    auto_skill = auto_loaded_skill_prompt(query or "")
+    if auto_skill:
+        context = f"{context}\n\n{auto_skill}"
+    if skills_section:
+        context = f"{context}\n\n{skills_section}"
     instructions = str(
         (workspace.settings or {}).get("agent_instructions", "")
     ).strip()
@@ -225,7 +245,10 @@ def start_turn_sync(
             update_fields=["title", "hermes_session_id", "updated_at"]
         )
         messages = [
-            {"role": "system", "content": system_prompt_for(conversation)}
+            {
+                "role": "system",
+                "content": system_prompt_for(conversation, user_message.content),
+            }
         ] + _history_sync(conversation.id, settings.DNALINUX_CHAT_HISTORY_LIMIT)
 
     return {

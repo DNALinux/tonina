@@ -283,6 +283,89 @@ def test_export_includes_result_graphics_pages(
     assert pdf.count(b"/Subtype /Image") == 1
 
 
+def test_export_includes_authored_figure_graphics(
+    conversation, workspace, user, workspace_root
+):
+    from PIL import Image
+    from apps.figures.models import (
+        FigureRevision,
+        FigureRun,
+        FigureWorkflow,
+    )
+
+    path = "results/biofigure/demo/rendered/demo-heatmap.png"
+    image_path = workspace_root / workspace.directory_name / path
+    image_path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (200, 100), (255, 255, 255)).save(image_path)
+
+    workflow = FigureWorkflow.objects.create(
+        workspace=workspace,
+        user=user,
+        conversation=conversation,
+        goal="Expression heatmap",
+        status=FigureWorkflow.Status.COMPLETED,
+    )
+    revision = FigureRevision.objects.create(
+        workflow=workflow,
+        number=1,
+        files=[],
+        inputs=[],
+        entrypoint="render.R",
+        interpreter="Rscript",
+        image_repository="dnalinux/biofigure",
+        image_tag="3.9.4-src",
+        image_digest="sha256:" + "a" * 64,
+        limits={},
+    )
+    FigureRun.objects.create(
+        revision=revision,
+        workflow=workflow,
+        workspace=workspace,
+        user=user,
+        status=FigureRun.Status.COMPLETED,
+        published_paths=[path, "results/biofigure/demo/rendered/other.pdf"],
+    )
+    failed_workflow = FigureWorkflow.objects.create(
+        workspace=workspace,
+        user=user,
+        conversation=conversation,
+        goal="Failed figure",
+        status=FigureWorkflow.Status.FAILED,
+    )
+    failed_revision = FigureRevision.objects.create(
+        workflow=failed_workflow,
+        number=1,
+        files=[],
+        inputs=[],
+        entrypoint="render.R",
+        interpreter="Rscript",
+        image_repository="dnalinux/biofigure",
+        image_tag="3.9.4-src",
+        image_digest="sha256:" + "a" * 64,
+        limits={},
+    )
+    FigureRun.objects.create(
+        revision=failed_revision,
+        workflow=failed_workflow,
+        workspace=workspace,
+        user=user,
+        status=FigureRun.Status.FAILED,
+        published_paths=[path],
+    )
+
+    data = build_conversation_export(conversation)
+    authored = [item for item in data["graphics"] if item["path"] == path]
+    assert len(authored) == 1
+    assert authored[0]["goal"] == "Expression heatmap"
+    assert authored[0]["output_group"] == "authored_figure"
+    assert authored[0]["image_base64"]
+
+    pdf = render_pdf(data, compress=False)
+    assert b"Expression heatmap" in pdf
+    assert path.encode() in pdf
+    assert pdf.count(b"/Subtype /Image") == 1
+
+
 def test_export_empty_conversation(
     auth_client, conversation, workspace, user
 ):

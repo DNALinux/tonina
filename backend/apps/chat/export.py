@@ -287,6 +287,48 @@ def build_conversation_export(conversation) -> dict:
             }
         )
 
+    # --- Authored figures published by the isolated BioFigure worker ---
+    from apps.figures.models import FigureRun, FigureWorkflow
+    from services.paths import resolve_workspace_path
+
+    figure_workflows = (
+        FigureWorkflow.objects.filter(conversation=conversation)
+        .prefetch_related("runs")
+        .order_by("created_at", "id")
+    )
+    for workflow in figure_workflows:
+        for run in sorted(
+            workflow.runs.all(), key=lambda item: (item.created_at, str(item.id))
+        ):
+            if run.status != FigureRun.Status.COMPLETED:
+                continue
+            for path in run.published_paths or []:
+                if not _is_image_artifact(path, None):
+                    continue
+                size_bytes = None
+                try:
+                    _, host = resolve_workspace_path(
+                        workspace, path, allow_empty=False, must_exist=True
+                    )
+                    if host.is_file():
+                        size_bytes = host.stat().st_size
+                except Exception:  # noqa: BLE001 - skip missing publication files
+                    pass
+                graphics.append(
+                    {
+                        "artifact_id": f"figure-{run.id}-{path}",
+                        "path": path,
+                        "output_group": "authored_figure",
+                        "format": path.rsplit(".", 1)[-1].lower() if "." in path else "",
+                        "size_bytes": size_bytes,
+                        "goal": workflow.goal,
+                        "run_id": str(run.id),
+                        "run_short_id": str(run.id)[:8],
+                        "workflow_id": str(workflow.id),
+                        "image_base64": _encode_result_image(workspace, path),
+                    }
+                )
+
     prompt_count = sum(1 for message in messages if message.role == Message.Role.USER)
     answer_count = sum(1 for message in messages if message.role == Message.Role.ASSISTANT)
     return {

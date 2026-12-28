@@ -10,7 +10,7 @@ const EXPORT_FORMATS = [
   {
     id: "pdf",
     label: "PDF document",
-    description: "Prompts, answers, and result summaries",
+    description: "Prompts, answers, results, and figures",
     icon: FileText,
   },
 ] as const;

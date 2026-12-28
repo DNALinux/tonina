@@ -6,6 +6,7 @@ from .services import (
     change_model,
     inference_status,
     model_configuration,
+    refresh_anthropic_models,
 )
 
 
@@ -25,6 +26,18 @@ class InferenceModelView(APIView):
                 provider=request.data.get("provider"),
                 api_key=request.data.get("api_key"),
             )
+        except ModelConfigurationError as exc:
+            return Response(
+                {"error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return Response(payload)
+
+
+class InferenceModelRefreshView(APIView):
+    def post(self, request):
+        try:
+            payload = refresh_anthropic_models()
         except ModelConfigurationError as exc:
             return Response(
                 {"error": {"code": exc.code, "message": exc.message}},

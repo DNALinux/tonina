@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, Check, Moon, Sun, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, Moon, RefreshCw, Sun, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { useCurrentWorkspace } from "../hooks/useWorkspaces";
 import { useThemeStore } from "../store/theme";
@@ -39,6 +39,7 @@ export function SettingsPage() {
   const [modelError, setModelError] = useState<string | null>(null);
   const [modelSaved, setModelSaved] = useState(false);
   const [anthropicWarningOpen, setAnthropicWarningOpen] = useState(false);
+  const autoRefreshedProvider = useRef<string | null>(null);
   const theme = useThemeStore((state) => state.theme);
   const setTheme = useThemeStore((state) => state.setTheme);
 
@@ -71,6 +72,19 @@ export function SettingsPage() {
     }
   }, [modelOptions.data]);
 
+  // Refresh the Anthropic model catalog the first time that provider is selected
+  // (when a key is already stored) and whenever the user switches back to it.
+  useEffect(() => {
+    if (providerChoice !== "anthropic") {
+      autoRefreshedProvider.current = null;
+      return;
+    }
+    if (!modelOptions.data?.anthropic_key_configured) return;
+    if (autoRefreshedProvider.current === "anthropic") return;
+    autoRefreshedProvider.current = "anthropic";
+    refreshModels.mutate();
+  }, [providerChoice, modelOptions.data?.anthropic_key_configured]);
+
   // When providerChoice changes, default modelChoice to first model of that provider if current not in it.
   useEffect(() => {
     if (!modelOptions.data || !providerChoice) return;
@@ -86,6 +100,23 @@ export function SettingsPage() {
       }
     }
   }, [providerChoice]);
+
+  const refreshModels = useMutation({
+    mutationFn: api.refreshInferenceModels,
+    onSuccess: (data) => {
+      queryClient.setQueryData(["inference-model"], data);
+      const models = data.providers?.[providerChoice]?.models ?? [];
+      if (models.length && !models.includes(modelChoice)) {
+        if (data.current && models.includes(data.current)) {
+          setModelChoice(data.current);
+        } else {
+          setModelChoice(models[0]);
+        }
+      }
+      setModelError(null);
+    },
+    onError: (error) => setModelError(error.message),
+  });
 
   const changeModel = useMutation({
     mutationFn: () => api.updateInferenceModel(modelChoice, providerChoice || undefined, apiKeyInput || undefined),
@@ -302,6 +333,21 @@ export function SettingsPage() {
                         ))}
                       </select>
                     </label>
+                    {providerChoice === "anthropic" ? (
+                      <Button
+                        variant="outline"
+                        onClick={() => refreshModels.mutate()}
+                        disabled={refreshModels.isPending || changeModel.isPending}
+                        title="Fetch the current model list from Anthropic"
+                      >
+                        {refreshModels.isPending ? (
+                          <Spinner />
+                        ) : (
+                          <RefreshCw className="h-3.5 w-3.5" />
+                        )}
+                        Refresh models
+                      </Button>
+                    ) : null}
                     <Button
                       onClick={() => {
                         if (providerChoice === "anthropic") {

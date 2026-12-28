@@ -175,6 +175,7 @@ def test_inference_status_shape_and_no_secret(auth_client, monkeypatch):
 def test_inference_model_requires_auth(api_client):
     assert api_client.get("/api/v1/inference/model/").status_code == 403
     assert api_client.put("/api/v1/inference/model/", {}, format="json").status_code == 403
+    assert api_client.post("/api/v1/inference/model/refresh/").status_code == 403
 
 
 def test_inference_model_get_lists_provider_models(auth_client, settings, tmp_path):
@@ -360,6 +361,7 @@ def test_change_model_to_anthropic_saves_key_to_env_and_updates_config(
 
     target = {"model": "claude-sonnet-4-20250514"}
     monkeypatch.setattr("apps.inference.services.restart_hermes_gateway", lambda: None)
+    monkeypatch.setattr("apps.inference.services.fetch_anthropic_models", lambda key=None, **kw: ["claude-sonnet-4-20250514", "claude-haiku-4-5-20251001"])
     monkeypatch.setattr("apps.inference.services.HermesClient", _fake_hermes_anthropic(target))
     # Should NOT call ollama_status for anthropic
     called_ollama = []
@@ -389,8 +391,51 @@ def test_change_model_to_anthropic_saves_key_to_env_and_updates_config(
     assert saved["model"]["provider"] == "anthropic"
     assert saved["model"]["default"] == "claude-sonnet-4-20250514"
     assert saved["providers"]["anthropic"]["default_model"] == "claude-sonnet-4-20250514"
+    assert saved["providers"]["anthropic"]["api_key"] == "sk-ant-test-key-123"
     assert saved["model"]["api_key"] == "sk-ant-test-key-123"
     assert saved["model"]["base_url"] == "https://api.anthropic.com"
+
+
+def test_change_model_same_anthropic_with_new_key_updates_provider_config(
+    auth_client, settings, tmp_path, monkeypatch
+):
+    path = _write_config_with_anthropic(
+        tmp_path,
+        current="claude-sonnet-4-20250514",
+        current_provider="anthropic",
+    )
+    env_path = tmp_path / ".env"
+    settings.DNALINUX_HERMES_CONFIG_PATH = path
+    settings.DNALINUX_ENV_PATH = env_path
+    settings.DNALINUX_HERMES_MODEL_CHANGE_TIMEOUT = 0.05
+    restarted = []
+    monkeypatch.setattr(
+        "apps.inference.services.restart_hermes_gateway",
+        lambda: restarted.append(True),
+    )
+    target = {"model": "claude-sonnet-4-20250514"}
+    monkeypatch.setattr(
+        "apps.inference.services.HermesClient", _fake_hermes_anthropic(target)
+    )
+    monkeypatch.setattr(
+        "apps.inference.services.fetch_anthropic_models",
+        lambda key=None, **kw: ["claude-sonnet-4-20250514", "claude-new-model"],
+    )
+    response = auth_client.put(
+        "/api/v1/inference/model/",
+        {
+            "model": "claude-sonnet-4-20250514",
+            "provider": "anthropic",
+            "api_key": "sk-ant-updated-key",
+        },
+        format="json",
+    )
+    assert response.status_code == 200, response.data
+    assert response.data["changed"] is True
+    assert restarted == [True]
+    saved = yaml.safe_load(path.read_text())
+    assert saved["providers"]["anthropic"]["api_key"] == "sk-ant-updated-key"
+    assert saved["model"]["api_key"] == "sk-ant-updated-key"
 
 
 def test_change_model_to_anthropic_rejects_without_key(auth_client, settings, tmp_path, monkeypatch):
@@ -451,6 +496,7 @@ def test_change_model_anthropic_infers_provider_without_explicit_provider(
 
     target = {"model": "claude-opus-4-20250514"}
     monkeypatch.setattr("apps.inference.services.restart_hermes_gateway", lambda: None)
+    monkeypatch.setattr("apps.inference.services.fetch_anthropic_models", lambda key=None, **kw: ["claude-opus-4-20250514", "claude-haiku-4-5-20251001"])
     monkeypatch.setattr("apps.inference.services.HermesClient", _fake_hermes_anthropic(target))
 
     # No provider field - should infer anthropic
@@ -461,3 +507,106 @@ def test_change_model_anthropic_infers_provider_without_explicit_provider(
     )
     assert response.status_code == 200, response.data
     assert response.data["provider"] == "anthropic"
+
+
+def test_refresh_anthropic_models_endpoint_updates_config(
+    auth_client, settings, tmp_path, monkeypatch
+):
+    path = _write_config_with_anthropic(tmp_path)
+    env_path = tmp_path / ".env"
+    env_path.write_text("DNALINUX_ANTHROPIC_API_KEY=sk-ant-refresh\n", encoding="utf-8")
+    settings.DNALINUX_HERMES_CONFIG_PATH = path
+    settings.DNALINUX_ENV_PATH = env_path
+    monkeypatch.setattr(
+        "apps.inference.services.fetch_anthropic_models",
+        lambda key=None, **kw: ["claude-sonnet-5-6", "claude-haiku-5-5"],
+    )
+    response = auth_client.post("/api/v1/inference/model/refresh/")
+    assert response.status_code == 200, response.data
+    assert response.data["providers"]["anthropic"]["models"] == [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-6",
+    ]
+    saved = yaml.safe_load(path.read_text())
+    assert saved["providers"]["anthropic"]["models"] == [
+        "claude-sonnet-5-6",
+        "claude-haiku-5-5",
+    ]
+
+
+def test_refresh_anthropic_models_reports_error(
+    auth_client, settings, tmp_path, monkeypatch
+):
+    path = _write_config_with_anthropic(tmp_path)
+    env_path = tmp_path / ".env"
+    env_path.write_text("DNALINUX_ANTHROPIC_API_KEY=sk-ant-bad\n", encoding="utf-8")
+    settings.DNALINUX_HERMES_CONFIG_PATH = path
+    settings.DNALINUX_ENV_PATH = env_path
+
+    def fail(key=None, **kw):
+        raise ModelConfigurationError(
+            "anthropic_auth_failed",
+            "Anthropic rejected the API key while listing models (HTTP 401).",
+            status_code=400,
+        )
+
+    monkeypatch.setattr("apps.inference.services.fetch_anthropic_models", fail)
+    response = auth_client.post("/api/v1/inference/model/refresh/")
+    assert response.status_code == 400
+    assert response.data["error"]["code"] == "anthropic_auth_failed"
+
+
+def test_fetch_anthropic_models_paginates_and_skips_retired(monkeypatch):
+    from apps.inference import services
+
+    calls = []
+
+    class Response:
+        def __init__(self, payload, status_code=200):
+            self._payload = payload
+            self.status_code = status_code
+
+        def json(self):
+            return self._payload
+
+    class Client:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get(self, url, headers=None, params=None):
+            calls.append((url, headers, params))
+            if params.get("after_id") is None:
+                return Response(
+                    {
+                        "data": [
+                            {"id": "claude-sonnet-5-6", "lifecycle": "active"},
+                            {"id": "claude-retired", "lifecycle": "retired"},
+                        ],
+                        "has_more": True,
+                        "last_id": "claude-retired",
+                    }
+                )
+            return Response(
+                {
+                    "data": [
+                        {"id": "claude-haiku-5-5", "lifecycle": "active"},
+                        {"id": "claude-sonnet-5-6", "lifecycle": "active"},
+                    ],
+                    "has_more": False,
+                    "last_id": "claude-haiku-5-5",
+                }
+            )
+
+    monkeypatch.setattr(services.httpx, "Client", Client)
+    models = services.fetch_anthropic_models("sk-ant-test")
+    assert models == ["claude-sonnet-5-6", "claude-haiku-5-5"]
+    assert len(calls) == 2
+    assert calls[0][1]["x-api-key"] == "sk-ant-test"
+    assert calls[0][1]["anthropic-version"] == "2023-06-01"
+    assert calls[1][2]["after_id"] == "claude-retired"

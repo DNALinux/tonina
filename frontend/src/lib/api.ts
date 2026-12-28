@@ -288,6 +288,10 @@ export const api = {
         ...(api_key ? { api_key } : {}),
       }),
     }),
+  refreshInferenceModels: () =>
+    request<InferenceModelSettings>("/api/v1/inference/model/refresh/", {
+      method: "POST",
+    }),
 
   listTools: () => request<ToolDefinition[]>("/api/v1/tools/"),
   validateTool: (versionId: string, workspaceId: string) =>

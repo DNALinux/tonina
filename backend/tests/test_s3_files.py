@@ -199,29 +199,34 @@ def test_cross_store_rename_uses_copy_fallback(
 def test_delete_workspace_cleans_marker_after_unmount_race(
     auth_client, workspace, settings, workspace_root, monkeypatch
 ):
+    import time
+
     settings.DNALINUX_S3_ENABLED = True
     settings.DNALINUX_S3_BUCKET = "bucket"
     mount_dir = path_services.s3_mount_path(workspace)
     mount_dir.mkdir(exist_ok=True)
+    started = time.monotonic()
     mounted = {"value": True}
     calls = {"n": 0}
 
     def is_mounted(ws):
+        # The mount manager finishes releasing the mount after the deletion
+        # lock has been released.
+        if time.monotonic() - started > 0.3:
+            mounted["value"] = False
         return mounted["value"] and ws.pk == workspace.pk
 
     def fake_unmount(ws, *, lazy=False):
         calls["n"] += 1
-        if calls["n"] == 1:
-            # Simulate the mount manager racing with deletion.
-            mounted["value"] = False
-            raise OSError("Could not unmount the S3 workspace mount.")
-        mounted["value"] = False
+        # Simulate the web service's NoNewPrivileges inability to unmount.
+        raise OSError("Could not unmount the S3 workspace mount.")
 
     monkeypatch.setattr(path_services, "is_s3_mounted", is_mounted)
     monkeypatch.setattr(path_services, "unmount_s3_mount", fake_unmount)
 
     response = auth_client.delete(f"/api/v1/workspaces/{workspace.id}/")
     assert response.status_code == 204
+    assert calls["n"] == 1
     assert not mount_dir.exists()
     assert not path_services.s3_stop_marker_path(workspace).exists()
 

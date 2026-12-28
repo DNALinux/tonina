@@ -17,29 +17,32 @@ Tonina has two kinds of figure work:
    attached by `file_id`; the assistant sees their `/ftmp/input/...` paths.
 3. Validation runs trusted BioFigure preparation and Design Spec checks. It
    does not execute the entrypoint.
-4. Submission seals an immutable revision: every draft file, input hash,
-   entrypoint, image digest and resource limit. The **Figures** page shows the
-   data, spec and complete code. Approval applies to that exact revision.
+4. Submission seals an immutable revision (every draft file, input hash,
+   entrypoint, image digest and resource limit) and queues it immediately. No
+   user code-approval step is required.
 5. A dedicated worker copies the selected inputs, mounts the sealed code and
-   inputs read-only, and runs the entrypoint in an isolated container with a
-   fresh writable `/ftmp`, no workspace mount, no network and resource quotas.
-6. Successful output is **pending visual review**. Accepting displays and
-   publishes the PNG/PDF, approved source, diagnostics and provenance under
-   `results/biofigure/`. Changes requested go back to the draft for a new
-   revision and a new code approval.
+   inputs read-only, runs trusted preparation/Design Spec checks again, issues
+   a single-use BioFigure render authorization bound to the sealed files, and
+   runs the entrypoint in an isolated container with a fresh writable `/ftmp`,
+   no workspace mount, no network and resource quotas.
+6. On success the worker imports allowlisted output files and publishes the
+   PNG/PDF, source, diagnostics and provenance under `results/biofigure/`
+   automatically. The **Figures** page and `get_figure_workflow` show the
+   render, errors and published paths. No visual-acceptance step is required.
 
 ## Trust boundary
 
 The generated code cannot modify the workspace or read unselected files: only
 input snapshots are present, the container root is read-only, inputs are
 read-only, and only allowlisted regular output files are imported. A changed
-input or revision cannot reuse an old approval.
+input or revision cannot reuse an old render snapshot.
 
-Within its resource quota, approved code can still compute wrong results or
+Within its resource quota, generated code can still compute wrong results or
 draw a misleading figure. Server/upstream preflight checks are advisory, and
-JSON/YAML receipts written by the code are untrusted diagnostics. The named
-user's visual acceptance is required before publication; it is recorded in
-`provenance.json` and does not claim independent scientific verification.
+JSON/YAML receipts written by the code are untrusted diagnostics. Rendering and
+publication happen automatically after submission without human code review or
+visual acceptance; `provenance.json` records this and does not claim
+independent scientific verification.
 
 ## Configuration
 
@@ -54,11 +57,12 @@ DNALINUX_FIGURES_DIGEST=sha256:9305506e5d76dcd7c955ec91999f30f8c8d2cb7d41d557603
 ```
 
 Run `manage.py run_figure_worker` as a separate service
-(`deploy/systemd/dnalinux-figures.service`) so approved figure jobs cannot block
+(`deploy/systemd/dnalinux-figures.service`) so figure jobs cannot block
 catalog runs. State is stored under `DNALINUX_FIGURES_STATE_DIR`; drafts live in
-the database, pending renders in app storage, and accepted artifacts are copied
-to the workspace. Draft, input, output and run limits are configurable through
-the `DNALINUX_FIGURES_*` settings in `.env.example`.
+the database, pending renders in app storage, and rendered artifacts are copied
+to the workspace automatically. Draft, input, output and run limits are
+configurable through the `DNALINUX_FIGURES_*` settings in `.env.example`.
 
-The assistant's tool surface can author, validate and submit only. Approval and
-visual acceptance are authenticated user actions in the web UI.
+The assistant's tool surface can author, validate and submit; submission
+queues the isolated worker, which renders and publishes without a user
+approval step.

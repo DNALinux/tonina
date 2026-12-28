@@ -65,6 +65,10 @@ export function ChatMessageBubble({
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
               Thinking…
             </div>
+          ) : message.status === "cancelled" ? (
+            <p className="text-xs italic text-slate-400">
+              Generation stopped before any response text was produced.
+            </p>
           ) : (
             <p className="text-xs italic text-slate-400">Empty response.</p>
           )}

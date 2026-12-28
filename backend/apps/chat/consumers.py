@@ -1,5 +1,4 @@
 import asyncio
-import contextlib
 
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
@@ -13,6 +12,21 @@ from .services import (
     start_turn_sync,
     stream_turn,
 )
+
+
+# Turns run independently of a single WebSocket connection so navigating away
+# or reconnecting does not abort the assistant mid-tool-call. The task is
+# keyed by conversation id in this single-process ASGI server so a reconnect
+# can still stop the active turn.
+_active_tasks: dict[str, asyncio.Task] = {}
+
+
+def _active_task(conversation_id: str) -> asyncio.Task | None:
+    task = _active_tasks.get(conversation_id)
+    if task is not None and task.done():
+        _active_tasks.pop(conversation_id, None)
+        return None
+    return task
 
 
 class ChatConsumer(AsyncJsonWebsocketConsumer):
@@ -38,10 +52,8 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         )
 
     async def disconnect(self, code):
-        if getattr(self, "task", None) is not None and not self.task.done():
-            self.task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await self.task
+        # Keep the active turn running after the browser socket closes; its
+        # result is persisted and broadcast to any reconnected socket.
         if hasattr(self, "group_name"):
             await self.channel_layer.group_discard(
                 self.group_name, self.channel_name
@@ -60,15 +72,16 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
                 await self._error("chat_busy", "A response is already being generated.")
                 return
             text = str(content.get("content", ""))
-            self.task = asyncio.create_task(self._run(text, False))
+            self._start_task(text, False)
         elif kind == "message.regenerate":
             if self._busy():
                 await self._error("chat_busy", "A response is already being generated.")
                 return
-            self.task = asyncio.create_task(self._run(None, True))
+            self._start_task(None, True)
         elif kind == "message.stop":
-            if self.task is not None and not self.task.done():
-                self.task.cancel()
+            task = _active_task(self.conversation_id)
+            if task is not None and not task.done():
+                task.cancel()
                 await self.send_json({"type": "message.stopping"})
         elif kind == "ping":
             await self.send_json({"type": "pong"})
@@ -76,7 +89,18 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             await self._error("unknown_type", "Unsupported message type.")
 
     def _busy(self) -> bool:
-        return self.task is not None and not self.task.done()
+        return _active_task(self.conversation_id) is not None
+
+    def _start_task(self, content: str | None, regenerate: bool) -> None:
+        task = asyncio.create_task(self._run(content, regenerate))
+        self.task = task
+        _active_tasks[self.conversation_id] = task
+
+        def _cleanup(done: asyncio.Task) -> None:
+            if _active_tasks.get(self.conversation_id) is done:
+                _active_tasks.pop(self.conversation_id, None)
+
+        task.add_done_callback(_cleanup)
 
     async def _run(self, content, regenerate: bool):
         try:

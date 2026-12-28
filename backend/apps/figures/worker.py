@@ -1,9 +1,9 @@
-"""Worker for explicitly approved authored-figure revisions.
+"""Worker for submitted authored-figure revisions.
 
 This queue is deliberately separate from the catalog Runtime Service. A run
 never gets a workspace mount: inputs are copied into a sealed read-only tree,
 code runs in the isolated sandbox, and only allowlisted output files are
-imported for human review.
+imported and then published to the workspace automatically.
 """
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from apps.figures import biofigure, sandbox
 from apps.figures.config import runtime_config
 from apps.figures.drafts import _verify_revision_inputs, hash_file
 from apps.figures.models import FigureRun, FigureWorkflow
+from apps.figures.publishing import publish_run
 from services.errors import InvalidPath, PathNotFound
 from services.paths import resolve_workspace_path
 from services.podman import PodmanClient
@@ -71,14 +72,14 @@ def _stage_revision(run: FigureRun, paths: sandbox.SandboxPaths) -> None:
                 run.workspace, file_obj.path, must_exist=True
             )
         except (WorkspaceFile.DoesNotExist, InvalidPath, PathNotFound, KeyError) as exc:
-            raise WorkerError("An approved input is no longer available.") from exc
+            raise WorkerError("A submitted input is no longer available.") from exc
         if rel != item.get("path") or not host.is_file():
-            raise WorkerError("An approved input moved after approval.")
+            raise WorkerError("A submitted input moved after submission.")
         sha, size = hash_file(
             host, max_bytes=settings.DNALINUX_FIGURES_MAX_INPUT_BYTES
         )
         if sha != item.get("sha256") or size != item.get("size_bytes"):
-            raise WorkerError("An approved input changed after approval.")
+            raise WorkerError("A submitted input changed after submission.")
         target = paths.sealed_input / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(host, target)
@@ -92,12 +93,95 @@ def _entrypoint_argv(run: FigureRun) -> list[str]:
     elif revision.entrypoint == "render.py":
         interpreter = "/opt/biofigure-venv/bin/python"
     else:
-        raise WorkerError("Unsupported approved entrypoint.")
+        raise WorkerError("Unsupported entrypoint.")
     return [interpreter, f"/ftmp/draft/{revision.entrypoint}"]
 
 
+def _authorization_sources(run: FigureRun) -> list[str]:
+    revision = run.revision
+    helper = (
+        "/opt/biofigure/scripts/figure_style.R"
+        if revision.entrypoint.endswith(".R")
+        else "/opt/biofigure/scripts/figure_style.py"
+    )
+    sources = [f"/ftmp/draft/{revision.entrypoint}", helper]
+    for item in revision.inputs:
+        sources.append(f"/ftmp/input/{item['path']}")
+    return sources
+
+
+def _stage_ghostscript(
+    run: FigureRun,
+    paths: sandbox.SandboxPaths,
+    image: str,
+    logs: list[str],
+) -> None:
+    """Copy Ghostscript inside the sandbox so container-host LSM profiles do not
+    block PDF finalization on the writable /ftmp volume."""
+    if not run.revision.entrypoint.endswith(".R"):
+        return
+    result = sandbox.run_isolated(
+        paths,
+        image=image,
+        argv=["sh", "-c", "cp /usr/bin/gs /ftmp/gs && chmod 755 /ftmp/gs"],
+        timeout_seconds=60,
+        memory_gb=1.0,
+        cpus=1.0,
+        mount_draft=False,
+        mount_input=False,
+        on_log=logs.append,
+    )
+    if result.exit_code != 0 or result.timed_out or result.output_limit_exceeded:
+        raise WorkerError(
+            "Could not stage Ghostscript in the render sandbox: "
+            + (result.log[-2000:] or "no output")
+        )
+
+
+def _issue_authorization(
+    run: FigureRun, paths: sandbox.SandboxPaths, image: str, logs: list[str]
+) -> None:
+    """Issue BioFigure's single-use authorization bound to the sealed inputs."""
+    receipt = (
+        "/ftmp/preparation-bound.json"
+        if (paths.work / "preparation-bound.json").is_file()
+        else "/ftmp/results/preparation.json"
+    )
+    argv = [
+        "python3",
+        "/opt/biofigure/scripts/authorize_render.py",
+        "--receipt",
+        receipt,
+        "--design-spec",
+        "/ftmp/draft/design-spec.yaml",
+        "--output",
+        "/ftmp/authorization.json",
+    ]
+    for source in _authorization_sources(run):
+        argv.extend(["--source", source])
+    limits = run.revision.limits
+    result = sandbox.run_isolated(
+        paths,
+        image=image,
+        argv=argv,
+        timeout_seconds=min(120, int(limits.get("wall_time_seconds", 1800))),
+        memory_gb=min(2.0, float(limits.get("memory_gb", 6))),
+        cpus=1.0,
+        on_log=logs.append,
+    )
+    if result.timed_out:
+        raise WorkerError("BioFigure render authorization timed out.")
+    if result.output_limit_exceeded:
+        raise WorkerError("BioFigure render authorization exceeded the output quota.")
+    if result.exit_code != 0:
+        raise WorkerError(
+            "BioFigure render authorization failed: "
+            + (result.log[-4000:] or "no output")
+        )
+
+
 def execute_run(run: FigureRun, *, client=None) -> FigureRun:
-    """Execute one claimed run. Human visual acceptance is still required."""
+    """Execute one claimed run, publish its artifacts, and record the outcome."""
     runtime_config()
     client = client or PodmanClient()
     run = FigureRun.objects.select_related(
@@ -126,9 +210,11 @@ def execute_run(run: FigureRun, *, client=None) -> FigureRun:
         run.save(update_fields=["trusted_preflight", "updated_at"])
         if not preflight.get("ok"):
             raise WorkerError(
-                "Trusted BioFigure preparation/Design Spec checks failed after approval."
+                "Trusted BioFigure preparation/Design Spec checks failed."
             )
 
+        _stage_ghostscript(run, paths, image, logs)
+        _issue_authorization(run, paths, image, logs)
         name_argv = _entrypoint_argv(run)
         result = sandbox.run_isolated(
             paths,
@@ -157,13 +243,26 @@ def execute_run(run: FigureRun, *, client=None) -> FigureRun:
         if not figures:
             raise WorkerError("The run produced no valid PNG or PDF figure.")
         run.artifacts = artifacts
-        run.status = FigureRun.Status.REVIEW_REQUIRED
-        run.completed_at = timezone.now()
-        run.save(update_fields=["artifacts", "status", "completed_at", "updated_at"])
-        FigureWorkflow.objects.filter(pk=run.workflow_id).update(
-            status=FigureWorkflow.Status.REVIEW_REQUIRED
+        run.save(update_fields=["artifacts", "updated_at"])
+        published = publish_run(run)
+        completed = timezone.now()
+        run.published_paths = published
+        run.published_at = completed
+        run.status = FigureRun.Status.COMPLETED
+        run.completed_at = completed
+        run.save(
+            update_fields=[
+                "published_paths",
+                "published_at",
+                "status",
+                "completed_at",
+                "updated_at",
+            ]
         )
-    except Exception as exc:  # noqa: BLE001 - persisted for the reviewer
+        FigureWorkflow.objects.filter(pk=run.workflow_id).update(
+            status=FigureWorkflow.Status.COMPLETED
+        )
+    except Exception as exc:  # noqa: BLE001 - persisted for the user
         run.status = FigureRun.Status.FAILED
         run.error = f"{type(exc).__name__}: {str(exc)[:2000]}"
         run.completed_at = timezone.now()
@@ -178,7 +277,7 @@ def execute_run(run: FigureRun, *, client=None) -> FigureRun:
         )
     finally:
         # The source and output staging trees are disposable; imported files in
-        # ``root/imported`` remain available for review.
+        # ``root/imported`` remain available for artifact endpoints.
         for name in ("work", "sealed"):
             sandbox.remove_tree(root / name)
     return run

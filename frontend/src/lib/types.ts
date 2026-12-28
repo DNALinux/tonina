@@ -382,29 +382,21 @@ export interface FigureArtifact {
   file_url: string;
 }
 
-export interface FigureReview {
-  id: string;
-  verdict: "accepted" | "changes_requested";
-  reviewer_id: string;
-  notes: string;
-  published_paths: string[];
-  created_at: string;
-}
-
 export interface FigureRun {
   id: string;
   revision_id: string;
-  status: "queued" | "running" | "review_required" | "failed" | "cancelled";
+  status: "queued" | "running" | "completed" | "failed" | "cancelled";
   image_digest: string;
   exit_code: number | null;
   logs: string;
   error: string;
   artifacts: FigureArtifact[];
+  published_paths: string[];
+  published_at: string | null;
   trusted_preflight: Record<string, unknown>;
   started_at: string | null;
   completed_at: string | null;
   created_at: string;
-  review: FigureReview | null;
 }
 
 export interface FigureRevisionFile {
@@ -417,7 +409,7 @@ export interface FigureRevisionFile {
 export interface FigureRevision {
   id: string;
   number: number;
-  status: "proposed" | "approved" | "rejected" | "changes_requested" | "superseded";
+  status: "sealed" | "superseded";
   entrypoint: string;
   interpreter: string;
   validation: Record<string, unknown>;
@@ -425,9 +417,7 @@ export interface FigureRevision {
   limits: Record<string, number>;
   inputs: { path: string; sha256: string; role: string; container_path: string }[];
   created_at: string;
-  approved_at: string | null;
-  rejected_at: string | null;
-  rejection_reason: string;
+  sealed_at: string;
   files?: FigureRevisionFile[];
   run: FigureRun | null;
 }
@@ -436,15 +426,7 @@ export interface FigureWorkflow {
   id: string;
   workspace_id: string;
   goal: string;
-  status:
-    | "draft"
-    | "awaiting_approval"
-    | "approved"
-    | "running"
-    | "review_required"
-    | "accepted"
-    | "changes_requested"
-    | "failed";
+  status: "draft" | "queued" | "running" | "completed" | "failed";
   last_validation: Record<string, unknown>;
   last_validated_at: string | null;
   created_at: string;
@@ -458,6 +440,4 @@ export interface FigureWorkflow {
 export interface FigureStatus {
   enabled: boolean;
   image_configured: boolean;
-  generated_code_requires_approval: boolean;
-  generated_code_requires_visual_acceptance: boolean;
 }

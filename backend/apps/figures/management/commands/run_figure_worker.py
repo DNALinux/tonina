@@ -7,7 +7,7 @@ from apps.figures.worker import process_next_run
 
 
 class Command(BaseCommand):
-    help = "Run approved authored-figure jobs in the isolated sandbox."
+    help = "Run submitted authored-figure jobs in the isolated sandbox."
 
     def add_arguments(self, parser):
         parser.add_argument(

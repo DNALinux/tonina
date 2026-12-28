@@ -222,8 +222,9 @@ DNALINUX_S3_MOUNT_POLL_SECONDS = float(
 )
 
 # --- Authored Figure workflows -------------------------------------------
-# These runs execute generated code only after explicit per-revision approval,
-# so the feature is opt-in. A deployment must pin the image digest.
+# These runs execute generated code in an isolated sandbox after trusted
+# preparation/Design Spec validation and submission. The feature is opt-in, so
+# a deployment must pin the image digest.
 DNALINUX_FIGURES_ENABLED = env_bool("DNALINUX_FIGURES_ENABLED", False)
 DNALINUX_FIGURES_IMAGE = os.environ.get("DNALINUX_FIGURES_IMAGE", "dnalinux/biofigure")
 DNALINUX_FIGURES_TAG = os.environ.get("DNALINUX_FIGURES_TAG", "3.9.4-src")

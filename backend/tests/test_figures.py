@@ -8,7 +8,6 @@ from apps.figures.models import (
     FigureDraftFile,
     FigureInput,
     FigureRevision,
-    FigureReview,
     FigureRun,
     FigureWorkflow,
 )
@@ -130,22 +129,20 @@ def test_import_artifacts_only_accepts_valid_regular_files(figure_settings, tmp_
     assert not (paths.imported / "results" / "fake.png").exists()
 
 
-def test_submit_approve_and_agent_cannot_approve(
+def test_submit_seals_and_queues_automatically(
     workspace, user, figure_settings
 ):
     workflow, data = _ready_workflow(workspace, user, figure_settings)
-    revision = drafts.submit_for_approval(workflow)
+    revision, run = drafts.submit_and_queue(workflow, user)
     workflow.refresh_from_db()
-    assert workflow.status == FigureWorkflow.Status.AWAITING_APPROVAL
-    assert revision.status == FigureRevision.Status.PROPOSED
+    assert workflow.status == FigureWorkflow.Status.QUEUED
+    assert revision.status == FigureRevision.Status.SEALED
+    assert run.status == FigureRun.Status.QUEUED
+    assert run.revision_id == revision.id
     assert revision.inputs[0]["sha256"] == hashlib.sha256(
         (Path(workspace_root_path(workspace)) / "data/expression.csv").read_bytes()
     ).hexdigest()
-    run = drafts.approve_revision(revision, user)
-    assert run.status == FigureRun.Status.QUEUED
-    revision.refresh_from_db()
-    assert revision.status == FigureRevision.Status.APPROVED
-    # The MCP surface only authors and submits; it has no approval/acceptance tool.
+    # The MCP surface has no approval or visual-acceptance tool.
     assert not any(
         word in name
         for name in mcp_server.HANDLERS
@@ -163,26 +160,39 @@ def test_changed_input_after_submission_requires_new_revision(
     workspace, user, figure_settings
 ):
     workflow, data = _ready_workflow(workspace, user, figure_settings)
-    revision = drafts.submit_for_approval(workflow)
+    revision, _ = drafts.submit_and_queue(workflow, user)
     host = workspace_root_path(workspace) / data.path
     host.write_bytes(b"Sample,Group,Expression\nS1,A,99\n")
-    with pytest.raises(drafts.ApprovalError, match="changed after submission"):
-        drafts.approve_revision(revision, user)
+    with pytest.raises(drafts.DraftError, match="changed after submission"):
+        drafts._verify_revision_inputs(revision)
     revision.refresh_from_db()
-    assert revision.status == FigureRevision.Status.PROPOSED
+    assert revision.status == FigureRevision.Status.SEALED
 
 
-def test_editing_after_submit_supersedes_proposed_revision(
+def test_editing_while_queued_is_blocked_and_failed_workflow_can_resubmit(
     workspace, user, figure_settings
 ):
     workflow, _ = _ready_workflow(workspace, user, figure_settings)
-    first = drafts.submit_for_approval(workflow)
+    first, _ = drafts.submit_and_queue(workflow, user)
+    with pytest.raises(drafts.DraftError, match="queued or running"):
+        drafts.write_draft_file(workflow, "render.R", "new code\n")
+    FigureWorkflow.objects.filter(pk=workflow.pk).update(
+        status=FigureWorkflow.Status.FAILED
+    )
+    workflow.refresh_from_db()
     drafts.write_draft_file(workflow, "render.R", "new code\n")
+    workflow.refresh_from_db()
+    assert workflow.status == FigureWorkflow.Status.DRAFT
+    assert workflow.last_validation == {}
+    _mark_validated(workflow)
+    second, second_run = drafts.submit_and_queue(workflow, user)
     first.refresh_from_db()
     workflow.refresh_from_db()
     assert first.status == FigureRevision.Status.SUPERSEDED
-    assert workflow.status == FigureWorkflow.Status.DRAFT
-    assert workflow.last_validation == {}
+    assert second.number == 2
+    assert second_run.revision_id == second.id
+    assert workflow.status == FigureWorkflow.Status.QUEUED
+    assert workflow.runs.count() == 2
 
 
 def test_submit_requires_passing_validation(workspace, user, figure_settings):
@@ -190,80 +200,10 @@ def test_submit_requires_passing_validation(workspace, user, figure_settings):
     workflow.last_validation = {"status": "failed", "ok": False}
     workflow.save(update_fields=["last_validation"])
     with pytest.raises(drafts.DraftError, match="validation"):
-        drafts.submit_for_approval(workflow)
+        drafts.submit_and_queue(workflow, user)
 
 
-def _reviewable_run(workspace, user, figure_settings):
-    workflow, _ = _ready_workflow(workspace, user, figure_settings)
-    revision = drafts.submit_for_approval(workflow)
-    run = drafts.approve_revision(revision, user)
-    imported = (
-        Path(figure_settings).expanduser()
-        / "runs"
-        / str(run.id)
-        / "imported"
-        / "results"
-    )
-    imported.mkdir(parents=True, exist_ok=True)
-    content = b"\x89PNG\r\n\x1a\n" + b"1" * 32
-    (imported / "figure.png").write_bytes(content)
-    run.status = FigureRun.Status.REVIEW_REQUIRED
-    run.artifacts = [
-        {
-            "path": "results/figure.png",
-            "size_bytes": len(content),
-            "sha256": hashlib.sha256(content).hexdigest(),
-            "format": "png",
-        }
-    ]
-    run.save(update_fields=["status", "artifacts"])
-    FigureWorkflow.objects.filter(pk=workflow.pk).update(
-        status=FigureWorkflow.Status.REVIEW_REQUIRED
-    )
-    return workflow, run
-
-
-def test_acceptance_is_required_before_workspace_publication(
-    workspace, user, figure_settings
-):
-    workflow, run = _reviewable_run(workspace, user, figure_settings)
-    root = workspace_root_path(workspace)
-    assert not (root / "results" / "biofigure").exists()
-    review = drafts.record_review(run, user, "accepted", "looks correct")
-    assert review.verdict == FigureReview.Verdict.ACCEPTED
-    published = root / review.published_paths[0]
-    assert published.is_file()
-    assert any("results/figure.png" in path for path in review.published_paths)
-    assert any(path.endswith("provenance.json") for path in review.published_paths)
-    assert any(path.endswith("source/render.R") for path in review.published_paths)
-    workflow.refresh_from_db()
-    assert workflow.status == FigureWorkflow.Status.ACCEPTED
-    with pytest.raises(drafts.ApprovalError, match="already been reviewed"):
-        drafts.record_review(run, user, "accepted")
-
-
-def test_changes_requested_does_not_publish(workspace, user, figure_settings):
-    workflow, run = _reviewable_run(workspace, user, figure_settings)
-    drafts.record_review(run, user, "changes_requested", "fix labels")
-    workflow.refresh_from_db()
-    run.revision.refresh_from_db()
-    assert workflow.status == FigureWorkflow.Status.CHANGES_REQUESTED
-    assert run.revision.status == FigureRevision.Status.CHANGES_REQUESTED
-    assert not (workspace_root_path(workspace) / "results" / "biofigure").exists()
-
-
-def test_only_owner_can_review(workspace, user, other_user, figure_settings):
-    _, run = _reviewable_run(workspace, user, figure_settings)
-    with pytest.raises(drafts.ApprovalError, match="owner"):
-        drafts.record_review(run, other_user, "accepted")
-
-
-def test_worker_marks_success_for_visual_review_not_accepted(
-    workspace, user, figure_settings, monkeypatch
-):
-    workflow, _ = _ready_workflow(workspace, user, figure_settings)
-    revision = drafts.submit_for_approval(workflow)
-    run = drafts.approve_revision(revision, user)
+def _stub_worker(monkeypatch, called, *, authorize_exit=0):
     monkeypatch.setattr(
         worker.sandbox,
         "ensure_pinned_image",
@@ -274,10 +214,18 @@ def test_worker_marks_success_for_visual_review_not_accepted(
         "preflight_files",
         lambda paths, **kwargs: {"status": "passed", "ok": True, "steps": []},
     )
-    called = {}
+    called.setdefault("calls", [])
 
     def fake_run(paths, **kwargs):
-        called["argv"] = kwargs["argv"]
+        argv = kwargs["argv"]
+        called["calls"].append(argv)
+        if argv[0] == "sh":
+            return sandbox.SandboxResult(exit_code=0, log="staged")
+        if "/opt/biofigure/scripts/authorize_render.py" in argv:
+            if authorize_exit:
+                return sandbox.SandboxResult(exit_code=authorize_exit, log="denied")
+            (paths.work / "authorization.json").write_text("{}")
+            return sandbox.SandboxResult(exit_code=0, log="authorized")
         (paths.work / "results" / "figure.png").parent.mkdir(exist_ok=True)
         (paths.work / "results" / "figure.png").write_bytes(
             b"\x89PNG\r\n\x1a\n" + b"2" * 32
@@ -285,23 +233,66 @@ def test_worker_marks_success_for_visual_review_not_accepted(
         return sandbox.SandboxResult(exit_code=0, log="rendered")
 
     monkeypatch.setattr(worker.sandbox, "run_isolated", fake_run)
+    return called
+
+
+def test_worker_renders_and_publishes_automatically(
+    workspace, user, figure_settings, monkeypatch
+):
+    workflow, _ = _ready_workflow(workspace, user, figure_settings)
+    _, run = drafts.submit_and_queue(workflow, user)
+    called = _stub_worker(monkeypatch, {})
     worker.claim_next_run()
     worker.execute_run(run)
     run.refresh_from_db()
     workflow.refresh_from_db()
-    assert called["argv"] == ["Rscript", "/ftmp/draft/render.R"]
-    assert run.status == FigureRun.Status.REVIEW_REQUIRED
-    assert run.artifacts and run.artifacts[0]["format"] == "png"
-    assert workflow.status == FigureWorkflow.Status.REVIEW_REQUIRED
-    assert not (workspace_root_path(workspace) / "results" / "biofigure").exists()
+    assert len(called["calls"]) == 3
+    stage_argv, auth_argv, render_argv = called["calls"]
+    assert stage_argv[0] == "sh"
+    assert auth_argv[:2] == [
+        "python3",
+        "/opt/biofigure/scripts/authorize_render.py",
+    ]
+    assert auth_argv[auth_argv.index("--output") + 1] == "/ftmp/authorization.json"
+    sources = [
+        auth_argv[index + 1]
+        for index, value in enumerate(auth_argv)
+        if value == "--source"
+    ]
+    assert sources == [
+        "/ftmp/draft/render.R",
+        "/opt/biofigure/scripts/figure_style.R",
+        "/ftmp/input/data/expression.csv",
+    ]
+    assert render_argv == ["Rscript", "/ftmp/draft/render.R"]
+    assert run.status == FigureRun.Status.COMPLETED
+    assert run.artifacts and any(
+        item["path"] == "results/figure.png" for item in run.artifacts
+    )
+    assert workflow.status == FigureWorkflow.Status.COMPLETED
+    root = workspace_root_path(workspace)
+    figure_paths = [
+        path for path in run.published_paths if path.endswith("rendered/results/figure.png")
+    ]
+    assert figure_paths and (root / figure_paths[0]).is_file()
+    assert any(path.endswith("provenance.json") for path in run.published_paths)
+    provenance_path = root / next(
+        path for path in run.published_paths if path.endswith("provenance.json")
+    )
+    import json
+
+    provenance = json.loads(provenance_path.read_text())
+    assert provenance["requested_by"] == str(user.id)
+    assert "No human code approval" in provenance["note"]
+    assert "approved_by" not in provenance
+    assert "reviewed_by" not in provenance
 
 
 def test_worker_refuses_failed_trusted_preflight(
     workspace, user, figure_settings, monkeypatch
 ):
     workflow, _ = _ready_workflow(workspace, user, figure_settings)
-    revision = drafts.submit_for_approval(workflow)
-    run = drafts.approve_revision(revision, user)
+    _, run = drafts.submit_and_queue(workflow, user)
     monkeypatch.setattr(
         worker.sandbox,
         "ensure_pinned_image",
@@ -324,31 +315,55 @@ def test_worker_refuses_failed_trusted_preflight(
     assert "Trusted BioFigure" in run.error
 
 
-def test_api_review_and_artifact_access_are_owner_only(
+def test_worker_authorization_failure_marks_run_failed(
+    workspace, user, figure_settings, monkeypatch
+):
+    workflow, _ = _ready_workflow(workspace, user, figure_settings)
+    _, run = drafts.submit_and_queue(workflow, user)
+    called = _stub_worker(monkeypatch, {}, authorize_exit=1)
+    worker.claim_next_run()
+    worker.execute_run(run)
+    run.refresh_from_db()
+    assert len(called["calls"]) == 2
+    assert run.status == FigureRun.Status.FAILED
+    assert "authorization failed" in run.error
+
+
+def test_api_artifact_access_owner_only_and_no_approval_endpoints(
     workspace, user, other_client, auth_client, figure_settings
 ):
-    _, run = _reviewable_run(workspace, user, figure_settings)
+    workflow, _ = _ready_workflow(workspace, user, figure_settings)
+    revision, run = drafts.submit_and_queue(workflow, user)
+    imported = (
+        Path(figure_settings).expanduser()
+        / "runs"
+        / str(run.id)
+        / "imported"
+        / "results"
+    )
+    imported.mkdir(parents=True, exist_ok=True)
+    content = b"\x89PNG\r\n\x1a\n" + b"1" * 32
+    (imported / "figure.png").write_bytes(content)
+    run.artifacts = [
+        {
+            "path": "results/figure.png",
+            "size_bytes": len(content),
+            "sha256": hashlib.sha256(content).hexdigest(),
+            "format": "png",
+        }
+    ]
+    run.save(update_fields=["artifacts"])
     file_url = f"/api/v1/figures/runs/{run.id}/files/results/figure.png"
     response = auth_client.get(file_url)
     assert response.status_code == 200
     assert b"".join(response.streaming_content).startswith(b"\x89PNG")
     assert other_client.get(file_url).status_code == 404
-    assert (
-        other_client.post(
-            f"/api/v1/figures/runs/{run.id}/review/",
-            {"verdict": "accepted"},
-            format="json",
-        ).status_code
-        == 404
-    )
-    response = auth_client.post(
+    for path in (
+        f"/api/v1/figures/revisions/{revision.id}/approve/",
+        f"/api/v1/figures/revisions/{revision.id}/reject/",
         f"/api/v1/figures/runs/{run.id}/review/",
-        {"verdict": "accepted", "notes": "checked at print size"},
-        format="json",
-    )
-    assert response.status_code == 200
-    assert response.data["review"]["verdict"] == "accepted"
-    assert response.data["review"]["published_paths"]
+    ):
+        assert auth_client.post(path, {}, format="json").status_code == 404
 
 
 def test_api_lists_only_owned_workflows(
@@ -395,6 +410,41 @@ def test_trusted_validation_does_not_run_entrypoint(
     assert result["status"] == "passed"
     assert all("render.R" not in " ".join(argv) for argv in calls)
     assert len(calls) == 2
+
+
+def test_validation_surfaces_prepare_receipt_errors(
+    workspace, user, figure_settings, monkeypatch
+):
+    workflow = drafts.create_workflow(workspace, user, "Invalid request")
+    drafts.write_draft_file(workflow, "request.yaml", "primary_domain: transcriptomics\n")
+    drafts.write_draft_file(workflow, "design-spec.yaml", "title: test\n")
+    drafts.write_draft_file(workflow, "render.R", "plot()\n")
+    drafts.attach_input(workflow, _csv(workspace).id)
+
+    def fake_run(argv, **kwargs):
+        paths = kwargs["paths"]
+        if "prepare_figure.py" in argv[1]:
+            out = paths.work / "results" / "preparation.json"
+            out.parent.mkdir(exist_ok=True)
+            out.write_text(
+                __import__("json").dumps(
+                    {
+                        "status": "INVALID_REQUEST",
+                        "errors": ["ValueError: unknown domain: transcriptomics"],
+                    }
+                )
+            )
+            return sandbox.SandboxResult(exit_code=2, log='{"status": "INVALID_REQUEST"}')
+        return sandbox.SandboxResult(exit_code=0, log="ok")
+
+    monkeypatch.setattr(biofigure, "_run", fake_run)
+    result = biofigure.validate_workflow(workflow)
+    assert result["status"] == "failed"
+    assert result["ok"] is False
+    prepare_step = result["steps"][0]
+    assert prepare_step["status"] == "INVALID_REQUEST"
+    assert "unknown domain: transcriptomics" in prepare_step["log_tail"]
+    assert result["errors"] == ["ValueError: unknown domain: transcriptomics"]
 
 
 def test_validation_keeps_preparation_receipt_stable_for_unchanged_request(
@@ -448,7 +498,7 @@ def test_validation_keeps_preparation_receipt_stable_for_unchanged_request(
     assert counter["n"] == 2
 
 
-def test_mcp_can_author_and_submit_but_has_no_approval_tool(
+def test_mcp_author_and_submit_queues_without_approval_tool(
     workspace, user, figure_settings
 ):
     created = mcp_server.tool_create_figure_workflow(
@@ -472,11 +522,25 @@ def test_mcp_can_author_and_submit_but_has_no_approval_tool(
     submitted = mcp_server.tool_submit_figure_workflow(
         {"workflow_id": workflow_id}, user
     )
-    assert submitted["status"] == "proposed"
-    assert "cannot approve" in submitted["message"].lower()
+    assert submitted["status"] == "queued"
+    assert submitted["run_status"] == "queued"
+    assert submitted["run_id"]
+    assert "no user approval" in submitted["message"].lower()
     workflow.refresh_from_db()
-    assert workflow.status == FigureWorkflow.Status.AWAITING_APPROVAL
-    forbidden = {"approve_figure_revision", "accept_figure", "start_figure"}
+    assert workflow.status == FigureWorkflow.Status.QUEUED
+    run = FigureRun.objects.get(pk=submitted["run_id"])
+    run.logs = "worker failure detail"
+    run.save(update_fields=["logs"])
+    detail = mcp_server.tool_get_figure_workflow(
+        {"workflow_id": workflow_id}, user
+    )
+    assert detail["runs"][0]["logs"] == "worker failure detail"
+    forbidden = {
+        "approve_figure_revision",
+        "accept_figure",
+        "review_figure_run",
+        "start_figure",
+    }
     assert forbidden.isdisjoint(mcp_server.HANDLERS)
 
 
@@ -512,10 +576,15 @@ def test_biofigure_reference_paths_are_allowlisted():
         biofigure._validate_reference_path("examples/portable/boxplot/data.csv")
         == "examples/portable/boxplot/data.csv"
     )
+    assert (
+        biofigure._validate_reference_path("patterns/matrix/expression-annotated.yaml")
+        == "patterns/matrix/expression-annotated.yaml"
+    )
+    assert biofigure._validate_reference_path("manifest.yaml") == "manifest.yaml"
     for path in (
         "examples/genomics-gallery-20261011/planarian-dotplot/plot.csv",
         "../secrets.yaml",
-        "patterns/private.json",
+        "atlas/private.json",
     ):
         with pytest.raises(biofigure.BioFigureToolError):
             biofigure._validate_reference_path(path)

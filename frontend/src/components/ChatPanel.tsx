@@ -67,7 +67,12 @@ export function ChatPanel({
   });
 
   useEffect(() => {
-    setMessages(messagesQuery.data ?? []);
+    const loaded = messagesQuery.data ?? [];
+    setMessages(loaded);
+    const latest = loaded[loaded.length - 1];
+    if (latest?.role === "assistant") {
+      setStreaming(latest.status === "streaming");
+    }
   }, [messagesQuery.data]);
 
   useEffect(() => {

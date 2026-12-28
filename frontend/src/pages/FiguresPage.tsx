@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Check, ExternalLink, FileImage, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, ExternalLink, FileImage } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
-import { api, ApiError } from "../lib/api";
+import { api } from "../lib/api";
 import type { FigureRun, FigureWorkflow } from "../lib/types";
 import { useCurrentWorkspace } from "../hooks/useWorkspaces";
 import { formatBytes, formatDate } from "../lib/format";
-import { Button } from "../components/ui/Button";
 import { Spinner } from "../components/ui/Spinner";
+import { PageCloseLink } from "../components/PageCloseLink";
 
 function statusLabel(status: string) {
   return status.replaceAll("_", " ");
@@ -15,11 +15,11 @@ function statusLabel(status: string) {
 
 function FigureStatusBadge({ status }: { status: string }) {
   const tone =
-    status === "accepted"
+    status === "completed"
       ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
       : status === "failed"
         ? "bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300"
-        : status === "review_required" || status === "awaiting_approval"
+        : status === "queued" || status === "running"
           ? "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
           : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300";
   return (
@@ -29,24 +29,7 @@ function FigureStatusBadge({ status }: { status: string }) {
   );
 }
 
-function CodeBlock({ content }: { content: string }) {
-  return (
-    <pre className="mono max-h-96 overflow-auto whitespace-pre-wrap break-words rounded border border-slate-200 bg-slate-50 p-2 text-[11px] text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200">
-      {content}
-    </pre>
-  );
-}
-
-function RunView({
-  run,
-  onReview,
-  reviewPending,
-}: {
-  run: FigureRun;
-  onReview: (verdict: "accepted" | "changes_requested", notes: string) => void;
-  reviewPending: boolean;
-}) {
-  const [notes, setNotes] = useState("");
+function RunView({ run }: { run: FigureRun }) {
   const figures = run.artifacts.filter((item) => item.format === "png" || item.format === "pdf");
   return (
     <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
@@ -93,55 +76,16 @@ function RunView({
         </div>
       ) : null}
 
-      {run.status === "review_required" && !run.review ? (
-        <div className="rounded border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/30">
-          <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
-            Pending visual review
+      {run.published_paths.length > 0 ? (
+        <div className="rounded border border-emerald-200 bg-emerald-50/60 p-3 text-xs dark:border-emerald-900 dark:bg-emerald-950/20">
+          <p className="font-semibold text-emerald-800 dark:text-emerald-300">
+            Published to workspace
           </p>
-          <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">
-            Open the current figure at full size. Accepting publishes it to the workspace.
-            Automated receipts from generated code are not a visual check.
-          </p>
-          <textarea
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            rows={2}
-            placeholder="Review notes (required when requesting changes)"
-            className="mt-2 w-full rounded border border-amber-300 bg-white p-2 text-xs dark:border-amber-900 dark:bg-slate-950"
-          />
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              onClick={() => onReview("accepted", notes)}
-              disabled={reviewPending}
-            >
-              <Check className="h-3.5 w-3.5" /> Accept and publish
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => onReview("changes_requested", notes)}
-              disabled={reviewPending || !notes.trim()}
-            >
-              <X className="h-3.5 w-3.5" /> Request changes
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {run.review ? (
-        <div className="rounded border border-slate-200 p-3 text-xs dark:border-slate-800">
-          <p className="font-semibold">
-            {run.review.verdict === "accepted" ? "Accepted" : "Changes requested"}
-          </p>
-          {run.review.notes ? <p className="mt-1 text-slate-500">{run.review.notes}</p> : null}
-          {run.review.published_paths.length > 0 ? (
-            <ul className="mono mt-2 space-y-0.5 text-[10px] text-slate-500">
-              {run.review.published_paths.map((path) => (
-                <li key={path}>/workspace/{path}</li>
-              ))}
-            </ul>
-          ) : null}
+          <ul className="mono mt-1 space-y-0.5 text-[10px] text-emerald-700 dark:text-emerald-300">
+            {run.published_paths.map((path) => (
+              <li key={path}>/workspace/{path}</li>
+            ))}
+          </ul>
         </div>
       ) : null}
 
@@ -159,44 +103,9 @@ function RunView({
   );
 }
 
-function WorkflowDetail({
-  workflow,
-  onInvalidate,
-}: {
-  workflow: FigureWorkflow;
-  onInvalidate: () => Promise<void>;
-}) {
-  const [error, setError] = useState<string | null>(null);
-  const [rejectReason, setRejectReason] = useState("");
-  const proposed = workflow.revisions.find((item) => item.status === "proposed") ?? null;
+function WorkflowDetail({ workflow }: { workflow: FigureWorkflow }) {
   const latestRun = workflow.runs[0] ?? null;
-
-  const approve = useMutation({
-    mutationFn: (revisionId: string) => api.approveFigureRevision(revisionId),
-    onSuccess: async () => {
-      setError(null);
-      await onInvalidate();
-    },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "Approval failed."),
-  });
-  const reject = useMutation({
-    mutationFn: (revisionId: string) => api.rejectFigureRevision(revisionId, rejectReason),
-    onSuccess: async () => {
-      setRejectReason("");
-      setError(null);
-      await onInvalidate();
-    },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "Rejection failed."),
-  });
-  const review = useMutation({
-    mutationFn: ({ runId, verdict, notes }: { runId: string; verdict: "accepted" | "changes_requested"; notes: string }) =>
-      api.reviewFigureRun(runId, verdict, notes),
-    onSuccess: async () => {
-      setError(null);
-      await onInvalidate();
-    },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "Review failed."),
-  });
+  const latestRevision = workflow.revisions[0] ?? null;
 
   return (
     <div className="space-y-4">
@@ -207,95 +116,34 @@ function WorkflowDetail({
         </div>
         <p className="mt-1 text-[11px] text-slate-500">
           Created {formatDate(workflow.created_at)} · {workflow.inputs.length} input(s)
+          {latestRevision ? ` · revision ${latestRevision.number}` : ""}
         </p>
-        {error ? (
-          <p className="mt-2 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-            {error}
+        {workflow.status === "queued" || workflow.status === "running" ? (
+          <p className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+            <Spinner className="h-3 w-3" /> Rendering in the isolated sandbox. The
+            figure will be published automatically when complete.
           </p>
         ) : null}
-        {workflow.status === "changes_requested" ? (
+        {workflow.status === "completed" ? (
           <p className="mt-2 text-xs text-slate-500">
-            Ask the assistant to revise the draft. A new revision must be validated and approved.
+            Rendered and published automatically to the workspace.
+          </p>
+        ) : null}
+        {workflow.status === "failed" ? (
+          <p className="mt-2 text-xs text-slate-500">
+            The render failed. Ask the assistant to revise the figure; a new validated
+            submission renders and publishes automatically.
           </p>
         ) : null}
         {workflow.status === "draft" ? (
           <p className="mt-2 text-xs text-slate-500">
-            The assistant is drafting. Nothing can run until it validates, submits, and you approve.
+            The assistant is drafting. Once validated and submitted, the render runs
+            and publishes automatically.
           </p>
         ) : null}
       </section>
 
-      {proposed && proposed.files ? (
-        <section className="space-y-3 rounded-lg border border-amber-300 bg-amber-50/60 p-4 dark:border-amber-900 dark:bg-amber-950/20">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold">Review code revision {proposed.number}</h3>
-            <FigureStatusBadge status="awaiting approval" />
-          </div>
-          <p className="text-xs text-amber-900 dark:text-amber-200">
-            <strong>Generated code, not reviewed by Tonina.</strong> Approval runs this exact snapshot
-            in an isolated sandbox with read-only inputs and no workspace access. You will still need
-            to inspect the rendered image before it is published.
-          </p>
-          <div className="text-[11px] text-slate-600 dark:text-slate-300">
-            Entrypoint: <span className="mono">{proposed.entrypoint}</span> ·{" "}
-            {proposed.inputs.length} attached input(s) · image{" "}
-            <span className="mono">{proposed.image.slice(0, 45)}…</span>
-          </div>
-          <details open>
-            <summary className="cursor-pointer text-xs font-semibold">
-              Data and Design Spec
-            </summary>
-            <div className="mt-2 space-y-2">
-              {proposed.inputs.map((item) => (
-                <p key={item.path} className="mono text-[10px]">
-                  {item.role}: {item.path} ({item.sha256.slice(0, 12)}…)
-                </p>
-              ))}
-            </div>
-          </details>
-          {proposed.files.map((file) => (
-            <details key={file.path} open={file.path === proposed.entrypoint}>
-              <summary className="cursor-pointer text-xs font-semibold">
-                {file.path} ({formatBytes(file.size_bytes)})
-              </summary>
-              <div className="mt-2">
-                <CodeBlock content={file.content} />
-              </div>
-            </details>
-          ))}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              onClick={() => approve.mutate(proposed.id)}
-              disabled={approve.isPending}
-            >
-              <Check className="h-4 w-4" /> Approve exact code and queue render
-            </Button>
-            <input
-              value={rejectReason}
-              onChange={(event) => setRejectReason(event.target.value)}
-              placeholder="Reason for requesting changes"
-              className="min-w-56 flex-1 rounded border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
-            />
-            <Button
-              variant="ghost"
-              onClick={() => reject.mutate(proposed.id)}
-              disabled={reject.isPending || !rejectReason.trim()}
-            >
-              Request changes
-            </Button>
-          </div>
-        </section>
-      ) : null}
-
-      {latestRun ? (
-        <RunView
-          run={latestRun}
-          onReview={(verdict, notes) =>
-            review.mutate({ runId: latestRun.id, verdict, notes })
-          }
-          reviewPending={review.isPending}
-        />
-      ) : null}
+      {latestRun ? <RunView run={latestRun} /> : null}
 
       <details className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -311,7 +159,6 @@ function WorkflowDetail({
 
 export function FiguresPage() {
   const { current } = useCurrentWorkspace();
-  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const requestedWorkflow = searchParams.get("workflow");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -330,7 +177,7 @@ export function FiguresPage() {
     refetchInterval: (query) => {
       const value = query.state.data;
       if (!value) return 3000;
-      return ["approved", "running"].includes(value.status) ? 1500 : 5000;
+      return ["queued", "running"].includes(value.status) ? 1500 : 5000;
     },
   });
 
@@ -356,26 +203,30 @@ export function FiguresPage() {
     }
   }, [workflows.data, selectedId, requestedWorkflow]);
 
-  async function invalidate() {
-    await queryClient.invalidateQueries({ queryKey: ["figures", current?.id] });
-    if (selectedId) {
-      await queryClient.invalidateQueries({ queryKey: ["figure", selectedId] });
-    }
-  }
-
   return (
-    <div className="mx-auto flex h-full w-full max-w-7xl gap-4 overflow-hidden p-4">
-      <aside className="w-80 shrink-0 overflow-y-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="border-b border-slate-200 p-3 dark:border-slate-800">
-          <h1 className="flex items-center gap-2 text-sm font-semibold">
-            <FileImage className="h-4 w-4" /> Authored figures
-          </h1>
-          {status.data && !status.data.enabled ? (
-            <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300">
-              Disabled by the deployment. Enable authored figures to run approved generated code.
+    <div className="mx-auto flex h-full w-full max-w-7xl flex-col gap-4 overflow-hidden p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <FileImage className="h-5 w-5 text-emerald-500" />
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight">Authored figures</h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              BioFigure workflows render in an isolated sandbox and publish automatically.
             </p>
-          ) : null}
+          </div>
         </div>
+        <PageCloseLink label="Close figures" />
+      </div>
+
+      <div className="flex min-h-0 flex-1 gap-4 overflow-hidden">
+      <aside className="w-80 shrink-0 overflow-y-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        {status.data && !status.data.enabled ? (
+          <div className="border-b border-slate-200 p-3 dark:border-slate-800">
+            <p className="text-[11px] text-amber-700 dark:text-amber-300">
+              Disabled by the deployment. Enable authored figures to render generated code.
+            </p>
+          </div>
+        ) : null}
         {workflows.isPending && current ? <div className="p-3"><Spinner /></div> : null}
         <ul className="divide-y divide-slate-200 dark:divide-slate-800">
           {(workflows.data ?? []).map((item) => (
@@ -402,7 +253,8 @@ export function FiguresPage() {
         </ul>
         {current && (workflows.data ?? []).length === 0 && !workflows.isPending ? (
           <p className="p-3 text-xs text-slate-400">
-            Ask the assistant in chat for a figure. It will create a draft here for code approval.
+            Ask the assistant in chat for a figure. It will draft, render, and publish
+            it automatically.
           </p>
         ) : null}
       </aside>
@@ -410,13 +262,14 @@ export function FiguresPage() {
       <main className="min-w-0 flex-1 overflow-y-auto">
         {detail.isPending && selectedId ? <Spinner /> : null}
         {detail.data ? (
-          <WorkflowDetail workflow={detail.data} onInvalidate={invalidate} />
+          <WorkflowDetail workflow={detail.data} />
         ) : (
           <div className="rounded-lg border border-dashed border-slate-300 p-10 text-center text-sm text-slate-400 dark:border-slate-700">
             Select a figure workflow.
           </div>
         )}
       </main>
+      </div>
     </div>
   );
 }

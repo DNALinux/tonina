@@ -36,13 +36,13 @@ simulated in the UI.
 
 ## Authored figures
 - BioFigure-authored figures are a separate, opt-in workflow, not catalog
-  entries. The assistant writes code, but a user must approve the exact sealed
-  revision and visually accept the render before publication. Automated
+  entries. The assistant writes code and submission renders and publishes
+  automatically without code-approval or visual-acceptance gates. Automated
   preflight or code-written receipts do not establish scientific correctness.
 - The isolated figure worker needs a pinned multi-arch image digest and
-  rootless Podman. It runs sequentially and keeps pending output in app storage
-  until acceptance; rejected staging output follows the deployment retention
-  policy.
+  rootless Podman. It runs sequentially and keeps rendering state in app
+  storage; published artifacts are copied to the workspace and staging cleanup
+  follows the deployment retention policy.
 
 - Direct URL downloads are limited to public http(s) destinations without
   embedded credentials and to `DNALINUX_MAX_DOWNLOAD_BYTES` (default 4 GiB).

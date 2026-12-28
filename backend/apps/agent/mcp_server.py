@@ -2,8 +2,9 @@
 
 This is the single tool surface exposed to Hermes. It runs as the configured
 DNALinux user and authorizes every workspace, plan, and run against that user.
-It never constructs container arguments and never starts a run; plans require
-explicit approval in the web UI.
+It never constructs container arguments; catalog plans require explicit
+approval in the web UI, while authored figures render and publish automatically
+after validation and submission.
 """
 import json
 import logging
@@ -629,7 +630,7 @@ def tool_create_figure_workflow(args, user, default_workspace_id=None):
         "message": (
             "Draft created. Write request.yaml, design-spec.yaml, and one "
             "render.R or render.py entrypoint, attach inputs, validate, then "
-            "submit for user code approval. Nothing can run yet."
+            "call submit_figure_workflow to render and publish automatically."
         ),
     }
 
@@ -709,24 +710,34 @@ def tool_validate_figure_workflow(args, user, default_workspace_id=None):
         "validation": result,
         "message": (
             "Trusted BioFigure preparation and Design Spec checks ran. The "
-            "entrypoint was not executed. A passed validation is advisory, not "
-            "a security review."
+            "entrypoint was not executed. When validation fails, read "
+            "validation.errors and validation.steps[].log_tail for the exact "
+            "prepare/Design Spec diagnostics and fix the draft before "
+            "retrying. A passed validation checks the spec and inputs, not "
+            "the generated plotting code."
         ),
     }
 
 
 def tool_submit_figure_workflow(args, user, default_workspace_id=None):
     workflow = _figure_workflow(user, args)
-    revision = _figure_call(lambda: figure_drafts.submit_for_approval(workflow))
+    revision, run = _figure_call(
+        lambda: figure_drafts.submit_and_queue(workflow, user)
+    )
     return {
         "workflow_id": str(workflow.id),
         "revision_id": str(revision.id),
         "revision": revision.number,
-        "status": revision.status,
+        "run_id": str(run.id),
+        "status": workflow.status,
+        "run_status": run.status,
         "reply_path": f"/figures?workflow={workflow.id}",
         "message": (
-            "Revision sealed and awaiting explicit user approval of the exact "
-            "code in the DNALinux UI. You cannot approve or start it."
+            "Revision sealed and queued for isolated rendering. The worker "
+            "renders and publishes the PNG/PDF automatically under "
+            "results/biofigure/; no user approval step is required. Use "
+            "get_figure_workflow to check run status, errors and published "
+            "paths."
         ),
     }
 
@@ -756,7 +767,7 @@ def tool_get_figure_workflow(args, user, default_workspace_id=None):
                 "id": str(item.id),
                 "number": item.number,
                 "status": item.status,
-                "approved_at": item.approved_at,
+                "sealed_at": item.sealed_at,
             }
             for item in workflow.revisions.all()
         ],
@@ -765,6 +776,14 @@ def tool_get_figure_workflow(args, user, default_workspace_id=None):
                 "id": str(item.id),
                 "status": item.status,
                 "error": item.error,
+                "exit_code": item.exit_code,
+                "logs": (item.logs or "")[-8000:],
+                "artifacts": [
+                    {"path": artifact.get("path"), "format": artifact.get("format")}
+                    for artifact in (item.artifacts or [])
+                ],
+                "published_paths": item.published_paths,
+                "published_at": item.published_at,
             }
             for item in workflow.runs.all()
         ],
@@ -1082,8 +1101,11 @@ TOOL_DEFINITIONS = [
     {
         "name": "list_biofigure_references",
         "description": (
-            "List allowlisted BioFigure skill references, schemas, and portable "
-            "examples available inside the pinned image."
+            "List allowlisted BioFigure skill references, schemas, patterns, "
+            "routing manifest, and portable examples available inside the pinned "
+            "image. Read pattern cards and manifest.yaml to get exact task "
+            "labels and allowed routing values before writing request.yaml or "
+            "design-spec.yaml."
         ),
         "inputSchema": {
             "type": "object",
@@ -1094,8 +1116,9 @@ TOOL_DEFINITIONS = [
     {
         "name": "read_biofigure_reference",
         "description": (
-            "Read one allowlisted BioFigure reference/schema/example file. "
-            "Guidance only; it does not execute anything."
+            "Read one allowlisted BioFigure reference/schema/pattern/manifest "
+            "or portable example file. Guidance only; it does not execute "
+            "anything."
         ),
         "inputSchema": {
             "type": "object",
@@ -1127,7 +1150,8 @@ TOOL_DEFINITIONS = [
         "name": "create_figure_workflow",
         "description": (
             "Create an authored-figure draft in app storage (not the workspace). "
-            "Requires explicit user approval before any generated code can run."
+            "Validated drafts submitted with submit_figure_workflow render and "
+            "publish automatically without a user approval step."
         ),
         "inputSchema": {
             "type": "object",
@@ -1216,8 +1240,9 @@ TOOL_DEFINITIONS = [
     {
         "name": "submit_figure_workflow",
         "description": (
-            "Seal the validated draft as an immutable revision for explicit user "
-            "code approval. This never approves or starts a run."
+            "Seal the validated draft as an immutable revision, queue it for "
+            "isolated rendering, and publish the resulting PNG/PDF automatically "
+            "to results/biofigure/."
         ),
         "inputSchema": {
             "type": "object",
@@ -1229,8 +1254,8 @@ TOOL_DEFINITIONS = [
     {
         "name": "get_figure_workflow",
         "description": (
-            "Read figure workflow status, draft manifest, validation, revisions "
-            "and runs. Never returns approval/acceptance authority."
+            "Read figure workflow status, draft manifest, validation, revisions, "
+            "runs, errors, worker logs, and published artifact paths."
         ),
         "inputSchema": {
             "type": "object",

@@ -1,4 +1,4 @@
-"""Trusted BioFigure helpers used before code approval.
+"""Trusted BioFigure helpers used around submitted figure renders.
 
 Only fixed upstream commands run here: preparation, Design Spec validation,
 data profiling, reference-catalog search, and reading allowlisted reference
@@ -31,7 +31,14 @@ class BioFigureToolError(FigureError):
     pass
 
 
-_REFERENCE_ROOTS = ("references/", "schemas/", "examples/portable/")
+_REFERENCE_ROOT_PREFIXES = (
+    "references/",
+    "schemas/",
+    "examples/portable/",
+    "patterns/",
+)
+_REFERENCE_FILES = ("SKILL.md", "manifest.yaml", "renderer-registry.yaml")
+_REFERENCE_ROOTS = _REFERENCE_ROOT_PREFIXES
 _REFERENCE_EXTS = {
     ".md",
     ".yaml",
@@ -54,7 +61,7 @@ def _state_root() -> Path:
 
 def _validate_reference_path(raw: str) -> str:
     value = str(raw or "").strip()
-    if value == "SKILL.md":
+    if value in _REFERENCE_FILES:
         return value
     if not value or value.startswith("/") or "\\" in value or "\x00" in value:
         raise BioFigureToolError("Reference path is invalid.")
@@ -63,7 +70,8 @@ def _validate_reference_path(raw: str) -> str:
         raise BioFigureToolError("Reference path escapes the BioFigure tree.")
     if not normalized.startswith(_REFERENCE_ROOTS):
         raise BioFigureToolError(
-            "Only references/, schemas/, examples/, and SKILL.md are readable."
+            "Only references/, schemas/, examples/portable/, patterns/, "
+            "manifest.yaml, renderer-registry.yaml, and SKILL.md are readable."
         )
     if Path(normalized).suffix.lower() not in _REFERENCE_EXTS:
         raise BioFigureToolError("Reference file is not a supported text type.")
@@ -118,7 +126,7 @@ def _same_preparation(fresh: dict | None, stored: dict | None) -> bool:
     derives preparation_id from it, so re-running prepare on an unchanged
     request yields the same planning_id but a different preparation_id. The
     receipt bound by the Design Spec must stay stable across validation and the
-    approved worker run; planning_id identifies the deterministic content.
+    worker run; planning_id identifies the deterministic content.
     """
     if not isinstance(fresh, dict) or not isinstance(stored, dict):
         return False
@@ -151,19 +159,30 @@ def preflight_files(
         paths=paths,
     )
     prep_file = paths.work / "results" / "preparation.json"
-    fresh_receipt = _read_receipt(prep_file) if prep.exit_code == 0 else None
+    # prepare_figure.py exits non-zero for INVALID_REQUEST/NEEDS_SPEC but still
+    # writes a receipt whose ``errors`` explain why. Keep those diagnostics so
+    # the assistant gets actionable validation feedback instead of a bare
+    # INVALID_REQUEST summary.
+    fresh_receipt = _read_receipt(prep_file)
     prep_status = (
         str(fresh_receipt.get("status", "")) if fresh_receipt is not None else ""
     )
     receipt = fresh_receipt
     if _same_preparation(fresh_receipt, preparation_receipt):
         receipt = preparation_receipt
+    prep_log = prep.log
+    if fresh_receipt is not None and isinstance(fresh_receipt.get("errors"), list):
+        error_lines = [str(item) for item in fresh_receipt["errors"] if str(item).strip()]
+        if error_lines:
+            prep_log = (
+                (prep_log.rstrip() + "\n" + "\n".join(error_lines)).strip()
+            )
     steps.append(
         {
             "name": "prepare",
             "exit_code": prep.exit_code,
             "status": prep_status,
-            "log_tail": prep.log[-8000:],
+            "log_tail": prep_log[-8000:],
             "timed_out": prep.timed_out,
         }
     )
@@ -213,6 +232,8 @@ def preflight_files(
     if isinstance(receipt, dict):
         result["preparation_id"] = receipt.get("preparation_id")
         result["preparation_receipt"] = receipt
+    if fresh_receipt is not None and isinstance(fresh_receipt.get("errors"), list):
+        result["errors"] = [str(item) for item in fresh_receipt["errors"]]
     return result
 
 
@@ -355,7 +376,7 @@ def list_references() -> list[str]:
     runtime = runtime_config()
     cache = _state_root() / "reference-cache" / runtime.image_digest.replace(":", "_")
     cache.mkdir(parents=True, exist_ok=True)
-    listing = cache / ".list.txt"
+    listing = cache / ".list-v2.txt"
     if listing.is_file():
         return [line for line in listing.read_text().splitlines() if line]
     result = _run(
@@ -364,6 +385,9 @@ def list_references() -> list[str]:
             "/opt/biofigure/references",
             "/opt/biofigure/schemas",
             "/opt/biofigure/examples/portable",
+            "/opt/biofigure/patterns",
+            "/opt/biofigure/manifest.yaml",
+            "/opt/biofigure/renderer-registry.yaml",
             "-type",
             "f",
             "-size",
@@ -380,9 +404,9 @@ def list_references() -> list[str]:
         if not line.startswith("/opt/biofigure/"):
             continue
         rel = line[len("/opt/biofigure/") :]
-        if Path(rel).suffix.lower() not in _REFERENCE_EXTS:
+        if Path(rel).suffix.lower() not in _REFERENCE_EXTS and rel not in _REFERENCE_FILES:
             continue
-        if rel.startswith(_REFERENCE_ROOTS):
+        if rel.startswith(_REFERENCE_ROOTS) or rel in _REFERENCE_FILES:
             items.append(rel)
     items = sorted(set(items))[:1000]
     listing.write_text("\n".join(items) + "\n", encoding="utf-8")

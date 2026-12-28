@@ -10,10 +10,8 @@ from rest_framework.views import APIView
 
 from apps.workspaces.services import workspace_for_user
 
-from .config import FigureError
-from .drafts import ApprovalError, approve_revision, record_review, reject_revision
-from .models import FigureRevision, FigureRun, FigureWorkflow
-from .serializers import revision_dict, run_dict, workflow_dict
+from .models import FigureRun, FigureWorkflow
+from .serializers import run_dict, workflow_dict
 
 
 def _workflow(request, workflow_id):
@@ -21,14 +19,6 @@ def _workflow(request, workflow_id):
         FigureWorkflow.objects.select_related("workspace"),
         pk=workflow_id,
         workspace__owner=request.user,
-    )
-
-
-def _revision(request, revision_id):
-    return get_object_or_404(
-        FigureRevision.objects.select_related("workflow__workspace"),
-        pk=revision_id,
-        workflow__workspace__owner=request.user,
     )
 
 
@@ -48,8 +38,6 @@ class FigureStatusView(APIView):
                 "image_configured": bool(
                     settings.DNALINUX_FIGURES_DIGEST.startswith("sha256:")
                 ),
-                "generated_code_requires_approval": True,
-                "generated_code_requires_visual_acceptance": True,
             }
         )
 
@@ -83,70 +71,10 @@ class FigureWorkflowDetailView(APIView):
         workflow = _workflow(request, workflow_id)
         workflow = (
             FigureWorkflow.objects.prefetch_related(
-                "inputs", "revisions__run__review", "draft_files", "runs__review"
+                "inputs", "revisions__run", "draft_files", "runs"
             ).get(pk=workflow.pk)
         )
         return Response(workflow_dict(workflow, detail=True))
-
-
-class ApproveRevisionView(APIView):
-    def post(self, request, revision_id):
-        revision = _revision(request, revision_id)
-        try:
-            run = approve_revision(revision, request.user)
-        except ApprovalError as exc:
-            return Response(
-                {"error": {"code": "approval_refused", "message": str(exc)}},
-                status=status.HTTP_409_CONFLICT,
-            )
-        except FigureError as exc:
-            return Response(
-                {"error": {"code": "figure_unavailable", "message": str(exc)}},
-                status=status.HTTP_409_CONFLICT,
-            )
-        return Response(run_dict(run), status=status.HTTP_201_CREATED)
-
-
-class RejectRevisionView(APIView):
-    def post(self, request, revision_id):
-        revision = _revision(request, revision_id)
-        try:
-            revision = reject_revision(
-                revision, request.user, str(request.data.get("reason", ""))
-            )
-        except ApprovalError as exc:
-            return Response(
-                {"error": {"code": "rejection_refused", "message": str(exc)}},
-                status=status.HTTP_409_CONFLICT,
-            )
-        return Response(revision_dict(revision, include_files=False))
-
-
-class ReviewRunView(APIView):
-    def post(self, request, run_id):
-        run = _run(request, run_id)
-        verdict = str(request.data.get("verdict", ""))
-        try:
-            review = record_review(
-                run, request.user, verdict, str(request.data.get("notes", ""))
-            )
-        except ApprovalError as exc:
-            return Response(
-                {"error": {"code": "review_refused", "message": str(exc)}},
-                status=status.HTTP_409_CONFLICT,
-            )
-        run = FigureRun.objects.prefetch_related("review").get(pk=run.pk)
-        return Response(
-            {
-                "review": {
-                    "verdict": review.verdict,
-                    "notes": review.notes,
-                    "published_paths": review.published_paths,
-                    "created_at": review.created_at,
-                },
-                "run": run_dict(run),
-            }
-        )
 
 
 class RunFileView(APIView):

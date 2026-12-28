@@ -1,4 +1,4 @@
-"""Publish only after a human records visual acceptance."""
+"""Publish rendered artifacts and provenance into the workspace."""
 from __future__ import annotations
 
 import json
@@ -25,8 +25,8 @@ def _state_root() -> Path:
     return root
 
 
-def publish_run(run: FigureRun, *, reviewer=None) -> list[str]:
-    """Copy accepted, imported artifacts and provenance into the workspace."""
+def publish_run(run: FigureRun) -> list[str]:
+    """Copy rendered, imported artifacts and provenance into the workspace."""
     run = FigureRun.objects.select_related(
         "workflow", "revision", "workspace", "user"
     ).get(pk=run.pk)
@@ -95,20 +95,17 @@ def publish_run(run: FigureRun, *, reviewer=None) -> list[str]:
                 }
                 for item in run.revision.inputs
             ],
-            "approved_by": str(run.revision.approved_by_id or ""),
-            "approved_at": run.revision.approved_at.isoformat()
-            if run.revision.approved_at
-            else None,
-            "reviewed_by": str(reviewer.id) if reviewer is not None else "",
-            "accepted_at": timezone.now().isoformat(),
+            "requested_by": str(run.user_id),
+            "published_at": timezone.now().isoformat(),
             "image": f"{run.revision.image_repository}@{run.revision.image_digest}",
             "trusted_preflight": run.trusted_preflight,
-            "code_receipts": "untrusted diagnostics produced by approved generated code",
+            "code_receipts": "untrusted diagnostics produced by generated code",
             "artifacts": run.artifacts,
             "note": (
-                "Approved generated code ran in an isolated sandbox. Visual "
-                "acceptance was recorded by the named reviewer; the system does "
-                "not independently establish scientific correctness."
+                "Generated code ran automatically in an isolated sandbox after "
+                "trusted BioFigure preparation and Design Spec validation. No "
+                "human code approval or visual review gate was applied; the "
+                "system does not independently establish scientific correctness."
             ),
         }
         provenance_rel = f"{target_dir}/provenance.json"

@@ -1,8 +1,8 @@
-"""Draft authoring, sealing, approval, and review state transitions.
+"""Draft authoring and sealing state transitions.
 
 Draft files live only in this app's database. Sealing hashes them and the
-selected input files; approval binds a run to those exact bytes. Nothing here
-starts a container.
+selected input files; submitting seals a revision and queues a render bound to
+those exact bytes. Nothing here starts a container directly.
 """
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from pathlib import Path
 
 from django.conf import settings
 from django.db import transaction
-from django.utils import timezone
 
 from apps.files.models import WorkspaceFile
 from apps.workspaces.models import Workspace
@@ -25,7 +24,6 @@ from .models import (
     FigureDraftFile,
     FigureInput,
     FigureRevision,
-    FigureReview,
     FigureRun,
     FigureWorkflow,
 )
@@ -42,10 +40,6 @@ _ROLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
 
 
 class DraftError(FigureError):
-    pass
-
-
-class ApprovalError(FigureError):
     pass
 
 
@@ -117,14 +111,16 @@ def create_workflow(
 
 
 def _draft_mutable(workflow: FigureWorkflow) -> None:
-    if workflow.status == FigureWorkflow.Status.ACCEPTED:
-        raise DraftError("Accepted workflows are closed; create a new workflow.")
-
-
-def _supersede_proposed(workflow: FigureWorkflow) -> None:
-    workflow.revisions.filter(
-        status=FigureRevision.Status.PROPOSED
-    ).update(status=FigureRevision.Status.SUPERSEDED)
+    if workflow.status == FigureWorkflow.Status.COMPLETED:
+        raise DraftError("Completed workflows are closed; create a new workflow.")
+    if workflow.status in {
+        FigureWorkflow.Status.QUEUED,
+        FigureWorkflow.Status.RUNNING,
+    }:
+        raise DraftError(
+            "A render is already queued or running for this workflow; wait for "
+            "it to finish or create a new workflow."
+        )
 
 
 def _invalidate_validation(workflow: FigureWorkflow) -> None:
@@ -157,7 +153,6 @@ def write_draft_file(workflow: FigureWorkflow, path: str, content: str) -> Figur
         raise DraftError("Draft total size exceeds the workflow limit.")
 
     with transaction.atomic():
-        _supersede_proposed(workflow)
         obj, _ = FigureDraftFile.objects.update_or_create(
             workflow=workflow,
             path=rel,
@@ -179,7 +174,6 @@ def delete_draft_file(workflow: FigureWorkflow, path: str) -> None:
     _draft_mutable(workflow)
     rel = _normalize_draft_path(path)
     with transaction.atomic():
-        _supersede_proposed(workflow)
         deleted, _ = workflow.draft_files.filter(path=rel).delete()
         if not deleted:
             raise DraftError(f"Draft file {rel!r} does not exist.")
@@ -218,7 +212,6 @@ def attach_input(
         raise DraftError("Input file exceeds the workflow input size limit.")
 
     with transaction.atomic():
-        _supersede_proposed(workflow)
         obj, _ = FigureInput.objects.update_or_create(
             workflow=workflow,
             file_id=file_obj.id,
@@ -243,7 +236,6 @@ def detach_input(workflow: FigureWorkflow, file_id) -> None:
         deleted, _ = workflow.inputs.filter(file_id=file_id).delete()
         if not deleted:
             raise DraftError("The input is not attached to this workflow.")
-        _supersede_proposed(workflow)
         _invalidate_validation(workflow)
         workflow.save(
             update_fields=["last_validation", "last_validated_at", "status", "updated_at"]
@@ -311,9 +303,14 @@ def _entrypoint(files: list[FigureDraftFile]) -> tuple[str, str, str]:
     return entry, interpreter, language
 
 
-def submit_for_approval(workflow: FigureWorkflow) -> FigureRevision:
+def submit_and_queue(
+    workflow: FigureWorkflow, user
+) -> tuple[FigureRevision, FigureRun]:
+    """Seal the validated draft and queue it for automatic isolated rendering."""
     ensure_enabled()
     runtime = runtime_config()
+    if workflow.user_id != user.id:
+        raise DraftError("Only the workflow owner can submit it.")
     _draft_mutable(workflow)
     files = list(workflow.draft_files.order_by("path"))
     if not files:
@@ -322,7 +319,7 @@ def submit_for_approval(workflow: FigureWorkflow) -> FigureRevision:
     validation = workflow.last_validation or {}
     if validation.get("status") != "passed":
         raise DraftError(
-            "Run validation successfully before submitting this revision for approval."
+            "Run validation successfully before submitting this revision for rendering."
         )
     inputs = input_snapshot(workflow)
     files_manifest = {item.path: item.sha256 for item in files}
@@ -336,7 +333,9 @@ def submit_for_approval(workflow: FigureWorkflow) -> FigureRevision:
         )
 
     with transaction.atomic():
-        _supersede_proposed(workflow)
+        workflow.revisions.filter(status=FigureRevision.Status.SEALED).update(
+            status=FigureRevision.Status.SUPERSEDED
+        )
         number = (
             workflow.revisions.order_by("-number").values_list("number", flat=True).first()
             or 0
@@ -362,21 +361,28 @@ def submit_for_approval(workflow: FigureWorkflow) -> FigureRevision:
             image_digest=runtime.image_digest,
             limits=limits(),
         )
-        workflow.status = FigureWorkflow.Status.AWAITING_APPROVAL
+        workflow.status = FigureWorkflow.Status.QUEUED
         workflow.save(update_fields=["status", "updated_at"])
-    return revision
+        run = FigureRun.objects.create(
+            revision=revision,
+            workflow=workflow,
+            workspace=workflow.workspace,
+            user=workflow.user,
+            image_digest=runtime.image_digest,
+        )
+    return revision, run
 
 
 def _verify_revision_inputs(revision: FigureRevision) -> None:
     for item in revision.inputs:
         if item.get("role") == "data" and not item.get("file_id"):
-            raise ApprovalError("Revision contains an invalid input descriptor.")
+            raise DraftError("Revision contains an invalid input descriptor.")
         try:
             file_obj = WorkspaceFile.objects.get(
                 pk=item["file_id"], workspace=revision.workflow.workspace
             )
         except (WorkspaceFile.DoesNotExist, KeyError, ValueError, TypeError) as exc:
-            raise ApprovalError(
+            raise DraftError(
                 f"Input {item.get('path', '?')!r} no longer exists; create a new revision."
             ) from exc
         try:
@@ -384,112 +390,16 @@ def _verify_revision_inputs(revision: FigureRevision) -> None:
                 revision.workflow.workspace, file_obj.path, must_exist=True
             )
         except (InvalidPath, PathNotFound) as exc:
-            raise ApprovalError(f"Input {item.get('path', '?')!r} is unavailable.") from exc
+            raise DraftError(f"Input {item.get('path', '?')!r} is unavailable.") from exc
         if rel != item.get("path") or not host.is_file():
-            raise ApprovalError(
+            raise DraftError(
                 f"Input {item.get('path', '?')!r} moved or changed; create a new revision."
             )
         sha, size = hash_file(
             host, max_bytes=settings.DNALINUX_FIGURES_MAX_INPUT_BYTES
         )
         if sha != item.get("sha256") or size != item.get("size_bytes"):
-            raise ApprovalError(
+            raise DraftError(
                 f"Input {item.get('path', '?')!r} changed after submission; "
-                "create a new revision and approve it."
+                "create a new revision."
             )
-
-
-def approve_revision(revision: FigureRevision, user) -> FigureRun:
-    ensure_enabled()
-    runtime_config()
-    with transaction.atomic():
-        revision = (
-            FigureRevision.objects.select_for_update()
-            .select_related("workflow__workspace", "workflow__user")
-            .get(pk=revision.pk)
-        )
-        workflow = revision.workflow
-        if workflow.user_id != user.id:
-            raise ApprovalError("Only the workflow owner can approve it.")
-        if revision.status != FigureRevision.Status.PROPOSED:
-            raise ApprovalError("Only a proposed revision can be approved.")
-        _verify_revision_inputs(revision)
-        revision.status = FigureRevision.Status.APPROVED
-        revision.approved_at = timezone.now()
-        revision.approved_by = user
-        revision.save(update_fields=["status", "approved_at", "approved_by"])
-        workflow.status = FigureWorkflow.Status.APPROVED
-        workflow.save(update_fields=["status", "updated_at"])
-        return FigureRun.objects.create(
-            revision=revision,
-            workflow=workflow,
-            workspace=workflow.workspace,
-            user=workflow.user,
-            image_digest=revision.image_digest,
-        )
-
-
-def reject_revision(revision: FigureRevision, user, reason: str = "") -> FigureRevision:
-    ensure_enabled()
-    with transaction.atomic():
-        revision = FigureRevision.objects.select_for_update().select_related("workflow").get(
-            pk=revision.pk
-        )
-        if revision.workflow.user_id != user.id:
-            raise ApprovalError("Only the workflow owner can reject it.")
-        if revision.status != FigureRevision.Status.PROPOSED:
-            raise ApprovalError("Only a proposed revision can be rejected.")
-        revision.status = FigureRevision.Status.REJECTED
-        revision.rejected_at = timezone.now()
-        revision.rejection_reason = str(reason or "")[:2000]
-        revision.save(update_fields=["status", "rejected_at", "rejection_reason"])
-        workflow = revision.workflow
-        workflow.status = FigureWorkflow.Status.CHANGES_REQUESTED
-        workflow.save(update_fields=["status", "updated_at"])
-    return revision
-
-
-def record_review(
-    run: FigureRun,
-    user,
-    verdict: str,
-    notes: str = "",
-) -> FigureReview:
-    """Record a human visual verdict; acceptance publishes the artifacts."""
-    ensure_enabled()
-    from .publishing import publish_run
-
-    if verdict not in FigureReview.Verdict.values:
-        raise ApprovalError("verdict must be accepted or changes_requested.")
-    with transaction.atomic():
-        run = (
-            FigureRun.objects.select_for_update()
-            .select_related("workflow", "revision")
-            .get(pk=run.pk)
-        )
-        if run.user_id != user.id:
-            raise ApprovalError("Only the workflow owner can review this figure.")
-        if run.status != FigureRun.Status.REVIEW_REQUIRED:
-            raise ApprovalError("Only a successfully rendered figure can be reviewed.")
-        if hasattr(run, "review"):
-            raise ApprovalError("This render has already been reviewed.")
-        published = []
-        if verdict == FigureReview.Verdict.ACCEPTED:
-            published = publish_run(run, reviewer=user)
-        else:
-            run.revision.status = FigureRevision.Status.CHANGES_REQUESTED
-            run.revision.save(update_fields=["status"])
-        review = FigureReview.objects.create(
-            run=run,
-            verdict=verdict,
-            reviewer=user,
-            notes=str(notes or "")[:4000],
-            published_paths=published,
-        )
-        workflow = run.workflow
-        if verdict == FigureReview.Verdict.ACCEPTED:
-            workflow.status = FigureWorkflow.Status.ACCEPTED
-        else:
-            workflow.status = FigureWorkflow.Status.CHANGES_REQUESTED
-        workflow.save(update_fields=["status", "updated_at"])
-    return review

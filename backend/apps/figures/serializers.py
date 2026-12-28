@@ -3,25 +3,7 @@ from urllib.parse import quote
 from django.conf import settings
 
 
-def _review_dict(review):
-    if review is None:
-        return None
-    return {
-        "id": str(review.id),
-        "verdict": review.verdict,
-        "reviewer_id": str(review.reviewer_id or ""),
-        "notes": review.notes,
-        "published_paths": review.published_paths,
-        "created_at": review.created_at,
-    }
-
-
 def run_dict(run):
-    review = None
-    try:
-        review = run.review
-    except Exception:
-        review = None
     return {
         "id": str(run.id),
         "revision_id": str(run.revision_id),
@@ -40,11 +22,12 @@ def run_dict(run):
             }
             for item in (run.artifacts or [])
         ],
+        "published_paths": run.published_paths,
+        "published_at": run.published_at,
         "trusted_preflight": run.trusted_preflight,
         "started_at": run.started_at,
         "completed_at": run.completed_at,
         "created_at": run.created_at,
-        "review": _review_dict(review),
     }
 
 
@@ -65,9 +48,7 @@ def revision_dict(revision, *, include_files=True):
         "limits": revision.limits,
         "inputs": revision.inputs,
         "created_at": revision.created_at,
-        "approved_at": revision.approved_at,
-        "rejected_at": revision.rejected_at,
-        "rejection_reason": revision.rejection_reason,
+        "sealed_at": revision.sealed_at,
         "run": run_dict(run) if run else None,
     }
     if include_files:

@@ -10,19 +10,16 @@ from apps.workspaces.models import Workspace
 class FigureWorkflow(models.Model):
     """A user-owned draft for an authored BioFigure workflow.
 
-    Draft files live in app storage, never in the workspace. Only an approved,
-    sandboxed revision can produce artifacts, and only an explicitly accepted
-    render is published back into the workspace.
+    Draft files live in app storage, never in the workspace. Submitting a
+    validated draft seals a revision, queues the isolated worker, and the
+    rendered artifacts are published back into the workspace automatically.
     """
 
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
-        AWAITING_APPROVAL = "awaiting_approval", "Awaiting code approval"
-        APPROVED = "approved", "Approved"
+        QUEUED = "queued", "Queued"
         RUNNING = "running", "Rendering"
-        REVIEW_REQUIRED = "review_required", "Pending visual review"
-        ACCEPTED = "accepted", "Accepted and published"
-        CHANGES_REQUESTED = "changes_requested", "Changes requested"
+        COMPLETED = "completed", "Completed"
         FAILED = "failed", "Render failed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -109,13 +106,10 @@ class FigureInput(models.Model):
 
 
 class FigureRevision(models.Model):
-    """Immutable snapshot of draft files and inputs bound to one approval."""
+    """Immutable snapshot of draft files and inputs bound to one render."""
 
     class Status(models.TextChoices):
-        PROPOSED = "proposed", "Proposed"
-        APPROVED = "approved", "Approved"
-        REJECTED = "rejected", "Rejected"
-        CHANGES_REQUESTED = "changes_requested", "Changes requested"
+        SEALED = "sealed", "Sealed"
         SUPERSEDED = "superseded", "Superseded"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -124,7 +118,7 @@ class FigureRevision(models.Model):
     )
     number = models.PositiveIntegerField()
     status = models.CharField(
-        max_length=24, choices=Status.choices, default=Status.PROPOSED
+        max_length=24, choices=Status.choices, default=Status.SEALED
     )
     files = models.JSONField(default=list)
     inputs = models.JSONField(default=list)
@@ -137,16 +131,6 @@ class FigureRevision(models.Model):
     limits = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
     sealed_at = models.DateTimeField(auto_now_add=True)
-    approved_at = models.DateTimeField(null=True, blank=True)
-    approved_by = models.ForeignKey(
-        django_settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        related_name="approved_figure_revisions",
-        null=True,
-        blank=True,
-    )
-    rejected_at = models.DateTimeField(null=True, blank=True)
-    rejection_reason = models.TextField(blank=True, default="")
 
     class Meta:
         ordering = ["-number"]
@@ -162,7 +146,7 @@ class FigureRun(models.Model):
     class Status(models.TextChoices):
         QUEUED = "queued", "Queued"
         RUNNING = "running", "Rendering"
-        REVIEW_REQUIRED = "review_required", "Pending visual review"
+        COMPLETED = "completed", "Completed"
         FAILED = "failed", "Failed"
         CANCELLED = "cancelled", "Cancelled"
 
@@ -190,6 +174,8 @@ class FigureRun(models.Model):
     logs = models.TextField(blank=True, default="")
     error = models.TextField(blank=True, default="")
     artifacts = models.JSONField(default=list, blank=True)
+    published_paths = models.JSONField(default=list, blank=True)
+    published_at = models.DateTimeField(null=True, blank=True)
     trusted_preflight = models.JSONField(default=dict, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
@@ -200,24 +186,3 @@ class FigureRun(models.Model):
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["status", "created_at"])]
 
-
-class FigureReview(models.Model):
-    class Verdict(models.TextChoices):
-        ACCEPTED = "accepted", "Accepted and published"
-        CHANGES_REQUESTED = "changes_requested", "Changes requested"
-
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    run = models.OneToOneField(
-        FigureRun, on_delete=models.CASCADE, related_name="review"
-    )
-    verdict = models.CharField(max_length=24, choices=Verdict.choices)
-    reviewer = models.ForeignKey(
-        django_settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        related_name="figure_reviews",
-        null=True,
-        blank=True,
-    )
-    notes = models.TextField(blank=True, default="")
-    published_paths = models.JSONField(default=list, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)

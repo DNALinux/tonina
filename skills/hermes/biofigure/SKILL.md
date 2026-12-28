@@ -23,8 +23,7 @@ BioFigure is a **skill, not a one-shot plotting CLI**. Rendering runs through ma
 ## In Tonina
 
 When these tools are available, do **not** run `podman`, create a plan step, or
-execute plotting code. Tonina authored figures are a separate, approval-gated
-workflow:
+execute plotting code. Tonina authored figures render automatically:
 
 1. Use `search_biofigure_catalog`, `list_biofigure_references`,
    `read_biofigure_reference`, and `profile_figure_data` for trusted guidance.
@@ -35,14 +34,91 @@ workflow:
    code. Draft files are at `/ftmp/draft/...`; write rendered outputs under
    `/ftmp/results/...`.
 4. Run `validate_figure_workflow` and fix failures. Then call
-   `submit_figure_workflow`; this seals an immutable revision.
-5. Stop. Only the user can approve the exact code in the DNALinux UI. A
-   separate isolated worker runs it, and the user must inspect and accept the
-   PNG/PDF before anything is published to the workspace.
+   `submit_figure_workflow`; this seals an immutable revision, queues the
+   isolated worker immediately, and publishes the PNG/PDF, source and
+   provenance under `results/biofigure/` automatically. There is no user
+   code-approval or visual-acceptance step. Report the returned `reply_path`
+   and use `get_figure_workflow` to check completion, errors and published
+   paths.
+5. If the render fails, fix the draft entrypoint/spec and validate and submit
+   again; a new revision and render are queued automatically.
+6. You are already authorized by the user's figure request to choose the
+   BioFigure reference mode, design decisions, and rendering path. Never ask
+   the user for authorization, permission, confirmation, or to pick among
+   options. Never stop at a gate asking the user to approve marking a
+   reference reviewed. Choose the mode supported by evidence you can actually
+   access, satisfy its validator rules, and finish the figure.
 
-The agent cannot approve code, approve an image, or bypass the isolated worker.
-Server/upstream preflight checks are advisory; code-written receipts are
-untrusted diagnostics and never replace the user's visual review.
+The worker performs the BioFigure gates itself. It runs trusted preparation and
+Design Spec validation, then issues a single-use render authorization at
+`/ftmp/authorization.json` bound to the sealed script, helper and inputs.
+
+Generated entrypoint requirements in Tonina:
+
+- The worker invokes the entrypoint with **no CLI arguments** as
+  `Rscript /ftmp/draft/render.R` (or the Python interpreter for `render.py`).
+  Never design `render.R` around a 6-argument portable runner,
+  `render-config.json`, or command-line arguments.
+- Read paths from environment variables, with these defaults:
+  `BIOFIGURE_DRAFT_DIR=/ftmp/draft`, `BIOFIGURE_INPUT_DIR=/ftmp/input`,
+  `BIOFIGURE_OUTPUT_DIR=/ftmp/results` (alias `BIOFIGURE_RESULT_DIR`),
+  `BIOFIGURE_SKILL_ROOT=/opt/biofigure`,
+  `BIOFIGURE_AUTHORIZATION=/ftmp/authorization.json`. Write PNG/PDF and audit
+  outputs under `/ftmp/results/`. List attached inputs from
+  `/ftmp/input` (the worker mounts each at `/ftmp/input/<workspace path>`).
+- Pass `authorization = "/ftmp/authorization.json"` to `bf_render_png()` (R) or
+  `bf_render()` (Python).
+- Bind sources in the canonical order the worker authorizes:
+  - R: `source_files = c("/ftmp/draft/render.R",
+    "/opt/biofigure/scripts/figure_style.R", "/ftmp/draft/design-spec.yaml",
+    <attached input container paths sorted by path>)`.
+  - Python: pass `design_spec="/ftmp/draft/design-spec.yaml"` separately and
+    `source_files = [Path(__file__), Path(bf.__file__), <attached input paths
+    sorted by path>]`.
+- Do not assume `as.matrix()` preserves row names. For CSV matrices, assign
+  explicit row names from the ID column or use integer indices when filtering
+  rows; a zero-column PCA matrix produces
+  `Error in svd(x, nu = 0, nv = k) : a dimension is zero`.
+- `request.yaml` must use BioFigure's exact routing vocabulary:
+  `primary_domain` is one of `transcriptomics-metabolomics-multiomics`,
+  `single-cell-spatial`, `chromatin-epigenome`, `genome-sequence-variation`,
+  `phylogeny-synteny-gene-family`, `imaging-assay`, `machine-learning`,
+  `schematic-mechanism`, or `multipanel`; `primary_role` is one of `QC`,
+  `discovery`, `comparison`, `structure`, `mechanism`, `validation`,
+  `prediction`, or `robustness-model-evaluation` (use uppercase `QC`).
+  Never invent values such as `transcriptomics`, `distribution`, or lowercase
+  `qc`. When `validate_figure_workflow` fails, read `validation.errors` and
+  the `prepare` step's `log_tail` for the exact `prepare_figure.py` message
+  and correct that field instead of retrying variants blindly.
+- Read `patterns/index.yaml` (or `list_biofigure_references`) and the selected
+  pattern card at `patterns/<path>` with `read_biofigure_reference` before
+  writing `request.yaml`/`design-spec.yaml`. The pattern card fixes the exact
+  `domain` values and `scientific_task`; set both request and spec
+  `figure_task` (and `reference_evidence.retrieval_query.task`) to the
+  pattern's `scientific_task` value, and `retrieval_query.pattern` to
+  `selected_pattern`.
+- `reference_mode: original` is the default for new designs. In original mode
+  `design-spec.yaml` must NOT contain `reference_evidence.selected_atlas_ids`,
+  `primary_source`, `primary_source_lock`, `learned_method_reuse`,
+  `supplemental_case_ids`, or any `design_target.reference` /
+  `design_target.reference_opened` field — not even `null`, `"none"`, or
+  `[NONE]`. Use `reference_evidence.design_precedent` with
+  `policy_id: reference-first-v1`, `strategy: pattern-fallback` for an
+  original design adaption, reject every discovered candidate with a reason,
+  include `fallback_reason`, and write the six concrete `review` fields.
+- `reference-guided`/`reviewed-reference` requires a reference you actually
+  opened (`inspection.figure_opened: true`) plus code read. If you cannot open
+  the reference image through available tools, do not mark it opened and do
+  not ask the user to authorize it; use `original` + `pattern-fallback`
+  instead (or `packaged-replay` only when its exact sealed recipe applies).
+  Never fabricate flags and never ask the user to choose a mode.
+- When a figure run fails, call `get_figure_workflow` and read the failed
+  run's `runs[].logs` (which contains the worker error and stderr); fix the
+  draft and resubmit yourself. Never ask the user to retrieve logs or run a
+  standalone script manually. Keep the final reply concise: report the figure
+  and its published path, or one actionable error.
+- Server/upstream preflight checks are advisory; code-written receipts are
+  untrusted diagnostics.
 
 ## When to Use
 

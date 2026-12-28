@@ -196,6 +196,36 @@ def test_cross_store_rename_uses_copy_fallback(
     monkeypatch.setattr(storage_module.os, "rename", real_rename)
 
 
+def test_delete_workspace_cleans_marker_after_unmount_race(
+    auth_client, workspace, settings, workspace_root, monkeypatch
+):
+    settings.DNALINUX_S3_ENABLED = True
+    settings.DNALINUX_S3_BUCKET = "bucket"
+    mount_dir = path_services.s3_mount_path(workspace)
+    mount_dir.mkdir(exist_ok=True)
+    mounted = {"value": True}
+    calls = {"n": 0}
+
+    def is_mounted(ws):
+        return mounted["value"] and ws.pk == workspace.pk
+
+    def fake_unmount(ws, *, lazy=False):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            # Simulate the mount manager racing with deletion.
+            mounted["value"] = False
+            raise OSError("Could not unmount the S3 workspace mount.")
+        mounted["value"] = False
+
+    monkeypatch.setattr(path_services, "is_s3_mounted", is_mounted)
+    monkeypatch.setattr(path_services, "unmount_s3_mount", fake_unmount)
+
+    response = auth_client.delete(f"/api/v1/workspaces/{workspace.id}/")
+    assert response.status_code == 204
+    assert not mount_dir.exists()
+    assert not path_services.s3_stop_marker_path(workspace).exists()
+
+
 def test_delete_workspace_unmounts_and_preserves_bucket_objects(
     auth_client, workspace, settings, workspace_root, monkeypatch
 ):

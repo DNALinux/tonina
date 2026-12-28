@@ -10,6 +10,7 @@ import os
 import posixpath
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 from django.conf import settings
@@ -262,51 +263,87 @@ def delete_workspace_tree(workspace) -> None:
         return
 
     marker = None
-    needs_s3_cleanup = bool(
-        getattr(settings, "DNALINUX_S3_ENABLED", False)
-        or os.path.ismount(s3_mount_path(workspace))
-    )
-    if needs_s3_cleanup:
-        with s3_workspace_lock(workspace):
-            marker = s3_stop_marker_path(workspace)
-            marker.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            try:
-                os.chmod(marker.parent.parent, 0o700)
-                os.chmod(marker.parent, 0o700)
-            except OSError:
-                pass
-            marker.write_text("deleting\n", encoding="utf-8")
-            unmount_s3_mount(workspace)
     try:
+        s3_enabled = False
         try:
-            shutil.rmtree(resolved)
-            return
-        except OSError as exc:
-            first_error = exc
+            from apps.s3.config import load_config
+
+            s3_enabled = bool(load_config().enabled)
+        except Exception:  # noqa: BLE001 - settings fallback outside Django app
+            s3_enabled = bool(getattr(settings, "DNALINUX_S3_ENABLED", False))
+        needs_s3_cleanup = bool(
+            s3_enabled or is_s3_mounted(workspace)
+        )
+        if needs_s3_cleanup:
+            with s3_workspace_lock(workspace):
+                marker = s3_stop_marker_path(workspace)
+                marker.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                try:
+                    os.chmod(marker.parent.parent, 0o700)
+                    os.chmod(marker.parent, 0o700)
+                except OSError:
+                    pass
+                marker.write_text("deleting\n", encoding="utf-8")
+                unmount_error: OSError | None = None
+                try:
+                    unmount_s3_mount(workspace)
+                except OSError as exc:
+                    unmount_error = exc
+                # The mount manager also watches the stop marker and terminates
+                # rclone. Give that race a short window to finish unmounting
+                # instead of failing the workspace deletion.
+                deadline = time.monotonic() + 10
+                while is_s3_mounted(workspace) and time.monotonic() < deadline:
+                    time.sleep(0.1)
+                if is_s3_mounted(workspace):
+                    try:
+                        unmount_s3_mount(workspace, lazy=True)
+                    except OSError as exc:
+                        raise (
+                            unmount_error
+                            or OSError("Could not unmount the S3 workspace mount.")
+                        ) from exc
+                    if is_s3_mounted(workspace):
+                        raise (
+                            unmount_error
+                            or OSError("Could not unmount the S3 workspace mount.")
+                        )
         try:
-            completed = subprocess.run(
-                [
-                    settings.DNALINUX_PODMAN_BINARY,
-                    "unshare",
-                    "rm",
-                    "-rf",
-                    "--one-file-system",
-                    str(resolved),
-                ],
-                capture_output=True,
-                text=True,
-                timeout=120,
-                check=False,
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise OSError(
-                f"Could not remove workspace data: {first_error}"
-            ) from exc
-        if completed.returncode != 0 or resolved.exists():
-            raise OSError(
-                "Could not remove workspace data: "
-                f"{(completed.stderr or str(first_error)).strip()[:500]}"
-            )
+            try:
+                shutil.rmtree(resolved)
+                return
+            except OSError as exc:
+                first_error = exc
+            try:
+                completed = subprocess.run(
+                    [
+                        settings.DNALINUX_PODMAN_BINARY,
+                        "unshare",
+                        "rm",
+                        "-rf",
+                        "--one-file-system",
+                        str(resolved),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                    check=False,
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise OSError(
+                    f"Could not remove workspace data: {first_error}"
+                ) from exc
+            if completed.returncode != 0 or resolved.exists():
+                raise OSError(
+                    "Could not remove workspace data: "
+                    f"{(completed.stderr or str(first_error)).strip()[:500]}"
+                )
+        finally:
+            if marker is not None:
+                try:
+                    marker.unlink()
+                except OSError:
+                    pass
     finally:
         if marker is not None:
             try:

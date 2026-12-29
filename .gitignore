@@ -238,3 +238,6 @@ backend/staticfiles/
 test-results/
 playwright-report/
 blob-report/
+
+# User workspace data (never commit or clean)
+/workspaces/

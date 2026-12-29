@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Check, Moon, RefreshCw, Sun, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { useCurrentWorkspace } from "../hooks/useWorkspaces";
@@ -21,9 +21,12 @@ const numberValue = (value: string) => (value.trim() === "" ? NaN : Number(value
 
 export function SettingsPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { current, isPending, setCurrentId } = useCurrentWorkspace();
-  const [tab, setTab] = useState<Tab>("general");
+  const [tab, setTab] = useState<Tab>(
+    searchParams.get("tab") === "catalogs" ? "catalogs" : "general",
+  );
   const [name, setName] = useState("");
   const [isDefault, setIsDefault] = useState(false);
   const [memoryGb, setMemoryGb] = useState("4");

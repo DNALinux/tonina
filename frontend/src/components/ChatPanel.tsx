@@ -27,6 +27,7 @@ import {
   runStatusTone,
   statusLabel,
 } from "../lib/phase3";
+import { CatalogInUse } from "./CatalogInUse";
 import { ChatMessageBubble } from "./ChatMessageBubble";
 import { ExportMenu } from "./ExportMenu";
 import { Button } from "./ui/Button";
@@ -300,6 +301,7 @@ export function ChatPanel({
                 </span>
               </>
             ) : null}
+            <CatalogInUse />
           </div>
         </div>
         <ExportMenu

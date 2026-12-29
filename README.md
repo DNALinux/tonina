@@ -560,7 +560,7 @@ SeqSample is a native Python implementation with no external dependencies (other
 
 If you use Tonina, please cite it as:
 
-> Bassi S., Sutan J., González V. (2026). Tonina (version v0.9.0). DOI: [10.5281/zenodo.25733735](https://doi.org/10.5281/zenodo.25733735) URL: https://github.com/DNALinux/tonina
+> Bassi, S., Sutan, J., & González, V. (2026). Tonina (Version v0.9.0) [Computer software]. https://doi.org/10.5281/zenodo.25733735
 
 Citation metadata is also available in [`CITATION.cff`](CITATION.cff).
 

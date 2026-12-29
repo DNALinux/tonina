@@ -1,5 +1,7 @@
 # Tonina
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25733735.svg)](https://doi.org/10.5281/zenodo.25733735)
+
 This repository is the home of the **DNALinux workspace application** and the
 **Tonina bioinformatics skills**. The application (Django + React) lives at the
 repository root; the skills remain under `skills/hermes/` and `skills/openclaw/`.
@@ -553,6 +555,14 @@ SeqSample is a native Python implementation with no external dependencies (other
 - Fast and lightweight
 - Easy to integrate into scripts
 - Ideal for quick testing and data generation
+
+## How to cite
+
+If you use Tonina, please cite it as:
+
+> Bassi S., Sutan J., González V. (2026). Tonina (version v0.9.0). DOI: [10.5281/zenodo.25733735](https://doi.org/10.5281/zenodo.25733735) URL: https://github.com/DNALinux/tonina
+
+Citation metadata is also available in [`CITATION.cff`](CITATION.cff).
 
 ## License
 

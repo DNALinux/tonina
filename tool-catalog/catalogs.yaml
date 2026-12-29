@@ -1,0 +1,92 @@
+# Starter catalogs: named selections of skills and tools.
+#
+# "skills" are skill names (the `name:` field of skills/hermes/*/SKILL.md) and
+# "tools" are slugs from tools.yaml. An item may be in several catalogs, and
+# every skill and tool must be in at least one (checked by the tests).
+#
+# "core" is always on, whichever catalogs a user selects.
+core:
+  name: Core
+  description: File formats, literature search, and figures. Always on.
+  skills:
+  - biosamples-bioinformatics-file-formats
+  - literature_search
+  - biofigure
+  tools: []
+
+catalogs:
+- slug: single-cell
+  name: Single cell
+  description: Single-cell RNA-seq with Seurat, plus GEO/GSM and SRA downloads.
+  skills:
+  - seurat-load-qc
+  - seurat-normalize-hvg
+  - seurat-hvg-report
+  - seurat-integrate-rpca
+  - seurat-cluster
+  - seurat-annotate
+  - geo-gsm-download
+  - sra-toolkit
+  - gene_expression
+  - pathway_network
+  tools:
+  - seurat
+  - geo
+  - sra-toolkit
+
+- slug: dna-sequencing
+  name: DNA sequencing
+  description: Read quality, trimming, alignment, assembly, variants, and genomes.
+  skills:
+  - fastqc
+  - fastp
+  - pear
+  - seqsample
+  - bwa-mem
+  - minimap2
+  - samtools
+  - bcftools
+  - gatk
+  - tabix
+  - bedgraphtobigwig
+  - spades
+  - jellyfish
+  - sra-toolkit
+  - ncbi-datasets
+  - primer3
+  - cvtree
+  - variant_databases
+  - genome_annotation
+  - regulatory_elements
+  - biopython
+  tools:
+  - fastqc
+  - fastp
+  - bwa
+  - samtools
+  - spades
+  - sra-toolkit
+  - biopython
+
+- slug: protein
+  name: Protein
+  description: Protein structure, alignment, docking, function, and figures.
+  skills:
+  - protein_figure
+  - protein_structure
+  - protein_sequence_search
+  - uniprot_database
+  - ontology_protein_function
+  - pathway_network
+  - via-align
+  - pydock
+  - clustalo
+  - muscle
+  - chemical_database
+  - drug_clinical
+  - biopython
+  tools:
+  - protein-figure
+  - via-align
+  - pydock
+  - biopython

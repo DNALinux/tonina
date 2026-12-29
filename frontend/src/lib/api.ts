@@ -19,7 +19,12 @@ import type {
   S3TestResult,
   SendTurnResponse,
   SystemStatus,
+  CatalogDraft,
+  CatalogImportResult,
+  CatalogItems,
+  CatalogOverview,
   ToolDefinition,
+  ToolImages,
   User,
   Workspace,
   WorkspaceSettings,
@@ -292,6 +297,34 @@ export const api = {
     request<InferenceModelSettings>("/api/v1/inference/model/refresh/", {
       method: "POST",
     }),
+
+  catalogs: () => request<CatalogOverview>("/api/v1/catalogs/"),
+  catalogItems: () => request<CatalogItems>("/api/v1/catalogs/items/"),
+  selectCatalogs: (everything: boolean, selected: string[]) =>
+    request<CatalogOverview>("/api/v1/catalogs/selection/", {
+      method: "PUT",
+      body: JSON.stringify({ everything, selected }),
+    }),
+  saveCatalog: (draft: CatalogDraft, key?: string) =>
+    request<{ key: string }>(`/api/v1/catalogs/${key ? `${key}/` : ""}`, {
+      method: key ? "PUT" : "POST",
+      body: JSON.stringify(draft),
+    }),
+  deleteCatalog: (key: string) =>
+    request<void>(`/api/v1/catalogs/${key}/`, { method: "DELETE" }),
+  importCatalog: (content: unknown) =>
+    request<CatalogImportResult>("/api/v1/catalogs/import/", json(content)),
+  catalogExportUrl: (key: string) => `/api/v1/catalogs/${key}/export/`,
+  toolImages: () => request<ToolImages>("/api/v1/catalogs/images/"),
+  downloadCatalogImages: (key: string) =>
+    request<{ queued: string[] }>(`/api/v1/catalogs/${key}/download-images/`, {
+      method: "POST",
+    }),
+  removeImages: (refs: string[]) =>
+    request<{ removed: string[]; failed: { ref: string; error: string }[] }>(
+      "/api/v1/catalogs/images/",
+      { method: "DELETE", body: JSON.stringify({ refs }) },
+    ),
 
   listTools: () => request<ToolDefinition[]>("/api/v1/tools/"),
   validateTool: (versionId: string, workspaceId: string) =>

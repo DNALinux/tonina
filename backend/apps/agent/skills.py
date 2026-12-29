@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import yaml
 from django.conf import settings
 
 
@@ -19,53 +20,43 @@ def skill_catalog() -> list[dict]:
         match = re.match(r"^---\s*\n(.*?)\n---", text, re.S)
         if not match:
             continue
-        name = None
-        description = ""
-        category = ""
-        tags: list[str] = []
-        for line in match.group(1).splitlines():
-            stripped = line.strip()
-            lower = stripped.lower()
-            if lower.startswith("name:"):
-                name = stripped.split(":", 1)[1].strip().strip('"').strip("'")
-            elif lower.startswith("description:"):
-                description = stripped.split(":", 1)[1].strip().strip('"').strip("'")
-            elif lower.startswith("category:"):
-                category = stripped.split(":", 1)[1].strip().strip('"').strip("'")
-            elif lower.startswith("tags:"):
-                raw_tags = stripped.split(":", 1)[1].strip().strip("[]").strip()
-                if raw_tags:
-                    tags = [
-                        part.strip().strip('"').strip("'")
-                        for part in raw_tags.split(",")
-                        if part.strip()
-                    ]
-        if name:
-            catalog.append(
-                {
-                    "name": name,
-                    "description": description,
-                    "category": category,
-                    "tags": tags,
-                    "path": path,
-                }
-            )
+        try:
+            header = yaml.safe_load(match.group(1))
+        except yaml.YAMLError:
+            continue
+        if not isinstance(header, dict) or not header.get("name"):
+            continue
+        hermes = (header.get("metadata") or {}).get("hermes") or {}
+        catalog.append(
+            {
+                "name": str(header["name"]),
+                "description": str(header.get("description") or ""),
+                "category": str(hermes.get("category") or ""),
+                "tags": [str(tag) for tag in hermes.get("tags") or []],
+                "path": path,
+            }
+        )
     return catalog
 
 
-def enabled_skill_catalog() -> list[dict]:
+def enabled_skill_catalog(allowed=None) -> list[dict]:
+    """Skills this server enables, limited to a user's catalogs when given.
+
+    ``allowed`` is an ``apps.catalogs.services.Allowed``.
+    """
     enabled = list(settings.DNALINUX_ENABLED_SKILLS)
     all_enabled = not enabled or "*" in enabled
     return [
         item
         for item in skill_catalog()
-        if all_enabled or item["name"] in enabled
+        if (all_enabled or item["name"] in enabled)
+        and (allowed is None or allowed.skill(item["name"]))
     ]
 
 
-def skill_index_prompt() -> str:
+def skill_index_prompt(allowed=None) -> str:
     """Compact always-on skill index for the chat system prompt."""
-    skills = enabled_skill_catalog()
+    skills = enabled_skill_catalog(allowed)
     if not skills:
         return ""
     lines = [
@@ -104,8 +95,8 @@ _ACCESSION_RE = re.compile(
 )
 
 
-def match_skills(query: str, *, limit: int = 1, min_score: int = 2) -> list[dict]:
-    """Return enabled skills whose metadata matches a user request."""
+def _score_skills(query: str) -> list[tuple[int, dict]]:
+    """Score every enabled skill against a user request, best first."""
     text = str(query or "").strip().lower()
     if not text:
         return []
@@ -115,7 +106,7 @@ def match_skills(query: str, *, limit: int = 1, min_score: int = 2) -> list[dict
         if len(token) >= 3 and token not in _STOPWORDS
     }
     accessions = [match.group(1).lower() for match in _ACCESSION_RE.finditer(text)]
-    scored: list[tuple[int, str, dict]] = []
+    scored: list[tuple[int, dict]] = []
     for item in enabled_skill_catalog():
         name_hay = str(item.get("name") or "").lower()
         tag_hay = " ".join(str(tag) for tag in (item.get("tags") or [])).lower()
@@ -138,19 +129,40 @@ def match_skills(query: str, *, limit: int = 1, min_score: int = 2) -> list[dict
                 score += 5
             elif prefix in haystack:
                 score += 4
-        if score >= min_score:
-            scored.append((score, str(item.get("name") or ""), item))
-    scored.sort(key=lambda row: (-row[0], row[1]))
-    return [item for _, _, item in scored[: max(1, limit)]]
+        scored.append((score, item))
+    scored.sort(key=lambda row: (-row[0], str(row[1].get("name") or "")))
+    return scored
 
 
-def auto_loaded_skill_prompt(query: str) -> str:
+def match_skills(
+    query: str, *, limit: int = 1, min_score: int = 2, allowed=None
+) -> list[dict]:
+    """Return enabled skills whose metadata matches a user request."""
+    matches = [
+        item
+        for score, item in _score_skills(query)
+        if score >= min_score and (allowed is None or allowed.skill(item["name"]))
+    ]
+    return matches[: max(1, limit)]
+
+
+def better_match_that_is_off(query: str, allowed, *, min_score: int = 3) -> str | None:
+    """Name the skill that fits a request better than any skill that is on."""
+    scored = _score_skills(query)
+    best_on = max((s for s, item in scored if allowed.skill(item["name"])), default=0)
+    for score, item in scored:
+        if not allowed.skill(item["name"]) and score >= max(min_score, best_on + 1):
+            return item["name"]
+    return None
+
+
+def auto_loaded_skill_prompt(query: str, allowed=None) -> str:
     """Include the matching skill's full instructions directly in the prompt.
 
     This avoids relying on the model to call get_skill through Hermes' deferred
     tool bridge before following a skill (e.g. GEO/GSM downloads, Seurat load).
     """
-    matches = match_skills(query)
+    matches = match_skills(query, allowed=allowed)
     if not matches:
         return ""
     sections = [

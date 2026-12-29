@@ -12,8 +12,10 @@ import jsonschema
 from django.db import transaction
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from apps.catalogs.services import allowed_for, turn_on_hint
 from apps.files.models import WorkspaceFile
 from apps.tool_catalog.models import ToolVersion
+from apps.tool_catalog.services import current_revision
 from services.storage import storage
 
 from . import adapters
@@ -141,6 +143,7 @@ def build_plan(workspace, user, payload: dict) -> dict:
     seen_ids: set[str] = set()
     outputs_by_step: dict[str, dict[str, list[str]]] = {}
     steps: list[dict] = []
+    allowed = allowed_for(workspace.owner)
 
     for index, step in enumerate(proposal.steps):
         step_id = str(step.id).strip()
@@ -192,12 +195,12 @@ def build_plan(workspace, user, payload: dict) -> dict:
             )
             continue
 
-        enabled = (workspace.settings or {}).get("enabled_tool_ids") or []
-        if enabled and str(tool_version.id) not in {str(item) for item in enabled}:
+        if not allowed.tool(tool_version.tool.slug):
             errors.append(
                 _error(
                     "tool_disabled",
-                    "This tool is not enabled for the workspace.",
+                    f"{tool_version.display_name} is off. "
+                    f"{turn_on_hint(workspace.owner, tool=tool_version.tool.slug)}",
                     step_id=step_id,
                 )
             )
@@ -483,13 +486,8 @@ def build_plan(workspace, user, payload: dict) -> dict:
         "steps": steps,
         "stripped_fields": stripped,
         "validation": {"ok": True, "errors": [], "warnings": []},
-        "catalog_revision": _catalog_revision(),
+        "catalog_revision": current_revision(),
     }
-
-
-def _catalog_revision() -> str:
-    version = ToolVersion.objects.order_by("-updated_at").first()
-    return version.catalog_revision if version else ""
 
 
 def revalidate_plan(plan) -> list[dict]:

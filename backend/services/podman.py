@@ -101,6 +101,28 @@ class PodmanClient:
         result = self._run([self.binary, "image", "exists", ref], timeout=30)
         return result.returncode == 0
 
+    def list_images(self) -> dict[str, int]:
+        """Return the size in bytes of every tagged image on disk."""
+        result = self._run([self.binary, "images", "--format", "json"], timeout=60)
+        if result.returncode != 0:
+            raise PodmanError(result.stderr.strip() or "podman images failed")
+        try:
+            payload = json.loads(result.stdout or "[]")
+        except json.JSONDecodeError as exc:
+            raise PodmanError(f"Invalid podman images output: {exc}") from exc
+        return {
+            name: int(image.get("Size") or 0)
+            for image in payload or []
+            for name in image.get("Names") or []
+        }
+
+    def remove_image(self, ref: str) -> None:
+        """Remove one image tag. Podman refuses while a container uses it."""
+        ref = _qualify_image_ref(ref)
+        result = self._run([self.binary, "image", "rm", ref], timeout=300)
+        if result.returncode != 0:
+            raise PodmanError(result.stderr.strip() or f"Could not remove {ref}")
+
     def inspect_image(self, ref: str) -> dict:
         ref = _qualify_image_ref(ref)
         result = self._run(

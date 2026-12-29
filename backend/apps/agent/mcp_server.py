@@ -16,6 +16,7 @@ from pathlib import Path
 from django.conf import settings
 
 from apps.agent.skills import enabled_skill_catalog, skill_catalog
+from apps.catalogs.services import Allowed, allowed_for, turn_on_hint
 from apps.chat.models import Conversation
 from apps.files import remote as file_remote
 from apps.files.services import list_directory, write_text_file
@@ -26,6 +27,7 @@ from apps.figures.models import FigureWorkflow
 from apps.runs.models import AnalysisPlan, AnalysisRun
 from apps.runs.plan_builder import PlanValidationError, create_plan
 from apps.tool_catalog.models import ToolVersion
+from apps.tool_catalog.services import current_revision, current_versions
 from apps.workspaces.models import Workspace
 from services.errors import (
     FileConflict,
@@ -146,18 +148,11 @@ def tool_list_files(args, user, default_workspace_id=None):
 
 def tool_list_tools(args, user, default_workspace_id=None):
     workspace = _optional_workspace(user, args, default_workspace_id)
-    revision = _catalog_revision()
-    queryset = ToolVersion.objects.filter(
-        support_status=ToolVersion.SupportStatus.AVAILABLE
-    ).select_related("tool")
-    if revision:
-        # Older catalog revisions stay in the database for historical plan/run
-        # provenance, but only current versions are advertised to the assistant.
-        queryset = queryset.filter(catalog_revision=revision)
-    if workspace is not None:
-        enabled = (workspace.settings or {}).get("enabled_tool_ids") or []
-        if enabled:
-            queryset = queryset.filter(id__in=[str(item) for item in enabled])
+    revision = current_revision()
+    queryset = current_versions()
+    allowed = allowed_for(workspace.owner) if workspace is not None else Allowed()
+    if allowed.tools is not None:
+        queryset = queryset.filter(tool__slug__in=allowed.tools)
     tool_slug = args.get("tool_slug")
     if tool_slug is not None:
         slug = str(tool_slug).strip()
@@ -179,12 +174,10 @@ def tool_list_tools(args, user, default_workspace_id=None):
             item["slots"] = version.slots
             item["output_groups"] = version.output_groups
         tools.append(item)
-    return {"catalog_revision": revision, "tools": tools}
-
-
-def _catalog_revision() -> str:
-    version = ToolVersion.objects.order_by("-updated_at").first()
-    return version.catalog_revision if version else ""
+    payload = {"catalog_revision": revision, "tools": tools}
+    if tool_slug is not None and not tools and not allowed.tool(slug):
+        payload["message"] = turn_on_hint(workspace.owner, tool=slug)
+    return payload
 
 
 def tool_get_tool(args, user, default_workspace_id=None):
@@ -465,6 +458,16 @@ def _skill_index() -> dict[str, Path]:
     return {item["name"]: item["path"] for item in _skill_catalog()}
 
 
+def _allowed_skills(args, user) -> Allowed:
+    """Limit skills to the user's catalogs in web chat, which sends workspace_id.
+
+    Other Hermes channels (Telegram) do not send it and keep every skill.
+    """
+    if not args.get("workspace_id"):
+        return Allowed()
+    return allowed_for(_workspace(user, args).owner)
+
+
 def tool_list_skills(args, user, default_workspace_id=None):
     skills = [
         {
@@ -472,7 +475,7 @@ def tool_list_skills(args, user, default_workspace_id=None):
             "description": item["description"],
             "category": item["category"],
         }
-        for item in enabled_skill_catalog()
+        for item in enabled_skill_catalog(_allowed_skills(args, user))
     ]
     return {"count": len(skills), "skills": skills}
 
@@ -488,6 +491,8 @@ def tool_get_skill(args, user, default_workspace_id=None):
     path = _skill_index().get(name)
     if path is None:
         raise ToolError(f"Skill {name!r} was not found in the pinned Tonina tree.")
+    if not _allowed_skills(args, user).skill(name):
+        raise ToolError(f"Skill {name!r} is off. {turn_on_hint(user, skill=name)}")
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -1065,7 +1070,7 @@ TOOL_DEFINITIONS = [
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "properties": {},
+            "properties": {"workspace_id": _workspace_prop()},
         },
     },
     {
@@ -1081,7 +1086,10 @@ TOOL_DEFINITIONS = [
             "type": "object",
             "additionalProperties": False,
             "required": ["name"],
-            "properties": {"name": {"type": "string"}},
+            "properties": {
+                "name": {"type": "string"},
+                "workspace_id": _workspace_prop(),
+            },
         },
     },
     {

@@ -12,6 +12,7 @@ urlpatterns = [
     path("api/v1/workspaces/", include("apps.workspaces.urls")),
     path("api/v1/inference/", include("apps.inference.urls")),
     path("api/v1/tools/", include("apps.tool_catalog.urls")),
+    path("api/v1/catalogs/", include("apps.catalogs.urls")),
     path("api/v1/plans/", include((plan_urlpatterns, "plans"))),
     path("api/v1/runs/", include((run_urlpatterns, "runs"))),
     path("api/v1/figures/", include("apps.figures.urls")),

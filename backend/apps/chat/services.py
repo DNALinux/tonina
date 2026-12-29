@@ -13,7 +13,12 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.agent.hermes import HermesClient, HermesError
 from apps.agent.models import AgentRun
-from apps.agent.skills import auto_loaded_skill_prompt, skill_index_prompt
+from apps.agent.skills import (
+    auto_loaded_skill_prompt,
+    better_match_that_is_off,
+    skill_index_prompt,
+)
+from apps.catalogs.services import allowed_for, off_catalogs_prompt, turn_on_hint
 
 from .models import Conversation, Message
 
@@ -88,12 +93,15 @@ def title_from_content(content: str) -> str:
 
 def system_prompt_for(conversation: Conversation, query: str | None = None) -> str:
     workspace = conversation.workspace
+    allowed = allowed_for(workspace.owner)
     enabled_skills = settings.DNALINUX_ENABLED_SKILLS
-    if not enabled_skills or "*" in enabled_skills:
+    if allowed.skills is not None:
+        skills = "the ones in the index below, from the catalogs the user selected"
+    elif not enabled_skills or "*" in enabled_skills:
         skills = "all skills in skills/hermes"
     else:
         skills = ", ".join(enabled_skills)
-    skills_section = skill_index_prompt()
+    skills_section = skill_index_prompt(allowed)
     context = (
         f"Active workspace: {workspace.name} (workspace_id: {workspace.id}).\n"
         f"Conversation id: {conversation.id}. Pass this as conversation_id to "
@@ -102,17 +110,26 @@ def system_prompt_for(conversation: Conversation, query: str | None = None) -> s
         f"MANDATORY: pass workspace_id={workspace.id} on every workspace-scoped "
         f"DNALinux MCP tool call (list_files, read_text_file, write_text_file, "
         f"download_url, list_tools, propose_analysis, profile_figure_data, "
-        f"create_figure_workflow). Tools never fall back to another workspace; "
+        f"create_figure_workflow, list_skills, get_skill). Tools never fall back to another workspace; "
         f"calls without workspace_id are rejected. Tools whose schema has no "
-        f"workspace_id property (fetch_url_text, get_skill, list_skills, "
-        f"get_tool) must NOT be sent workspace_id.\n"
+        f"workspace_id property (fetch_url_text) "
+        f"must NOT be sent workspace_id.\n"
         f"Enabled DNALinux skills: {skills}."
     )
-    auto_skill = auto_loaded_skill_prompt(query or "")
+    auto_skill = auto_loaded_skill_prompt(query or "", allowed)
     if auto_skill:
         context = f"{context}\n\n{auto_skill}"
     if skills_section:
         context = f"{context}\n\n{skills_section}"
+    off_section = off_catalogs_prompt(workspace.owner)
+    if off_section:
+        context = f"{context}\n\n{off_section}"
+        off_skill = better_match_that_is_off(query or "", allowed)
+        if off_skill:
+            context = (
+                f"{context}\n\nThis request looks like a match for the skill "
+                f"{off_skill!r}. {turn_on_hint(workspace.owner, skill=off_skill)}"
+            )
     instructions = str(
         (workspace.settings or {}).get("agent_instructions", "")
     ).strip()

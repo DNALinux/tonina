@@ -7,7 +7,6 @@ export interface User {
 }
 
 export interface WorkspaceSettings {
-  enabled_tool_ids: string[];
   memory_gb: number;
   cpu: number;
   wall_time_seconds: number;
@@ -91,6 +90,52 @@ export interface SendTurnResponse {
   assistant_message: ChatMessage | null;
   turn_status: string;
   error: string | null;
+}
+
+export interface Catalog {
+  key: string;
+  name: string;
+  description: string;
+  skills: string[];
+  tools: string[];
+  builtin: boolean;
+}
+
+export interface CatalogOverview {
+  everything: boolean;
+  selected: string[];
+  /** Tool slugs the user can use; null when nothing is restricted. */
+  allowed_tools: string[] | null;
+  core: Catalog;
+  catalogs: Catalog[];
+}
+
+export interface CatalogItems {
+  skills: { name: string; description: string; tools: string[] }[];
+  tools: { slug: string; name: string; description: string }[];
+}
+
+export type CatalogDraft = Pick<Catalog, "name" | "description" | "skills" | "tools">;
+
+export interface CatalogImportResult {
+  key: string;
+  name: string;
+  missing: { skills: string[]; tools: string[] };
+}
+
+export interface ToolImage {
+  ref: string;
+  tools: string[];
+  downloaded: boolean;
+  size_bytes: number | null;
+  removable: boolean;
+  download_status: "downloading" | "failed" | null;
+  download_error: string;
+}
+
+export interface ToolImages {
+  images: ToolImage[];
+  can_remove: boolean;
 }
 
 export interface ToolSlot {

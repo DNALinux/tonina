@@ -154,6 +154,14 @@ function ToolVersionCard({
 export function ToolsPage() {
   const { current } = useCurrentWorkspace();
   const tools = useQuery({ queryKey: ["tools"], queryFn: api.listTools });
+  const catalogs = useQuery({ queryKey: ["catalogs"], queryFn: api.catalogs });
+  const [showAll, setShowAll] = useState(false);
+  const allowed = catalogs.data?.allowed_tools ?? null;
+  const all = tools.data ?? [];
+  const visible =
+    allowed === null || showAll
+      ? all
+      : all.filter((tool) => allowed.includes(tool.slug));
 
   return (
     <div className="mx-auto max-w-5xl p-6">
@@ -171,7 +179,20 @@ export function ToolsPage() {
         <PageCloseLink label="Close tool catalog" />
       </div>
 
-      {tools.isPending ? (
+      {allowed !== null ? (
+        <label className="mb-4 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+          <input
+            type="checkbox"
+            checked={showAll}
+            onChange={(event) => setShowAll(event.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 text-emerald-600"
+          />
+          Also show tools outside my catalogs. To use them in chat, change your
+          selection in Settings → Catalogs.
+        </label>
+      ) : null}
+
+      {tools.isPending || catalogs.isPending ? (
         <div className="flex h-24 items-center justify-center">
           <Spinner />
         </div>
@@ -179,7 +200,7 @@ export function ToolsPage() {
         <p className="text-sm text-red-600 dark:text-red-400">{tools.error.message}</p>
       ) : (
         <div className="space-y-4">
-          {(tools.data ?? []).map((tool) => (
+          {visible.map((tool) => (
             <div key={tool.id}>
               <div className="mb-2">
                 <h2 className="text-sm font-semibold">{tool.name}</h2>

@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "apps.agent",
     "apps.inference",
     "apps.tool_catalog",
+    "apps.catalogs",
     "apps.runs",
     "apps.figures",
     "apps.events",
@@ -172,6 +173,12 @@ CHANNEL_LAYERS = {
 
 # --- Tool execution (Phase 3) ---------------------------------------------
 
+DNALINUX_STARTER_CATALOGS_PATH = Path(
+    os.environ.get(
+        "DNALINUX_STARTER_CATALOGS_PATH",
+        str(BASE_DIR.parent / "tool-catalog" / "catalogs.yaml"),
+    )
+)
 DNALINUX_CATALOG_PATH = Path(
     os.environ.get(
         "DNALINUX_CATALOG_PATH", str(BASE_DIR.parent / "tool-catalog" / "tools.yaml")

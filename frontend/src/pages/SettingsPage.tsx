@@ -12,9 +12,10 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Modal } from "../components/ui/Modal";
 import { PageCloseLink } from "../components/PageCloseLink";
 import { DiagnosticsPanel } from "./DiagnosticsPanel";
+import { CatalogsPanel } from "../components/CatalogsPanel";
 import { S3SettingsPanel } from "../components/S3SettingsPanel";
 
-type Tab = "general" | "appearance" | "s3" | "diagnostics";
+type Tab = "general" | "catalogs" | "appearance" | "s3" | "diagnostics";
 
 const numberValue = (value: string) => (value.trim() === "" ? NaN : Number(value));
 
@@ -218,6 +219,7 @@ export function SettingsPage() {
         {(
           [
             ["general", "General"],
+            ["catalogs", "Catalogs"],
             ["appearance", "Appearance"],
             ["s3", "S3 Storage"],
             ["diagnostics", "About & Diagnostics"],
@@ -557,6 +559,8 @@ export function SettingsPage() {
             </p>
           </section>
         ) : null}
+
+        {tab === "catalogs" ? <CatalogsPanel /> : null}
 
         {tab === "s3" ? <S3SettingsPanel /> : null}
 

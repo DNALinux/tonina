@@ -10,7 +10,6 @@ def workspace_directory_default() -> str:
 
 def default_workspace_settings() -> dict:
     return {
-        "enabled_tool_ids": [],
         "memory_gb": 4,
         "cpu": 2,
         "wall_time_seconds": 3600,

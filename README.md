@@ -144,7 +144,8 @@ server on the API-server platform (`platform_toolsets.api_server: [dnalinux]`);
 all built-in tool sets stay disabled. **All skills in `skills/hermes` are
 available by default** (`DNALINUX_ENABLED_SKILLS=*`); a comma-separated list can
 restrict the prompt/`get_skill`, mirrored in
-`skills.platform_disabled.api_server`. See `phase4-status.md` and
+`skills.platform_disabled.api_server`. Each user can narrow this further with
+catalogs (Settings → Catalogs, see `docs/catalogs.md`). See `phase4-status.md` and
 `plan-rev7.md`.
 
 ### Production deployment

@@ -4,9 +4,6 @@ from .models import Workspace
 
 
 class WorkspaceSettingsSerializer(serializers.Serializer):
-    enabled_tool_ids = serializers.ListField(
-        child=serializers.CharField(max_length=64), required=False
-    )
     memory_gb = serializers.FloatField(min_value=0.5, max_value=1024, required=False)
     cpu = serializers.FloatField(min_value=0.1, max_value=256, required=False)
     wall_time_seconds = serializers.IntegerField(

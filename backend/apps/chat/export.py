@@ -333,8 +333,8 @@ def build_conversation_export(conversation) -> dict:
     answer_count = sum(1 for message in messages if message.role == Message.Role.ASSISTANT)
     return {
         "id": str(conversation.id),
-        "title": conversation.title or "New conversation",
-        "workspace": conversation.workspace.name,
+        "title": conversation.workspace.name,
+        "conversation": conversation.title or "New conversation",
         "created_at": _iso(conversation.created_at),
         "updated_at": _iso(conversation.updated_at),
         "exported_at": _iso(timezone.now()),
@@ -698,7 +698,7 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
     story.append(
         Paragraph(
             _escape(
-                f"Workspace: {data['workspace']} · Exported: "
+                f"Conversation: {data['conversation']} · Exported: "
                 f"{_format_dt(data['exported_at'])}"
             ),
             styles["Meta"],
@@ -1016,10 +1016,9 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
 
 
 def export_filename(conversation) -> str:
-    slug = slugify(conversation.title or "")
-    if not slug:
-        slug = f"conversation-{str(conversation.id)[:8]}"
-    return f"{slug[:80]}.pdf"
+    """Name the file after the workspace; the ID tells its conversations apart."""
+    slug = slugify(conversation.workspace.name)[:80].strip("-") or "conversation"
+    return f"{slug}-{str(conversation.id)[:8]}.pdf"
 
 
 def export_conversation_pdf(conversation) -> tuple[bytes, str, str]:

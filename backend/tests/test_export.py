@@ -191,7 +191,8 @@ def test_export_pdf_endpoint_returns_pdf(auth_client, conversation, workspace, u
     response = auth_client.get(export_url(workspace, conversation), {"export_format": "pdf"})
     assert response.status_code == 200
     assert response["Content-Type"] == "application/pdf"
-    assert 'filename="genome-assembly-notes.pdf"' in response["Content-Disposition"]
+    expected = f'filename="test-workspace-{str(conversation.id)[:8]}.pdf"'
+    assert expected in response["Content-Disposition"]
     assert response.content.startswith(b"%PDF-")
     assert len(response.content) > 1500
 
@@ -213,10 +214,13 @@ def test_render_pdf_includes_text_when_uncompressed(conversation, workspace, use
     )
     _seed_result(conversation, workspace, user)
 
-    pdf = render_pdf(build_conversation_export(conversation), compress=False)
+    data = build_conversation_export(conversation)
+    assert data["title"] == "Test Workspace"
+    pdf = render_pdf(data, compress=False)
     assert pdf.startswith(b"%PDF-")
     for expected in (
-        b"Export check",
+        b"/Title (Test Workspace)",
+        b"Conversation: Export check",
         b"Unique prompt marker",
         b"Unique answer marker",
         b"QC the RNA-seq reads",
@@ -231,6 +235,8 @@ def test_render_pdf_includes_text_when_uncompressed(conversation, workspace, use
         b"10.5281/zenodo.25403044",
     ):
         assert expected in pdf
+    # Metadata, heading, and footer.
+    assert pdf.count(b"Test Workspace") >= 3
 
 
 def test_export_includes_result_graphics_pages(

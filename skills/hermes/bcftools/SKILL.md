@@ -97,7 +97,7 @@ podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/bcftools:1.23.1 query -l combi
 BCFtools consensus requires the reference to be indexed with `samtools faidx`:
 
 ```bash
-podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/samtools samtools faidx reference.fa
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/samtools faidx reference.fa
 ```
 
 **Output:** `reference.fa.fai` index file.

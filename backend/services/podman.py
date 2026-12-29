@@ -47,6 +47,38 @@ def _qualify_image_ref(ref: str) -> str:
     return f"docker.io/library/{ref}"
 
 
+# Entrypoints that only set things up and then exec the command they are given.
+_LAUNCHERS = {"tini", "dumb-init", "catatonit", "docker-init"}
+
+
+def _is_launcher(entrypoint: list[str]) -> bool:
+    program = Path(entrypoint[0]).name
+    return program in _LAUNCHERS or program.endswith(".sh")
+
+
+def _apply_entrypoint(
+    entrypoint: list[str], argv: list[str]
+) -> tuple[list[str], list[str]]:
+    """Fit a complete command to an image, with or without an ENTRYPOINT.
+
+    ``argv`` always starts with the program name. Returns the extra
+    ``podman run`` options and the arguments to place after the image:
+
+    * no ENTRYPOINT, or a launcher such as ``tini --``: argv is unchanged;
+    * ENTRYPOINT is the program argv starts with (``["samtools"]``): it is
+      used, so the program name is not repeated;
+    * ENTRYPOINT is another program (``sh`` in the samtools image): it is
+      overridden with the requested one.
+    """
+    if not entrypoint or not argv or _is_launcher(entrypoint):
+        return [], list(argv)
+    size = len(entrypoint)
+    same_program = argv[0] in (entrypoint[0], Path(entrypoint[0]).name)
+    if same_program and argv[1:size] == entrypoint[1:]:
+        return [], list(argv[size:])
+    return ["--entrypoint", argv[0]], list(argv[1:])
+
+
 class PodmanClient:
     def __init__(self, binary: str | None = None):
         self.binary = binary or settings.DNALINUX_PODMAN_BINARY
@@ -83,6 +115,11 @@ class PodmanClient:
         if not payload:
             raise PodmanError(f"Image not found: {ref}")
         return payload[0]
+
+    def image_entrypoint(self, ref: str) -> list[str]:
+        """Return the image's ENTRYPOINT, or an empty list when it has none."""
+        config = self.inspect_image(ref).get("Config") or {}
+        return list(config.get("Entrypoint") or [])
 
     def pull(self, ref: str) -> dict:
         ref = _qualify_image_ref(ref)
@@ -161,6 +198,9 @@ class PodmanClient:
             mount_host = host_workspace / subdir
         if not mount_host.is_dir():
             raise PodmanError(f"Container mount source does not exist: {mount_host}")
+        entrypoint_options, container_args = _apply_entrypoint(
+            self.image_entrypoint(image), argv
+        )
         command = [
             self.binary,
             "run",
@@ -189,7 +229,8 @@ class PodmanClient:
         ]
         for key, value in sorted((env or {}).items()):
             command.extend(["--env", f"{key}={value}"])
-        command.extend([_qualify_image_ref(image), *argv])
+        command.extend(entrypoint_options)
+        command.extend([_qualify_image_ref(image), *container_args])
 
         stdout_handle = None
         if stdout_rel:

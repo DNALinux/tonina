@@ -84,7 +84,6 @@ c. **Determine optional flags based on user request:**
 # @SQ SN:test_ref LN:17637
 
 podman run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools \
-  samtools \
   view \
   -H input.sam \
   | grep -i '^@SQ'

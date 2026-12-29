@@ -83,10 +83,10 @@ BWA-MEM outputs SAM format. Use `samtools` to convert, sort, and index:
 
 ```bash
 podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/samtools \
-  samtools sort -@ $(nproc) -o aligned_sorted.bam aligned_reads.sam
+  sort -@ $(nproc) -o aligned_sorted.bam aligned_reads.sam
 
 podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/samtools \
-  samtools index aligned_sorted.bam
+  index aligned_sorted.bam
 ```
 
 **Output:** `aligned_sorted.bam` + `aligned_sorted.bam.bai` (ready for variant calling)

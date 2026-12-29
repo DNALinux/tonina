@@ -50,7 +50,7 @@ First check if @SQ lines are present in the header:
 
 ```bash
 podman run --rm -v "$(pwd)":/ftmp -w /ftmp dnalinux/samtools \
-  samtools view -H input.sam | grep -i '^@SQ'
+  view -H input.sam | grep -i '^@SQ'
 ```
 
 **If @SQ lines present:**
@@ -152,16 +152,16 @@ Converting to/from CRAM always requires the reference FASTA via `-T`.
 Quick validation:
 ```bash
 # Check BAM is valid
-podman run --rm -v $(pwd):/ftmp dnalinux/samtools \
-  samtools quickcheck -v output.bam
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/samtools \
+  quickcheck -v output.bam
 
 # View header
-podman run --rm -v $(pwd):/ftmp dnalinux/samtools \
-  samtools view -H output.bam
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/samtools \
+  view -H output.bam
 
 # Count reads
-podman run --rm -v $(pwd):/ftmp dnalinux/samtools \
-  samtools view -c output.bam
+podman run --rm -v $(pwd):/ftmp -w /ftmp dnalinux/samtools \
+  view -c output.bam
 ```
 
 ## Key Parameters

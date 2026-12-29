@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+title: Tonina
+message: "If you use this software, please cite it as below."
+type: software
+authors:
+  - given-names: Sebastian
+    family-names: Bassi
+    affiliation: Toyoko LLC
+    orcid: "https://orcid.org/0000-0002-2241-2001"
+  - given-names: Johnathan
+    family-names: Sutan
+    affiliation: UC Berkeley
+  - given-names: Virginia
+    family-names: González
+    affiliation: Toyoko LLC
+    orcid: "https://orcid.org/0000-0002-1725-001X"
+repository-code: "https://github.com/DNALinux/tonina"
+url: "https://github.com/DNALinux/tonina"
+doi: 10.5281/zenodo.25733735
+license: GPL-3.0-only
+version: v0.9.0
+date-released: "2026-12-28"
+keywords:
+  - bioinformatics
+  - ai-agents
+  - workflows
+  - containers
+  - genomics
+  - omics
+  - dnalinux
+abstract: >-
+  AI-powered bioinformatics workspace and skills library. Researchers manage
+  workspace data, chat with an assistant that proposes reviewable analysis
+  plans, and run containerized bioinformatics tools after approval.

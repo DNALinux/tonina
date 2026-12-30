@@ -111,6 +111,24 @@ def test_executes_and_registers_artifacts(workspace, user):
     assert "artifact.created" in event_types
 
 
+def test_missing_image_is_pulled_by_digest_whatever_its_tag_points_to(workspace, user):
+    _fastqc_plan(workspace, user)
+    step = claim_step()
+    version = step.tool_version
+    pinned = f"{version.image_repository}@{version.image_digest}"
+    fake = _fake_for(step)
+    fake.digests = {version.image_ref: "sha256:moved"}
+    pulled = []
+    fake.image_exists = lambda ref: ref in pulled
+    fake.pull = pulled.append
+    process_step(step.id, fake)
+
+    step.refresh_from_db()
+    assert step.status == RunStep.Status.COMPLETED
+    assert pulled == [pinned]
+    assert [run["image"] for run in fake.runs] == [pinned]
+
+
 def test_run_references_include_skill_and_omicscontainers(workspace, user):
     from apps.runs.serializers import RunSerializer
 
@@ -165,13 +183,13 @@ def test_chained_gate_blocks_downstream(workspace, user):
     assert mem.status == RunStep.Status.FAILED
     assert "has not completed" in mem.error
     assert run.status == AnalysisRun.Status.FAILED
-    assert not any(call.get("image", "").endswith(":0.7.19-src") for call in fake.runs)
+    assert fake.runs == []
 
 
 def test_chained_execution_succeeds(workspace, user):
     run = _chain_plan(workspace, user)
     digests = {
-        f"{step.tool_version.image_repository}:{step.tool_version.image_tag}": step.tool_version.image_digest
+        step.tool_version.pinned_ref: step.tool_version.image_digest
         for step in run.steps.all()
     }
     fake = FakePodmanClient(digests=digests)

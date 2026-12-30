@@ -13,7 +13,7 @@ from apps.figures.models import (
 )
 from apps.agent import mcp_server
 
-from .helpers import make_file
+from .helpers import FakePodmanClient, make_file
 
 
 @pytest.fixture
@@ -201,6 +201,19 @@ def test_submit_requires_passing_validation(workspace, user, figure_settings):
     workflow.save(update_fields=["last_validation"])
     with pytest.raises(drafts.DraftError, match="validation"):
         drafts.submit_and_queue(workflow, user)
+
+
+def test_figure_image_is_pulled_by_digest(settings):
+    digest = "sha256:" + "a" * 64
+    settings.DNALINUX_FIGURES_ENABLED = True
+    settings.DNALINUX_FIGURES_DIGEST = digest
+    pulled = []
+    fake = FakePodmanClient(digest=digest)
+    fake.image_exists = lambda ref: False
+    fake.pull = pulled.append
+    ref, _ = sandbox.ensure_pinned_image(fake)
+    assert ref.endswith("@" + digest)
+    assert pulled == [ref]
 
 
 def _stub_worker(monkeypatch, called, *, authorize_exit=0):

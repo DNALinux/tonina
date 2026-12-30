@@ -7,7 +7,10 @@ import { Button } from "./ui/Button";
 import { Spinner } from "./ui/Spinner";
 import { ConfirmDialog } from "./ConfirmDialog";
 
-const shortRef = (ref: string) => ref.replace(/^docker\.io\/(library\/)?/, "");
+/** The first characters of the digest, enough to tell two builds of a tag apart. */
+const shortDigest = (ref: string) => ref.split("@sha256:")[1]?.slice(0, 6) ?? "";
+
+const shortName = (label: string) => label.replace(/^docker\.io\/(library\/)?/, "");
 
 export function ToolImagesPanel() {
   const queryClient = useQueryClient();
@@ -20,6 +23,7 @@ export function ToolImagesPanel() {
         ? 5000
         : false,
   });
+  const labels = new Map(images.data?.images.map((image) => [image.ref, image.label]));
   const removable = (images.data?.images ?? []).filter((image) => image.removable);
 
   const remove = useMutation({
@@ -54,7 +58,8 @@ export function ToolImagesPanel() {
             {images.data.images.map((image) => (
               <li key={image.ref} className="flex items-center gap-3 py-1.5">
                 <span className="mono min-w-0 flex-1 truncate" title={image.ref}>
-                  {shortRef(image.ref)}
+                  {shortName(image.label)}{" "}
+                  <span className="ml-1 text-slate-400">{shortDigest(image.ref)}</span>
                 </span>
                 {image.removable ? (
                   <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-300">
@@ -80,7 +85,7 @@ export function ToolImagesPanel() {
             <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">
               Could not remove{" "}
               {remove.data.failed
-                .map((item) => `${shortRef(item.ref)} (${item.error})`)
+                .map((item) => `${shortName(labels.get(item.ref) ?? item.ref)} (${item.error})`)
                 .join(", ")}
             </p>
           ) : null}
@@ -106,7 +111,7 @@ export function ToolImagesPanel() {
         open={confirming}
         title="Remove unused Docker images"
         message={`Remove ${removable
-          .map((image) => `${shortRef(image.ref)} (${formatBytes(image.size_bytes ?? 0)})`)
+          .map((image) => `${shortName(image.label)} (${formatBytes(image.size_bytes ?? 0)})`)
           .join(", ")}? They will download again if someone needs them.`}
         confirmLabel="Remove Docker images"
         busy={remove.isPending}

@@ -14,7 +14,7 @@ from apps.chat.services import system_prompt_for
 from apps.runs.plan_builder import PlanValidationError, create_plan
 from apps.tool_catalog.models import ToolVersion
 from apps.tool_catalog.services import current_versions
-from services.podman import PodmanClient
+from services.podman import LocalImage, PodmanClient
 
 from .helpers import make_file, tool_version
 
@@ -269,18 +269,29 @@ def test_plans_reject_tools_that_are_off(workspace, user):
 # --- images -----------------------------------------------------------------
 
 
+def _local(names, digests=()) -> LocalImage:
+    qualify = PodmanClient.qualify_image_ref
+    return LocalImage(
+        frozenset(map(qualify, names)), frozenset(map(qualify, digests)), 1000
+    )
+
+
 @pytest.fixture
-def podman(monkeypatch):
-    """Every catalog image on disk; records removals."""
+def podman(monkeypatch, db):
+    """Every catalog image on disk, pulled by tag; records removals."""
+    on_disk = [
+        _local(names=[tag], digests=[ref])
+        for tag, ref in sorted(
+            {(v.image_ref, v.pinned_ref) for v in ToolVersion.objects.all()}
+        )
+    ]
 
     class Podman(PodmanClient):
+        images = on_disk
         removed: list[str] = []
 
         def list_images(self):
-            return {
-                self.qualify_image_ref(version.image_ref): 1000
-                for version in ToolVersion.objects.all()
-            }
+            return on_disk
 
         def remove_image(self, ref):
             self.removed.append(ref)
@@ -292,7 +303,7 @@ def podman(monkeypatch):
 
 def _removable() -> set[str]:
     return {
-        re.sub(r".*/|:.*", "", item["ref"])
+        re.sub(r".*/|:.*", "", item["label"])
         for item in images.image_report()
         if item["removable"]
     }
@@ -308,7 +319,8 @@ def test_images_are_removable_only_when_nobody_needs_them(podman, user, other_us
 
 
 def test_only_admins_remove_images_and_only_unused_ones(podman, auth_client, user):
-    bwa = PodmanClient.qualify_image_ref(tool_version("bwa", _bwa()).image_ref)
+    version = tool_version("bwa", _bwa())
+    bwa = PodmanClient.qualify_image_ref(version.pinned_ref)
     url = f"{URL}images/"
     services.select(user, ["protein"])
     assert auth_client.delete(url, {"refs": [bwa]}, format="json").status_code == 403
@@ -322,7 +334,49 @@ def test_only_admins_remove_images_and_only_unused_ones(podman, auth_client, use
     services.select(user, ["protein"])
     response = auth_client.delete(url, {"refs": [bwa]}, format="json")
     assert response.data == {"removed": [bwa], "failed": []}
-    assert podman.removed == [bwa]
+    assert podman.removed == [PodmanClient.qualify_image_ref(version.image_ref)]
+
+
+def _bwa_item() -> dict | None:
+    return next((i for i in images.image_report() if "bwa:" in i["label"]), None)
+
+
+def test_images_are_found_by_digest_and_other_tags_are_kept(podman, user, other_user):
+    for someone in (user, other_user):
+        services.select(someone, ["protein"])
+    version = tool_version("bwa", _bwa())
+    ref = PodmanClient.qualify_image_ref(version.pinned_ref)
+
+    # The tag now names another image: the pinned one is not here.
+    podman.images[:] = [_local([version.image_ref], ["dnalinux/bwa@sha256:new"])]
+    assert not _bwa_item()["downloaded"]
+    assert not _bwa_item()["removable"]
+
+    # Only someone else's tag: here, but not Tonina's to remove.
+    podman.images[:] = [_local(["localhost/mine:1"], [version.pinned_ref])]
+    assert _bwa_item()["downloaded"]
+    assert not _bwa_item()["removable"]
+
+    podman.images[:] = [
+        _local(["localhost/mine:1", version.pinned_ref], [version.pinned_ref])
+    ]
+    assert images.remove_images([ref]) == {"removed": [ref], "failed": []}
+    assert podman.removed == [ref]
+
+
+def test_copies_of_replaced_digests_can_be_removed(podman, user):
+    version = tool_version("bwa", _bwa())
+    old = "docker.io/dnalinux/bwa@sha256:old"
+    podman.images[:] = [
+        _local([version.pinned_ref], [version.pinned_ref]),
+        _local([old], [old]),
+        _local(["docker.io/dnalinux/bwa:my-build"], ["dnalinux/bwa@sha256:mine"]),
+        _local(["docker.io/library/python@sha256:old"]),
+    ]
+    assert [i["ref"] for i in images.image_report() if i["removable"]] == [old]
+    # The same image under an old and a current digest is in use.
+    podman.images[:] = [_local([old, version.pinned_ref], [old, version.pinned_ref])]
+    assert [i["ref"] for i in images.image_report() if i["removable"]] == []
 
 
 def _bwa() -> str:
@@ -331,13 +385,13 @@ def _bwa() -> str:
 
 def test_download_queues_only_missing_images(podman, auth_client, monkeypatch):
     queued = []
-    monkeypatch.setattr(podman, "list_images", lambda self: {})
+    podman.images[:] = []
     monkeypatch.setattr(images._executor, "submit", lambda fn, ref: queued.append(ref))
     monkeypatch.setattr(images, "_pulls", {})
     response = auth_client.post(f"{URL}single-cell/download-images/")
     assert response.status_code == 202
     assert response.data["queued"] == queued
-    assert any("scrnaseq_r_workflow" in ref for ref in queued)
+    assert any("scrnaseq_r_workflow@sha256:" in ref for ref in queued)
     assert not any("pydock" in ref for ref in queued)
     # Asking again does not download twice.
     assert auth_client.post(f"{URL}single-cell/download-images/").data["queued"] == []

@@ -169,7 +169,8 @@ sudo systemctl restart dnalinux-web dnalinux-runtime dnalinux-s3-mount
 ```
 
 After a tool-catalog change, run `manage.py load_tool_catalog` and restart the
-Runtime Service. Re-run `hermes mcp get dnalinux --probe` after Hermes/MCP
+Runtime Service. After publishing a rebuilt image, `manage.py check_image_digests`
+shows the new digest to put in `tool-catalog/tools.yaml`. Re-run `hermes mcp get dnalinux --probe` after Hermes/MCP
 config changes.
 
 ## Known limitations

@@ -154,7 +154,7 @@ def process_step(step_id, client: PodmanClient | None = None) -> None:
         {"index": step.index, "display": step.tool_version.display_name},
     )
 
-    ref = f"{step.tool_version.image_repository}:{step.tool_version.image_tag}"
+    ref = step.tool_version.pinned_ref
 
     try:
         if not client.image_exists(ref):
@@ -325,7 +325,7 @@ def _validate_and_complete(step: RunStep, client: PodmanClient) -> None:
     _step_event(step, "run.step.validating", {"index": step.index})
 
     host_workspace = workspace_root(step.run.workspace)
-    image = f"{step.tool_version.image_repository}:{step.tool_version.image_tag}"
+    image = step.tool_version.pinned_ref
     mount = adapters.mount_point(step.tool_version.adapter)
     mount_subdir = adapters.mount_subdir(step.tool_version.adapter)
     container_check = None

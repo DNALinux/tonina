@@ -10,7 +10,7 @@ from django.conf import settings
 from apps.runs.models import AnalysisRun, RunStep
 from apps.tool_catalog.models import ToolVersion
 from apps.tool_catalog.services import current_versions
-from services.podman import PodmanClient, PodmanError
+from services.podman import LocalImage, PodmanClient, PodmanError
 
 from .services import CatalogError, tools_needed_by_anyone
 
@@ -32,57 +32,95 @@ def _busy_refs() -> set[str]:
     steps = RunStep.objects.filter(
         run__status__in=[AnalysisRun.Status.QUEUED, AnalysisRun.Status.RUNNING]
     ).select_related("tool_version")
-    return {PodmanClient.qualify_image_ref(step.tool_version.image_ref) for step in steps}
+    return {PodmanClient.qualify_image_ref(step.tool_version.pinned_ref) for step in steps}
+
+
+def _known_images(on_disk: list[LocalImage]) -> list[dict]:
+    """Images of the tool catalog that are current or on disk.
+
+    `names` are the names Tonina gave the image on disk. Only those may be
+    removed: the same image can have other tags that belong to someone else.
+    """
+    qualify = PodmanClient.qualify_image_ref
+    current: dict[str, set[str]] = {}
+    current_tags = set()
+    for version in current_versions():
+        current.setdefault(qualify(version.pinned_ref), set()).add(version.tool.slug)
+        current_tags.add(qualify(version.image_ref))
+
+    current_images = {i for i in on_disk if current.keys() & i.digests}
+    known: dict[str, dict] = {}
+    repositories = set()
+    for version in ToolVersion.objects.all():
+        ref, tag = qualify(version.pinned_ref), qualify(version.image_ref)
+        repositories.add(qualify(version.image_repository))
+        image = next((i for i in on_disk if ref in i.digests | i.names), None)
+        if image is None and tag not in current_tags:
+            # An older version whose tag has moved since it was pinned.
+            image = next((i for i in on_disk if tag in i.names), None)
+        if ref in current or (image and image not in current_images):
+            known[ref] = {
+                "label": tag,
+                "tools": current.get(ref, set()),
+                "size": image.size if image else None,
+                "names": sorted(image.names & {ref, tag}) if image else [],
+            }
+
+    # Copies pulled for a digest that the catalog has replaced since.
+    for image in set(on_disk) - current_images:
+        for name in image.names:
+            repository, _, digest = name.partition("@")
+            if digest and repository in repositories and name not in known:
+                known[name] = {
+                    "label": f"{repository} (replaced version)",
+                    "tools": set(),
+                    "size": image.size,
+                    "names": [name],
+                }
+    return [{"ref": ref, **item} for ref, item in sorted(known.items())]
+
+
+def _survey(client: PodmanClient) -> list[dict]:
+    needed = tools_needed_by_anyone()
+    figures = PodmanClient.qualify_image_ref(
+        f"{settings.DNALINUX_FIGURES_IMAGE}@{settings.DNALINUX_FIGURES_DIGEST}"
+    )
+    in_use = _busy_refs() | {figures}
+    with _lock:
+        pulls = {ref: dict(state) for ref, state in _pulls.items()}
+    items = _known_images(client.list_images())
+    for item in items:
+        pull = pulls.get(item["ref"], {})
+        unused = not item["tools"] or (
+            needed is not None and not item["tools"] & needed
+        )
+        item["removable"] = (
+            bool(item["names"])
+            and unused
+            and item["ref"] not in in_use
+            and pull.get("status") != "downloading"
+            and item["ref"].startswith(_REMOVABLE_PREFIX)
+        )
+        item["download_status"] = pull.get("status")
+        item["download_error"] = pull.get("error", "")
+    return items
 
 
 def image_report(client: PodmanClient | None = None) -> list[dict]:
     """Every image the tool catalog knows that is current or on disk."""
-    client = client or PodmanClient()
-    qualify = PodmanClient.qualify_image_ref
-    on_disk = client.list_images()
-    needed = tools_needed_by_anyone()
-    busy = _busy_refs()
-    figures = qualify(
-        f"{settings.DNALINUX_FIGURES_IMAGE}:{settings.DNALINUX_FIGURES_TAG}"
-    )
-    current: dict[str, set[str]] = {}
-    for version in current_versions():
-        current.setdefault(qualify(version.image_ref), set()).add(version.tool.slug)
-    known = {
-        qualify(f"{repository}:{tag}")
-        for repository, tag in ToolVersion.objects.values_list(
-            "image_repository", "image_tag"
-        ).distinct()
-    }
-    with _lock:
-        pulls = {ref: dict(state) for ref, state in _pulls.items()}
-    report = []
-    for ref in sorted(known):
-        tools = current.get(ref, set())
-        size = on_disk.get(ref)
-        if not tools and size is None:
-            continue
-        unused = not tools or (needed is not None and not tools & needed)
-        pull = pulls.get(ref, {})
-        report.append(
-            {
-                "ref": ref,
-                "tools": sorted(tools),
-                "downloaded": size is not None,
-                "size_bytes": size,
-                "removable": (
-                    size is not None
-                    and unused
-                    and ref not in busy
-                    and ref != figures
-                    and pull.get("status") != "downloading"
-                    and ref.startswith(_REMOVABLE_PREFIX)
-                ),
-                "download_status": pull.get("status"),
-                "download_error": pull.get("error", ""),
-            }
-        )
-    return report
+    return [
+        {
+            "ref": item["ref"],
+            "label": item["label"],
+            "tools": sorted(item["tools"]),
+            "downloaded": item["size"] is not None,
+            "size_bytes": item["size"],
+            "removable": item["removable"],
+            "download_status": item["download_status"],
+            "download_error": item["download_error"],
+        }
+        for item in _survey(client or PodmanClient())
+    ]
 
 
 def _pull(ref: str) -> None:
@@ -116,14 +154,17 @@ def download_images(tools: set[str]) -> list[str]:
 def remove_images(refs: list[str]) -> dict:
     """Remove the given images, re-checking that each is still unused."""
     client = PodmanClient()
-    removable = {item["ref"] for item in image_report(client) if item["removable"]}
-    blocked = [ref for ref in refs if ref not in removable]
+    names = {
+        item["ref"]: item["names"] for item in _survey(client) if item["removable"]
+    }
+    blocked = [ref for ref in refs if ref not in names]
     if blocked:
         raise CatalogError(f"Still in use, so nothing was removed: {', '.join(blocked)}.")
     removed, failed = [], []
     for ref in refs:
         try:
-            client.remove_image(ref)
+            for name in names[ref]:
+                client.remove_image(name)
             removed.append(ref)
         except PodmanError as exc:
             failed.append({"ref": ref, "error": str(exc)[:300]})

@@ -89,22 +89,17 @@ def image_reference_for_run() -> tuple[str, str]:
 
 def ensure_pinned_image(client: PodmanClient | None = None) -> tuple[str, str]:
     """Pull if needed, verify architecture, and require the deployment pin."""
-    runtime = runtime_config()
     client = client or PodmanClient()
-    tag_ref = runtime.image_ref
-    if not client.image_exists(tag_ref):
-        client.pull(tag_ref)
-    client.verify_architecture(tag_ref)
-    digests = client.resolve_digests(tag_ref)
-    if runtime.image_digest not in digests:
+    ref, digest = image_reference_for_run()
+    if not client.image_exists(ref):
+        client.pull(ref)
+    client.verify_architecture(ref)
+    if digest not in client.resolve_digests(ref):
         raise SandboxError(
             "The resolved BioFigure image digest does not match "
             "DNALINUX_FIGURES_DIGEST; refusing to run."
         )
-    ref = PodmanClient.qualify_image_ref(
-        f"{runtime.image_repository}@{runtime.image_digest}"
-    )
-    return ref, runtime.image_digest
+    return ref, digest
 
 
 def build_command(

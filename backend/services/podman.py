@@ -79,6 +79,15 @@ def _apply_entrypoint(
     return ["--entrypoint", argv[0]], list(argv[1:])
 
 
+@dataclass(frozen=True)
+class LocalImage:
+    """An image on disk. One pulled by digest is named ``repository@digest``."""
+
+    names: frozenset[str]
+    digests: frozenset[str]
+    size: int
+
+
 class PodmanClient:
     def __init__(self, binary: str | None = None):
         self.binary = binary or settings.DNALINUX_PODMAN_BINARY
@@ -101,8 +110,8 @@ class PodmanClient:
         result = self._run([self.binary, "image", "exists", ref], timeout=30)
         return result.returncode == 0
 
-    def list_images(self) -> dict[str, int]:
-        """Return the size in bytes of every tagged image on disk."""
+    def list_images(self) -> list[LocalImage]:
+        """Return every image on disk that has a name."""
         result = self._run([self.binary, "images", "--format", "json"], timeout=60)
         if result.returncode != 0:
             raise PodmanError(result.stderr.strip() or "podman images failed")
@@ -110,14 +119,21 @@ class PodmanClient:
             payload = json.loads(result.stdout or "[]")
         except json.JSONDecodeError as exc:
             raise PodmanError(f"Invalid podman images output: {exc}") from exc
-        return {
-            name: int(image.get("Size") or 0)
+        return [
+            LocalImage(
+                names=frozenset(image["Names"]),
+                digests=frozenset(image.get("RepoDigests") or []),
+                size=int(image.get("Size") or 0),
+            )
             for image in payload or []
-            for name in image.get("Names") or []
-        }
+            if image.get("Names")
+        ]
 
     def remove_image(self, ref: str) -> None:
-        """Remove one image tag. Podman refuses while a container uses it."""
+        """Remove one image name; the image goes with its last name.
+
+        Podman refuses while a container uses it.
+        """
         ref = _qualify_image_ref(ref)
         result = self._run([self.binary, "image", "rm", ref], timeout=300)
         if result.returncode != 0:

@@ -124,7 +124,10 @@ export interface CatalogImportResult {
 }
 
 export interface ToolImage {
+  /** The exact image, by digest. */
   ref: string;
+  /** Its readable name, by tag. */
+  label: string;
   tools: string[];
   downloaded: boolean;
   size_bytes: number | null;

@@ -66,7 +66,15 @@ class ToolVersion(models.Model):
 
     @property
     def image_ref(self) -> str:
+        """Readable name. Tags can move, so run and pull `pinned_ref` instead."""
         return f"{self.image_repository}:{self.image_tag}"
+
+    @property
+    def pinned_ref(self) -> str:
+        """The exact image, whatever its tag points to now."""
+        if not self.image_digest:
+            return self.image_ref
+        return f"{self.image_repository}@{self.image_digest}"
 
     @property
     def is_runnable(self) -> bool:

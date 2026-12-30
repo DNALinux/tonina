@@ -27,7 +27,8 @@ const images: ToolImages = {
   can_remove: true,
   images: [
     {
-      ref: "docker.io/dnalinux/bwa:1",
+      ref: "docker.io/dnalinux/bwa@sha256:abcdef123456",
+      label: "docker.io/dnalinux/bwa:1",
       tools: ["bwa"],
       downloaded: true,
       size_bytes: 1024,
@@ -36,7 +37,8 @@ const images: ToolImages = {
       download_error: "",
     },
     {
-      ref: "docker.io/dnalinux/pydock:1",
+      ref: "docker.io/dnalinux/pydock@sha256:bb",
+      label: "docker.io/dnalinux/pydock:1",
       tools: ["pydock"],
       downloaded: false,
       size_bytes: null,
@@ -164,13 +166,15 @@ describe("CatalogsPanel", () => {
       .spyOn(api, "removeImages")
       .mockResolvedValue({ removed: [], failed: [] });
     renderPanel();
+    const name = await screen.findByText("dnalinux/bwa:1");
+    expect(name).toHaveTextContent("dnalinux/bwa:1 abcdef");
     await userEvent.click(
       await screen.findByRole("button", { name: "Remove unused Docker images (1)" }),
     );
     expect(remove).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Remove Docker images" }));
     await waitFor(() =>
-      expect(remove).toHaveBeenCalledWith(["docker.io/dnalinux/bwa:1"]),
+      expect(remove).toHaveBeenCalledWith(["docker.io/dnalinux/bwa@sha256:abcdef123456"]),
     );
   });
 });

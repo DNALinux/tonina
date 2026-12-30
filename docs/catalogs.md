@@ -34,3 +34,8 @@ catalog's "Download Docker images" button. Admins can remove unused images: `dna
 from the tool catalog that no active user's catalogs need and no queued or running
 analysis uses. While any active user has Everything, only images of older tool
 versions are unused.
+
+Images download and run by the digest in `tool-catalog/tools.yaml`, not by tag, so a tag
+that moves on Docker Hub changes nothing here. A rebuilt image is used only after its
+digest is updated. `manage.py check_image_digests` lists the tags that have moved.
+Removing an image drops only the names Tonina gave it; other tags of yours stay.

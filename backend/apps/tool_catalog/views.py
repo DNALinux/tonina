@@ -70,7 +70,7 @@ class ToolValidateView(APIView):
             )
         workspace = workspace_for_user(request.user, workspace_id)
         client = PodmanClient()
-        ref = version.image_ref
+        ref = version.pinned_ref
         try:
             if not client.image_exists(ref):
                 client.pull(ref)

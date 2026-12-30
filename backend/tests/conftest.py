@@ -2,6 +2,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
+from apps.catalogs import services as catalogs
 from apps.workspaces.services import create_workspace
 
 
@@ -21,14 +22,21 @@ def workspace_root(tmp_path, settings):
     return root
 
 
+def _user_with_everything(username, password):
+    """Tests use tools from every catalog, not only the default one."""
+    user = get_user_model().objects.create_user(username=username, password=password)
+    catalogs.select(user, None)
+    return user
+
+
 @pytest.fixture
 def user(db):
-    return get_user_model().objects.create_user(username="alice", password="pw-alice-123")
+    return _user_with_everything("alice", "pw-alice-123")
 
 
 @pytest.fixture
 def other_user(db):
-    return get_user_model().objects.create_user(username="bob", password="pw-bob-123")
+    return _user_with_everything("bob", "pw-bob-123")
 
 
 @pytest.fixture

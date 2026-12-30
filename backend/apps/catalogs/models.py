@@ -31,9 +31,10 @@ class Catalog(models.Model):
 
 
 class CatalogSelection(models.Model):
-    """The catalogs a user has turned on. No row means everything is on.
+    """The catalogs a user has turned on. No row means the default catalog.
 
-    Keys are starter catalog slugs or the UUIDs of the user's own catalogs.
+    Keys are starter catalog slugs or the UUIDs of the user's own catalogs, or
+    only "*" when the user chose Everything.
     """
 
     user = models.OneToOneField(

@@ -2,7 +2,7 @@
 
 A catalog is a named list of skill names and tool slugs. Users turn on any
 number of starter catalogs (tool-catalog/catalogs.yaml) and catalogs of their
-own; the core catalog is always on. Users who never chose see everything.
+own; the core catalog is always on. Users who never chose have the default one.
 """
 from __future__ import annotations
 
@@ -23,6 +23,9 @@ from .models import Catalog, CatalogSelection
 
 EXPORT_FORMAT = "tonina-catalog"
 EXPORT_VERSION = 1
+
+# Saved in place of catalog keys when a user chooses Everything.
+_EVERYTHING = ["*"]
 
 
 class CatalogError(Exception):
@@ -67,16 +70,17 @@ def _info(key: str, data: dict) -> CatalogInfo:
 
 
 @lru_cache(maxsize=4)
-def _load(path: str, _mtime: int) -> tuple[CatalogInfo, tuple[CatalogInfo, ...]]:
+def _load(path: str, _mtime: int) -> tuple[CatalogInfo, tuple[CatalogInfo, ...], str]:
     with open(path, encoding="utf-8") as handle:
         payload = yaml.safe_load(handle)
     return (
         _info("core", payload["core"]),
         tuple(_info(item["slug"], item) for item in payload["catalogs"]),
+        payload["default"],
     )
 
 
-def _definitions() -> tuple[CatalogInfo, tuple[CatalogInfo, ...]]:
+def _definitions() -> tuple[CatalogInfo, tuple[CatalogInfo, ...], str]:
     path = Path(settings.DNALINUX_STARTER_CATALOGS_PATH)
     return _load(str(path), path.stat().st_mtime_ns)
 
@@ -106,7 +110,9 @@ def catalogs_for(user) -> list[CatalogInfo]:
 def selected_keys(user) -> list[str] | None:
     """Keys of the catalogs that are on, or None when everything is."""
     selection = CatalogSelection.objects.filter(user=user).first()
-    return None if selection is None else list(selection.keys)
+    if selection is None:
+        return [_definitions()[2]]
+    return None if selection.keys == _EVERYTHING else list(selection.keys)
 
 
 def allowed_for(user) -> Allowed:
@@ -123,7 +129,9 @@ def allowed_for(user) -> Allowed:
 def select(user, keys: list[str] | None) -> None:
     """Turn on exactly these catalogs; None turns everything on."""
     if keys is None:
-        CatalogSelection.objects.filter(user=user).delete()
+        CatalogSelection.objects.update_or_create(
+            user=user, defaults={"keys": _EVERYTHING}
+        )
         return
     known = {catalog.key for catalog in catalogs_for(user)}
     unknown = [key for key in keys if key not in known]

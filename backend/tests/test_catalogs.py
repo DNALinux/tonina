@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from django.conf import settings
+from django.contrib.auth import get_user_model
 
 from apps.agent.mcp_server import HANDLERS, ToolError
 from apps.agent.skills import skill_catalog
@@ -19,6 +20,7 @@ from services.podman import LocalImage, PodmanClient
 from .helpers import make_file, tool_version
 
 URL = "/api/v1/catalogs/"
+SINGLE_CELL_TOOLS = ["biopython", "geo", "seurat", "single-cell-rna-qc", "sra-toolkit"]
 
 
 def _own(user, name="Mine", skills=("fastqc",), tools=("fastqc",)) -> Catalog:
@@ -58,16 +60,31 @@ def test_items_link_skills_to_their_tools(auth_client):
 # --- selection --------------------------------------------------------------
 
 
-def test_everything_is_on_until_the_user_chooses(auth_client, user):
+def test_only_single_cell_is_on_until_the_user_chooses(api_client, db):
+    user = get_user_model().objects.create_user(username="new", password="pw-new-123")
+    api_client.force_authenticate(user=user)
+    data = api_client.get(URL).data
+    assert data["everything"] is False
+    assert data["selected"] == ["single-cell"]
+    assert data["allowed_tools"] == SINGLE_CELL_TOOLS
+    allowed = services.allowed_for(user)
+    assert {"biopython", "seurat-cluster", "literature_search"} <= allowed.skills
+    assert "fastqc" not in allowed.skills
+
+    # Everything is a choice like any other, and it is kept.
+    data = api_client.put(f"{URL}selection/", {"everything": True}, format="json").data
+    assert (data["everything"], data["selected"]) == (True, [])
+    assert api_client.get(URL).data["everything"] is True
+    assert services.allowed_for(user) == services.Allowed()
+
+
+def test_starter_catalogs_are_listed_in_order(auth_client):
     data = auth_client.get(URL).data
-    assert data["everything"] is True
-    assert data["allowed_tools"] is None
     assert [catalog["key"] for catalog in data["catalogs"]] == [
         "single-cell",
         "dna-sequencing",
         "protein",
     ]
-    assert services.allowed_for(user) == services.Allowed()
 
 
 def test_selected_catalogs_combine_and_include_core(auth_client, user, other_user):
@@ -78,12 +95,7 @@ def test_selected_catalogs_combine_and_include_core(auth_client, user, other_use
         format="json",
     )
     assert response.status_code == 200
-    assert response.data["allowed_tools"] == [
-        "geo",
-        "seurat",
-        "single-cell-rna-qc",
-        "sra-toolkit",
-    ]
+    assert response.data["allowed_tools"] == SINGLE_CELL_TOOLS
     allowed = services.allowed_for(user)
     assert {"seurat-cluster", "gatk", "literature_search"} <= allowed.skills
     assert "protein_figure" not in allowed.skills
@@ -97,7 +109,7 @@ def test_selection_rejects_empty_unknown_and_foreign_catalogs(
     auth_client, other_user
 ):
     foreign = _own(other_user)
-    for selected in ([], ["nope"], [str(foreign.pk)]):
+    for selected in ([], ["nope"], ["*"], [str(foreign.pk)]):
         response = auth_client.put(
             f"{URL}selection/",
             {"everything": False, "selected": selected},

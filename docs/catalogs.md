@@ -5,7 +5,8 @@ A catalog is a named list of skills (guidance for the assistant) and tools
 choice applies to all their workspaces from the next message on.
 
 - Several catalogs can be on at once. **Core** (file formats, literature search,
-  figures) is always on. Users who never chose have **Everything**.
+  figures) is always on. Users who never chose have only **Single cell**;
+  `default` in `tool-catalog/catalogs.yaml` sets which one.
 - Built-in catalogs are defined in `tool-catalog/catalogs.yaml`. Users can copy
   one, or create their own.
 - **Export** writes a small JSON file with names only, never code or images.

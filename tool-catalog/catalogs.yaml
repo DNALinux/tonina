@@ -4,6 +4,9 @@
 # "tools" are slugs from tools.yaml. An item may be in several catalogs, and
 # every skill and tool must be in at least one (checked by the tests).
 #
+# "default" is the catalog that is on for users who have not chosen any.
+default: single-cell
+
 # "core" is always on, whichever catalogs a user selects.
 core:
   name: Core
@@ -17,7 +20,7 @@ core:
 catalogs:
 - slug: single-cell
   name: Single cell
-  description: Single-cell RNA-seq with Seurat and scanpy QC, plus GEO/GSM and SRA downloads.
+  description: Single-cell RNA-seq with Seurat and scanpy QC, Biopython, plus GEO/GSM and SRA downloads.
   skills:
   - seurat-load-qc
   - seurat-normalize-hvg
@@ -30,11 +33,13 @@ catalogs:
   - sra-toolkit
   - gene_expression
   - pathway_network
+  - biopython
   tools:
   - seurat
   - single-cell-rna-qc
   - geo
   - sra-toolkit
+  - biopython
 
 - slug: dna-sequencing
   name: DNA sequencing

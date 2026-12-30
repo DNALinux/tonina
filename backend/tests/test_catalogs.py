@@ -192,6 +192,26 @@ def test_prompt_only_lists_selected_skills(conversation, user):
     assert len(prompt) < len(everything)
 
 
+def test_copies_that_are_off_do_not_make_their_shared_items_look_off(
+    conversation, user
+):
+    single_cell = services.catalogs_for(user)[0]
+    for name, extra in (("Copy plus", ["gatk"]), ("Exact copy", [])):
+        Catalog.objects.create(
+            owner=user,
+            name=name,
+            description=single_cell.description,
+            skills=[*single_cell.skills, *extra],
+            tools=list(single_cell.tools),
+        )
+    services.select(user, ["single-cell"])
+    prompt = system_prompt_for(conversation, "Download GSM5821748")
+    off = prompt[prompt.index("## Catalogs that are off") :]
+    assert "- Copy plus: gatk\n" in f"{off}\n"
+    assert "Exact copy" not in off
+    assert "seurat" not in off.lower()
+
+
 def test_request_outside_the_selection_names_the_catalog(conversation, user):
     services.select(user, ["single-cell"])
     prompt = system_prompt_for(conversation, "Run fastqc on my reads")

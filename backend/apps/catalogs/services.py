@@ -258,21 +258,35 @@ def turn_on_hint(user, *, skill: str = "", tool: str = "") -> str:
 
 
 def off_catalogs_prompt(user) -> str:
-    """Short system prompt note listing the catalogs that are off."""
-    keys = selected_keys(user)
-    if keys is None:
+    """Short system prompt note on what the catalogs that are off would add.
+
+    Catalogs overlap, and a copy has its original's description, so list only
+    the items that are missing. Otherwise the model takes the shared ones for off.
+    """
+    allowed = allowed_for(user)
+    if allowed.skills is None:
         return ""
-    off = [catalog for catalog in catalogs_for(user) if catalog.key not in keys]
-    lines = [
-        "## Catalogs that are off",
-        "The user limited this session to the skills and tools of the catalogs "
-        "they selected. If a request needs one of the catalogs below, do not say "
-        "Tonina cannot do it and do not improvise: name the catalog and tell the "
-        "user to turn it on in Settings → Catalogs.",
-        "",
-        *(f"- {catalog.name}: {catalog.description}" for catalog in off),
-    ]
-    return "\n".join(lines) if off else ""
+    lines = []
+    for catalog in catalogs_for(user):
+        missing = [name for name in catalog.skills if not allowed.skill(name)]
+        missing += [slug for slug in catalog.tools if not allowed.tool(slug)]
+        if missing:
+            lines.append(f"- {catalog.name}: {', '.join(dict.fromkeys(missing))}")
+    if not lines:
+        return ""
+    return "\n".join(
+        [
+            "## Catalogs that are off",
+            "The user limited this session to the catalogs they selected. "
+            "Everything in the skill index above and in `list_tools` is available "
+            "now. Each catalog below is off and would add only the items listed "
+            "next to it. If a request needs one of those items, do not say Tonina "
+            "cannot do it and do not improvise: name the catalog and tell the user "
+            "to turn it on in Settings → Catalogs. Otherwise do not mention them.",
+            "",
+            *lines,
+        ]
+    )
 
 
 def tools_needed_by_anyone() -> set[str] | None:

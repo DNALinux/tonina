@@ -88,10 +88,7 @@ class CatalogDetailView(APIView):
         return _save(request, self._catalog(request, catalog_id))
 
     def delete(self, request, catalog_id):
-        try:
-            services.delete_catalog(self._catalog(request, catalog_id))
-        except services.CatalogError as exc:
-            return _error("catalog_in_use", str(exc), status.HTTP_409_CONFLICT)
+        services.delete_catalog(self._catalog(request, catalog_id))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

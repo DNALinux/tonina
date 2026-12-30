@@ -12,6 +12,7 @@ export function CatalogInUse() {
     : data.catalogs
         .filter((catalog) => data.selected.includes(catalog.key))
         .map((catalog) => catalog.name);
+  if (names.length === 0) names.push("None");
 
   return (
     <>

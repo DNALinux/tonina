@@ -105,11 +105,26 @@ def test_selected_catalogs_combine_and_include_core(auth_client, user, other_use
     assert services.allowed_for(user).skills is None
 
 
-def test_selection_rejects_empty_unknown_and_foreign_catalogs(
+def test_only_core_is_left_with_no_catalog_on(auth_client, conversation, user):
+    response = auth_client.put(
+        f"{URL}selection/", {"everything": False, "selected": []}, format="json"
+    )
+    assert response.status_code == 200
+    data = auth_client.get(URL).data
+    assert (data["everything"], data["selected"], data["allowed_tools"]) == (False, [], [])
+    assert services.allowed_for(user).skills == set(services.core_catalog().skills)
+
+    prompt = system_prompt_for(conversation, "Run fastqc on my reads")
+    assert "- literature_search:" in prompt
+    assert "- seurat-cluster:" not in prompt
+    assert '"DNA sequencing" catalog, which is off' in prompt
+
+
+def test_selection_rejects_unknown_and_foreign_catalogs(
     auth_client, other_user
 ):
     foreign = _own(other_user)
-    for selected in ([], ["nope"], ["*"], [str(foreign.pk)]):
+    for selected in (["nope"], ["*"], [str(foreign.pk)]):
         response = auth_client.put(
             f"{URL}selection/",
             {"everything": False, "selected": selected},
@@ -131,11 +146,14 @@ def test_create_edit_and_delete_own_catalog(auth_client, other_client, user):
     assert auth_client.put(f"{URL}{key}/", body, format="json").status_code == 200
     assert Catalog.objects.get().skills == ["fastqc", "fastp"]
 
-    services.select(user, [key])
-    assert auth_client.delete(f"{URL}{key}/").status_code == 409
     services.select(user, [key, "protein"])
     assert auth_client.delete(f"{URL}{key}/").status_code == 204
     assert services.selected_keys(user) == ["protein"]
+
+    only = _own(user)
+    services.select(user, [str(only.pk)])
+    assert auth_client.delete(f"{URL}{only.pk}/").status_code == 204
+    assert services.selected_keys(user) == []
 
 
 @pytest.mark.parametrize(

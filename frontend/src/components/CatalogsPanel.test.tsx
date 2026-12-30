@@ -75,7 +75,7 @@ afterEach(() => {
 });
 
 describe("CatalogsPanel", () => {
-  it("turns a catalog on, and goes back to everything with the last one off", async () => {
+  it("turns a catalog on, and can turn the last one off", async () => {
     const select = vi.spyOn(api, "selectCatalogs").mockResolvedValue(overview);
     const { unmount } = renderPanel();
     await userEvent.click(await screen.findByRole("checkbox", { name: "Protein" }));
@@ -84,7 +84,18 @@ describe("CatalogsPanel", () => {
 
     renderPanel({ ...overview, everything: false, selected: ["protein"] });
     await userEvent.click(await screen.findByRole("checkbox", { name: "Protein" }));
-    expect(select).toHaveBeenLastCalledWith(true, []);
+    expect(select).toHaveBeenLastCalledWith(false, []);
+  });
+
+  it("says that no tools are left only when no catalog is on", async () => {
+    const { unmount } = renderPanel({ ...overview, everything: false });
+    expect(await screen.findByText(/No catalog is on/)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Everything" })).not.toBeChecked();
+    unmount();
+
+    renderPanel();
+    await screen.findByRole("checkbox", { name: "Everything" });
+    expect(screen.queryByText(/No catalog is on/)).toBeNull();
   });
 
   it("creates a catalog and picks a skill's tool with it", async () => {

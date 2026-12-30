@@ -7,6 +7,8 @@ choice applies to all their workspaces from the next message on.
 - Several catalogs can be on at once. **Core** (file formats, literature search,
   figures) is always on. Users who never chose have only **Single cell**;
   `default` in `tool-catalog/catalogs.yaml` sets which one.
+- With every catalog off, only Core is left: the assistant can search the literature
+  and make figures, but has no catalog tools to run.
 - Built-in catalogs are defined in `tool-catalog/catalogs.yaml`. Users can copy
   one, or create their own.
 - **Export** writes a small JSON file with names only, never code or images.

@@ -39,6 +39,7 @@ afterEach(() => {
 describe("CatalogInUse", () => {
   it.each([
     [true, [], "Catalog: Everything"],
+    [false, [], "Catalog: None"],
     [false, ["b"], "Catalog: Protein"],
     [false, ["a", "b"], "Catalogs: Single cell, Protein"],
   ])("names the selection (everything: %s, %j)", async (everything, selected, text) => {

@@ -200,6 +200,11 @@ export function ToolsPage() {
         <p className="text-sm text-red-600 dark:text-red-400">{tools.error.message}</p>
       ) : (
         <div className="space-y-4">
+          {visible.length === 0 ? (
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Your catalogs have no tools.
+            </p>
+          ) : null}
           {visible.map((tool) => (
             <div key={tool.id}>
               <div className="mb-2">

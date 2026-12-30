@@ -127,7 +127,7 @@ def allowed_for(user) -> Allowed:
 
 
 def select(user, keys: list[str] | None) -> None:
-    """Turn on exactly these catalogs; None turns everything on."""
+    """Turn on exactly these catalogs; an empty list leaves only core, None is everything."""
     if keys is None:
         CatalogSelection.objects.update_or_create(
             user=user, defaults={"keys": _EVERYTHING}
@@ -137,8 +137,6 @@ def select(user, keys: list[str] | None) -> None:
     unknown = [key for key in keys if key not in known]
     if unknown:
         raise CatalogError(f"Unknown catalog: {', '.join(unknown)}.")
-    if not keys:
-        raise CatalogError("Select at least one catalog, or choose Everything.")
     CatalogSelection.objects.update_or_create(
         user=user, defaults={"keys": list(dict.fromkeys(keys))}
     )
@@ -150,11 +148,6 @@ def delete_catalog(catalog: Catalog) -> None:
         key = str(catalog.pk)
         if keys and key in keys:
             keys.remove(key)
-            if not keys:
-                raise CatalogError(
-                    "This is the only catalog you have on. Turn on another one, "
-                    "or Everything, before deleting it."
-                )
             select(catalog.owner, keys)
         catalog.delete()
 

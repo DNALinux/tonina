@@ -111,8 +111,7 @@ export function CatalogsPanel() {
       : selected.includes(key)
         ? selected.filter((item) => item !== key)
         : [...selected, key];
-    // Turning off the last catalog goes back to everything.
-    select.mutate({ everything: next.length === 0, selected: next });
+    select.mutate({ everything: false, selected: next });
   };
 
   return (
@@ -279,6 +278,12 @@ export function CatalogsPanel() {
         <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
           Always on: {core.description.replace(/ Always on\.$/, "")}
         </p>
+        {!everything && selected.length === 0 ? (
+          <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
+            No catalog is on. The assistant has only what is always on, and no tools to
+            run analyses.
+          </p>
+        ) : null}
         {error ? (
           <p role="alert" className="mt-3 text-xs text-red-600 dark:text-red-400">
             {error}

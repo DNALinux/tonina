@@ -1,4 +1,4 @@
-catalog_revision: 2026.12.28-1
+catalog_revision: 2026.12.30-1
 tools:
 - slug: fastqc
   name: FastQC
@@ -10,7 +10,7 @@ tools:
     upstream_version: 0.13.0
     image: dnalinux/fastqc
     tag: 0.13.0
-    digest: sha256:f270602636b5845698c45a21ede72d52ce063a34b71fd81d884d8883e155a7c0
+    digest: sha256:db419edf29d2e53e109640c049f6cc8348d5876d1887fac37a716a79a9ebfe59
     adapter: fastqc
     support_status: available
     network: false

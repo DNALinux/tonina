@@ -50,9 +50,10 @@ simulated in the UI.
   untrusted data rather than reviewed tool inputs.
 
 ## Tools and execution
-- **Twelve tools integrated (41 versions):** FastQC, fastp, SPAdes, BWA
+- **Thirteen tools integrated (43 versions):** FastQC, fastp, SPAdes, BWA
   (index/mem), samtools (sort/index), Biopython, pyDOCK, Protein Figure, GEO
-  download, Seurat (six operations), SRA Toolkit (prefetch + paired/single
+  download, Seurat (six operations), Single-Cell RNA QC (`.h5`/`.h5ad` or 10x
+  matrix files), SRA Toolkit (prefetch + paired/single
   fasterq-dump), and via-align (alignment, superposition, folder search,
   all-vs-all). Other skills are not executable until a reviewed adapter and
   catalog entry exist.

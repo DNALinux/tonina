@@ -58,6 +58,7 @@ _SEURAT_SCRIPTS = {
     "seurat_cluster": "action_8_9_cluster.R",
     "seurat_annotate": "action_10_annotate.R",
 }
+_SCRNA_QC_ADAPTERS = {"scrna_qc_h5", "scrna_qc_mtx"}
 _SRA_ADAPTERS = {"sra_prefetch", "sra_fasterq_paired", "sra_fasterq_single"}
 _GEO_ADAPTER = "geo_download"
 _VIA_ADAPTERS = {
@@ -1058,6 +1059,31 @@ def _seurat_env(adapter: str, parameters: dict) -> dict[str, str]:
     raise AdapterError(f"No Seurat environment contract for adapter {adapter!r}.")
 
 
+def _scrna_qc_sample(adapter: str, parameters: dict, inputs: dict) -> str:
+    """Check the input file types and return the name used for the results."""
+    if adapter == "scrna_qc_h5":
+        counts = display_name(_one(inputs, "counts"))
+        if not counts.lower().endswith((".h5ad", ".h5")):
+            raise AdapterError("counts must be a .h5ad or 10x .h5 file.")
+        default = counts.rsplit(".", 1)[0]
+    else:
+        for slot, extension in (("features", "tsv"), ("barcodes", "tsv"), ("matrix", "mtx")):
+            name = display_name(_one(inputs, slot)).lower()
+            if not name.endswith((f".{extension}", f".{extension}.gz")):
+                raise AdapterError(f"{slot} must be a .{extension} or .{extension}.gz file.")
+        matrix = display_name(_one(inputs, "matrix"))
+        default = re.sub(r"[._-]?matrix$", "", re.sub(r"(?i)\.mtx(\.gz)?$", "", matrix))
+    sample = str(parameters.get("sample_name") or "").strip()
+    if not sample:
+        sample = re.sub(r"[^A-Za-z0-9._-]+", "_", default).lstrip("._-")[:100] or "sample"
+    if not _CONDITION_RE.fullmatch(sample):
+        raise AdapterError(
+            "sample_name may use letters, digits, '.', '_' and '-', and must start "
+            "with a letter or digit."
+        )
+    return sample
+
+
 # --- output computation ---------------------------------------------------
 
 
@@ -1451,6 +1477,19 @@ def compute_outputs(
         _via_kind_args(parameters)
         _via_hit_args(parameters, allow_exhaustive=False)
         return {"hits_tsv": [_result("via_align", "all_vs_all.tsv")]}
+
+    if adapter in _SCRNA_QC_ADAPTERS:
+        sample = _scrna_qc_sample(adapter, parameters, inputs)
+        folder = ("single_cell_rna_qc", sample)
+        return {
+            "filtered": [_result(*folder, f"{sample}_filtered.h5ad")],
+            "annotated": [_result(*folder, f"{sample}_with_qc.h5ad")],
+            "qc_plots": [
+                _result(*folder, "qc_metrics_before_filtering.png"),
+                _result(*folder, "qc_filtering_thresholds.png"),
+                _result(*folder, "qc_metrics_after_filtering.png"),
+            ],
+        }
 
     if adapter == "seurat_load_qc":
         manifest = _one(inputs, "manifest")
@@ -2173,6 +2212,28 @@ def build_command(
                 "--only-assembler",
             ]
         )
+
+    if adapter in _SCRNA_QC_ADAPTERS:
+        script = Path(__file__).parent / "scrna_qc_scripts" / "run_qc.py"
+        argv = ["/opt/scrna-qc/bin/python3", "-c", script.read_text(encoding="utf-8")]
+        if adapter == "scrna_qc_h5":
+            argv.extend(["--input", _container(_one(inputs, "counts"))])
+        else:
+            for slot in ("features", "barcodes", "matrix"):
+                argv.extend([f"--{slot}", _container(_one(inputs, slot))])
+        filtered = outputs["filtered"][0]
+        argv.extend(["--sample", _scrna_qc_sample(adapter, parameters, inputs)])
+        argv.extend(["--output-dir", _container(filtered.rsplit("/", 1)[0])])
+        for key, default in (
+            ("mad_counts", 5),
+            ("mad_genes", 5),
+            ("mad_mt", 3),
+            ("mt_threshold", 8),
+            ("min_cells", 20),
+            ("mt_pattern", "mt-,MT-"),
+        ):
+            argv.extend([f"--{key.replace('_', '-')}", str(parameters.get(key, default))])
+        return CommandSpec(argv)
 
     if adapter in _SEURAT_SCRIPTS:
         script_name = _SEURAT_SCRIPTS[adapter]
@@ -3617,6 +3678,20 @@ def validate_outputs(
                     readable,
                     "gzip stream readable." if readable else "Not a readable gzip file.",
                 )
+            elif adapter in _SCRNA_QC_ADAPTERS and rel.endswith(".h5ad"):
+                with open(host, "rb") as handle:
+                    is_hdf5 = handle.read(8) == b"\x89HDF\r\n\x1a\n"
+                add(
+                    f"{group}:{rel}:hdf5",
+                    is_hdf5,
+                    "HDF5 signature present." if is_hdf5 else "Not an HDF5 file.",
+                )
+            elif adapter in _SCRNA_QC_ADAPTERS and rel.endswith(".png"):
+                try:
+                    width, height = _png_dimensions(host)
+                    add(f"{group}:{rel}:png", True, f"{width}x{height} PNG.")
+                except ValueError as exc:
+                    add(f"{group}:{rel}:png", False, str(exc))
             elif adapter in _SEURAT_SCRIPTS and rel.endswith(".rds"):
                 with open(host, "rb") as handle:
                     magic = handle.read(6)

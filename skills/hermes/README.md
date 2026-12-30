@@ -6,7 +6,7 @@ Container commands use `podman` (Tonina runs rootless Podman). On a host without
 
 These skills follow the Hermes format (`metadata.hermes`), with the fuller `When to Use` / `Procedure` / `Pitfalls` / `Verification` structure. The OpenClaw variants (more concise, action-oriented) live under `skills/openclaw/`.
 
-There are 44 skills in this directory.
+There are 45 skills in this directory.
 
 ## Skills
 
@@ -38,6 +38,7 @@ There are 44 skills in this directory.
 - **`seurat_integrate_rpca`** — Select shared integration features, run per-sample PCA, and perform RPCA anchor integration (scRNA-seq workflow Actions 6-7); consumes the .rds outputs of seurat-normalize-hvg; integration itself is a user-confirmed decision ([SKILL.md](seurat_integrate_rpca/SKILL.md))
 - **`seurat_load_qc`** — Load 10x count matrices into Seurat, apply cell-level QC, and save per-condition QC'd .rds objects (scRNA-seq workflow Actions 1-3); manifest-driven, any files and any conditions; study parameters are confirmed with the user before running ([SKILL.md](seurat_load_qc/SKILL.md))
 - **`seurat_normalize_hvg`** — Normalize each QC'd sample (LogNormalize) and select highly variable genes per sample (VST), scRNA-seq workflow Actions 4-5; consumes the .rds outputs of seurat-load-qc ([SKILL.md](seurat_normalize_hvg/SKILL.md))
+- **`single_cell_rna_qc`** — Quality control of one scRNA-seq sample with scanpy: MAD-based outlier filtering, mitochondrial cutoff, before/after plots, and filtered `.h5ad` output ([SKILL.md](single_cell_rna_qc/SKILL.md))
 - **`spades`** — De novo genome assembly from short and long reads for bacteria, small eukaryotes, and metagenomes ([SKILL.md](spades/SKILL.md))
 - **`sra-toolkit`** — Download and convert NCBI SRA accessions to FASTQ/FASTA format ([SKILL.md](sra-toolkit/SKILL.md))
 - **`tabix`** — Index and query TAB-delimited genome position files for fast region retrieval ([SKILL.md](tabix/SKILL.md))

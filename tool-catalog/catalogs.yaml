@@ -17,7 +17,7 @@ core:
 catalogs:
 - slug: single-cell
   name: Single cell
-  description: Single-cell RNA-seq with Seurat, plus GEO/GSM and SRA downloads.
+  description: Single-cell RNA-seq with Seurat and scanpy QC, plus GEO/GSM and SRA downloads.
   skills:
   - seurat-load-qc
   - seurat-normalize-hvg
@@ -25,12 +25,14 @@ catalogs:
   - seurat-integrate-rpca
   - seurat-cluster
   - seurat-annotate
+  - single-cell-rna-qc
   - geo-gsm-download
   - sra-toolkit
   - gene_expression
   - pathway_network
   tools:
   - seurat
+  - single-cell-rna-qc
   - geo
   - sra-toolkit
 

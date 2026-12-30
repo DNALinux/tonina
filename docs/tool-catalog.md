@@ -7,8 +7,8 @@ agent guidance and are not executed directly. Seurat's R scripts are reviewed
 copies vendored in `backend/apps/runs/seurat_scripts/` and are executed as a
 catalog adapter, not as arbitrary skill code.
 
-Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.23-1`
-(12 tools, 41 runnable versions).
+Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.30-3`
+(13 tools, 43 runnable versions).
 
 ## Catalog contents
 
@@ -24,6 +24,7 @@ Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.23-1`
 | Protein Figure 1.0.0 | `render`, `highlight` | PDB/mmCIF structure; PyMOL selections | rendered PNG figure |
 | GEO | `download` | GSM accession | all `.gz` supplementary files |
 | Seurat | `load-qc`, `normalize-hvg`, `hvg-report`, `integrate-rpca`, `cluster`, `annotate` | 10x trio + manifest; chained `.rds` | QC/normalized/integrated/clustered/annotated `.rds`, tables, plots |
+| Single-Cell RNA QC 1.0.1 | `h5`, `10x-mtx` | `.h5ad` or 10x `.h5`; or 10x trio | filtered and annotated `.h5ad`, three QC plots |
 | SRA Toolkit 3.2.1 | `prefetch`, `fasterq-paired`, `fasterq-single` | accession; optional local `.sra` | `.sra` archive, uncompressed FASTQ |
 | via-align 0.3.1 | `align`, `superpose`, `search`, `all-vs-all` | PDB/mmCIF structures (plain or `.gz`) | alignment/hit TSV, superposed PDB |
 
@@ -206,6 +207,21 @@ four CPUs; raise these in `tools.yaml` for larger datasets.
   `assigned`/`evidence_score`/`flag`).
 - `.txt`: non-empty; `sessionInfo_*` must begin with `R version`.
 - `sessionInfo_*` and all object/plot/table outputs are registered as artifacts.
+
+## Single-Cell RNA QC operations
+
+Both versions use `dnalinux/single-cell-rna-qc:1.0.1` (`sha256:1ef3836b…`) and run
+offline, one sample per step. Outputs go to `results/single_cell_rna_qc/<sample>/`.
+The server runs a reviewed script, `backend/apps/runs/scrna_qc_scripts/run_qc.py`
+(a copy of the skill's), which calls the QC pipeline packaged in the image. The
+script also reads 10x matrix files and refuses raw matrices.
+
+- `Single-Cell RNA QC 1.0.1` (`h5`) — one `.h5ad` or filtered 10x `.h5` file.
+- `Single-Cell RNA QC 1.0.1 (10x matrix files)` (`10x-mtx`) — `features`, `barcodes`
+  and `matrix` files of one sample, such as those from the GEO download.
+
+Raw 10x matrices are refused, because empty droplets would set the limits.
+Validation checks the HDF5 signature of the `.h5ad` files and the PNG plots.
 
 ## SRA Toolkit operations
 

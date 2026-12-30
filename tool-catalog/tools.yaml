@@ -1,4 +1,4 @@
-catalog_revision: 2026.12.30-2
+catalog_revision: 2026.12.30-3
 tools:
 - slug: fastqc
   name: FastQC
@@ -1782,6 +1782,176 @@ tools:
     - name: session_info
       cardinality: one
       description: R session information for the run.
+- slug: single-cell-rna-qc
+  name: Single-Cell RNA QC
+  category: single-cell
+  description: Quality control of one scRNA-seq sample with scanpy (MAD outlier filtering,
+    plots, filtered .h5ad).
+  versions:
+  - version: 1.0.1-h5
+    display_name: Single-Cell RNA QC 1.0.1
+    upstream_version: 1.0.1
+    image: dnalinux/single-cell-rna-qc
+    tag: 1.0.1
+    digest: sha256:1ef3836be342d400bb16cdd6d0b05d1dbced565ee3ee62ebf1d8386c4aa4a696
+    adapter: scrna_qc_h5
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 8
+      cpu: 2
+      wall_time_seconds: 7200
+    smoke_command:
+    - /opt/scrna-qc/bin/python3
+    - -c
+    - import scanpy
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        sample_name:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+          description: Name of the results folder and files. Defaults to the input
+            file name.
+        mad_counts:
+          type: number
+          minimum: 0.5
+          maximum: 50
+          default: 5
+          description: Remove cells this many MADs from the median total counts.
+        mad_genes:
+          type: number
+          minimum: 0.5
+          maximum: 50
+          default: 5
+          description: Remove cells this many MADs from the median detected genes.
+        mad_mt:
+          type: number
+          minimum: 0.5
+          maximum: 50
+          default: 3
+          description: Remove cells this many MADs from the median mitochondrial percentage.
+        mt_threshold:
+          type: number
+          minimum: 0
+          maximum: 100
+          default: 8
+          description: Also remove cells above this mitochondrial percentage.
+        min_cells:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          default: 20
+          description: Remove genes detected in fewer cells than this.
+        mt_pattern:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*(?:,[A-Za-z0-9][A-Za-z0-9._-]*)*$
+          maxLength: 100
+          default: mt-,MT-
+          description: Comma-separated prefixes of mitochondrial genes, not a regular
+            expression.
+    slots:
+    - name: counts
+      required: true
+      cardinality: one
+      description: One sample with raw counts, as .h5ad or filtered 10x .h5.
+    output_groups:
+    - name: filtered
+      cardinality: one
+      description: Cells and genes that passed QC (.h5ad, raw counts).
+    - name: annotated
+      cardinality: one
+      description: All cells with QC metrics and the pass_qc flag (.h5ad).
+    - name: qc_plots
+      cardinality: many
+      description: Plots before filtering, with the limits, and after filtering.
+  - version: 1.0.1-10x-mtx
+    display_name: Single-Cell RNA QC 1.0.1 (10x matrix files)
+    upstream_version: 1.0.1
+    image: dnalinux/single-cell-rna-qc
+    tag: 1.0.1
+    digest: sha256:1ef3836be342d400bb16cdd6d0b05d1dbced565ee3ee62ebf1d8386c4aa4a696
+    adapter: scrna_qc_mtx
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 8
+      cpu: 2
+      wall_time_seconds: 7200
+    smoke_command:
+    - /opt/scrna-qc/bin/python3
+    - -c
+    - import scanpy
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        sample_name:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+          description: Name of the results folder and files. Defaults to the input
+            file name.
+        mad_counts:
+          type: number
+          minimum: 0.5
+          maximum: 50
+          default: 5
+          description: Remove cells this many MADs from the median total counts.
+        mad_genes:
+          type: number
+          minimum: 0.5
+          maximum: 50
+          default: 5
+          description: Remove cells this many MADs from the median detected genes.
+        mad_mt:
+          type: number
+          minimum: 0.5
+          maximum: 50
+          default: 3
+          description: Remove cells this many MADs from the median mitochondrial percentage.
+        mt_threshold:
+          type: number
+          minimum: 0
+          maximum: 100
+          default: 8
+          description: Also remove cells above this mitochondrial percentage.
+        min_cells:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          default: 20
+          description: Remove genes detected in fewer cells than this.
+        mt_pattern:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*(?:,[A-Za-z0-9][A-Za-z0-9._-]*)*$
+          maxLength: 100
+          default: mt-,MT-
+          description: Comma-separated prefixes of mitochondrial genes, not a regular
+            expression.
+    slots:
+    - name: features
+      required: true
+      cardinality: one
+      description: 10x features.tsv or genes.tsv file (plain or .gz).
+    - name: barcodes
+      required: true
+      cardinality: one
+      description: 10x barcodes.tsv file (plain or .gz).
+    - name: matrix
+      required: true
+      cardinality: one
+      description: Filtered 10x matrix.mtx file (plain or .gz).
+    output_groups:
+    - name: filtered
+      cardinality: one
+      description: Cells and genes that passed QC (.h5ad, raw counts).
+    - name: annotated
+      cardinality: one
+      description: All cells with QC metrics and the pass_qc flag (.h5ad).
+    - name: qc_plots
+      cardinality: many
+      description: Plots before filtering, with the limits, and after filtering.
 - slug: sra-toolkit
   name: SRA Toolkit
   category: data-acquisition

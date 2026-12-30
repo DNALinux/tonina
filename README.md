@@ -300,7 +300,7 @@ status and artifacts.
 
 ### Phase 3 (execution) summary
 
-The catalog now pins twelve tools (41 runnable versions): FastQC 0.12.1,
+The catalog now pins thirteen tools (43 runnable versions): FastQC 0.12.1,
 fastp 1.3.3, BWA 0.7.17 index/mem, samtools 1.20 sort/index, SPAdes 4.2.0,
 Biopython 1.88 (sequence statistics, format conversion, sequence metrics,
 translation, pairwise alignment, distance trees, tree reports, PDB/mmCIF
@@ -309,7 +309,7 @@ BLAST), pyDOCK 0.9.0 (blastermaster receptor preparation, ligand building,
 docking, pose scoring, and ZINC22 query), Protein Figure 1.0.0 (structure
 rendering and region highlighting), GEO sample download, six Seurat
 operations on 10x single-cell
-data, SRA Toolkit prefetch/paired/single fasterq-dump, and via-align pairwise
+data, single-cell RNA QC with scanpy, SRA Toolkit prefetch/paired/single fasterq-dump, and via-align pairwise
 alignment/superposition, folder search, and all-vs-all comparison. Plans are
 server-built and re-resolved at approval. The Runtime Service executes with
 rootless Podman, validates outputs (including `samtools quickcheck`,
@@ -366,8 +366,8 @@ Tonina runs wherever Hermes runs, making it ideal for both local development and
 
 ## Available Skills
 
-Tonina includes 44 skills for bioinformatics analysis. The links below point at the Hermes
-format; the OpenClaw variants live in `skills/openclaw/<skill-name>/SKILL.md` (21 of the 44
+Tonina includes 45 skills for bioinformatics analysis. The links below point at the Hermes
+format; the OpenClaw variants live in `skills/openclaw/<skill-name>/SKILL.md` (21 of the 45
 are available there — the scRNA-seq and GEO skills are Hermes-only, and Linux-only).
 
 ### Sequence Quality & Processing
@@ -454,6 +454,10 @@ All of the skills below run in the `dnalinux/science-api:1.4.0` container, which
 
 - **[Tabix](skills/hermes/tabix/SKILL.md)** — Fast indexing and querying of TAB-delimited genomic position files
 - **[bedGraph to bigWig](skills/hermes/bedgraphtobigwig/SKILL.md)** — Convert bedGraph coverage files to binary bigWig format for efficient visualization
+
+### Single-Cell RNA-seq (scanpy)
+
+- **[Single-Cell RNA QC](skills/hermes/single_cell_rna_qc/SKILL.md)** — Quality control of one sample with scanpy: MAD-based outlier filtering, before/after plots, and `.h5ad` output *(Linux only, Hermes only)*
 
 ### Single-Cell RNA-seq (Seurat)
 

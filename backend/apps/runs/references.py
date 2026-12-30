@@ -39,6 +39,8 @@ _ADAPTER_SKILLS = {
     "seurat_integrate_rpca": "seurat_integrate_rpca",
     "seurat_cluster": "seurat_cluster",
     "seurat_annotate": "seurat_annotate",
+    "scrna_qc_h5": "single_cell_rna_qc",
+    "scrna_qc_mtx": "single_cell_rna_qc",
     "sra_prefetch": "sra-toolkit",
     "sra_fasterq_paired": "sra-toolkit",
     "sra_fasterq_single": "sra-toolkit",

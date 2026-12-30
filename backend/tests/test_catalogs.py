@@ -50,6 +50,7 @@ def test_items_link_skills_to_their_tools(auth_client):
     data = auth_client.get(f"{URL}items/").data
     related = {item["name"]: item["tools"] for item in data["skills"]}
     assert related["seurat-load-qc"] == ["seurat"]
+    assert related["single-cell-rna-qc"] == ["single-cell-rna-qc"]
     assert related["bwa-mem"] == ["bwa"]
     assert related["literature_search"] == []
 
@@ -77,7 +78,12 @@ def test_selected_catalogs_combine_and_include_core(auth_client, user, other_use
         format="json",
     )
     assert response.status_code == 200
-    assert response.data["allowed_tools"] == ["geo", "seurat", "sra-toolkit"]
+    assert response.data["allowed_tools"] == [
+        "geo",
+        "seurat",
+        "single-cell-rna-qc",
+        "sra-toolkit",
+    ]
     allowed = services.allowed_for(user)
     assert {"seurat-cluster", "gatk", "literature_search"} <= allowed.skills
     assert "protein_figure" not in allowed.skills

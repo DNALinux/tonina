@@ -19,7 +19,7 @@ from pathlib import Path
 
 from django.conf import settings
 
-from services.podman import PodmanClient, PodmanError
+from services.podman import PodmanClient, PodmanError, ensure_image
 
 from .config import runtime_config
 
@@ -91,9 +91,7 @@ def ensure_pinned_image(client: PodmanClient | None = None) -> tuple[str, str]:
     """Pull if needed, verify architecture, and require the deployment pin."""
     client = client or PodmanClient()
     ref, digest = image_reference_for_run()
-    if not client.image_exists(ref):
-        client.pull(ref)
-    client.verify_architecture(ref)
+    ensure_image(client, ref)
     if digest not in client.resolve_digests(ref):
         raise SandboxError(
             "The resolved BioFigure image digest does not match "

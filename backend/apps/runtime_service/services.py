@@ -19,7 +19,7 @@ from apps.files.services import register_file
 from apps.runs import adapters
 from apps.runs.models import AnalysisRun, RunArtifact, RunStep
 from services.paths import resolve_workspace_path, workspace_root
-from services.podman import PodmanClient, PodmanError
+from services.podman import PodmanClient, PodmanError, ensure_image
 from services.storage import storage
 
 logger = logging.getLogger(__name__)
@@ -157,9 +157,7 @@ def process_step(step_id, client: PodmanClient | None = None) -> None:
     ref = step.tool_version.pinned_ref
 
     try:
-        if not client.image_exists(ref):
-            client.pull(ref)
-        client.verify_architecture(ref)
+        ensure_image(client, ref)
         resolved_digests = client.resolve_digests(ref)
         pinned = step.tool_version.image_digest
         if pinned:

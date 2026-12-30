@@ -20,6 +20,10 @@ class PodmanError(Exception):
     pass
 
 
+class ImageArchitectureError(PodmanError):
+    """The image on disk was built for another processor type."""
+
+
 @dataclass
 class ContainerResult:
     exit_code: int
@@ -77,6 +81,23 @@ def _apply_entrypoint(
     if same_program and argv[1:size] == entrypoint[1:]:
         return [], list(argv[size:])
     return ["--entrypoint", argv[0]], list(argv[1:])
+
+
+def ensure_image(client: "PodmanClient", ref: str) -> None:
+    """Have the image on disk in the version for this host, pulling if needed.
+
+    One digest covers every processor type, so a copy pulled for another one
+    (``--platform``) also matches it. Pulling again adds the right version and
+    leaves that copy in place.
+    """
+    if client.image_exists(ref):
+        try:
+            client.verify_architecture(ref)
+            return
+        except ImageArchitectureError:
+            pass
+    client.pull(ref)
+    client.verify_architecture(ref)
 
 
 @dataclass(frozen=True)
@@ -186,7 +207,7 @@ class PodmanClient:
         architecture = info.get("Architecture") or "unknown"
         host = _ARCH_MAP.get(platform.machine(), platform.machine())
         if architecture != host:
-            raise PodmanError(
+            raise ImageArchitectureError(
                 f"Image {ref} is {architecture}, host is {host}."
             )
         return architecture

@@ -5,7 +5,12 @@ import subprocess
 import pytest
 
 from services import podman
-from services.podman import PodmanClient, _apply_entrypoint
+from services.podman import (
+    ImageArchitectureError,
+    PodmanClient,
+    _apply_entrypoint,
+    ensure_image,
+)
 
 
 @pytest.mark.parametrize(
@@ -77,3 +82,39 @@ def test_run_container_reads_image_entrypoint(
     expected = [image if part == "IMAGE" else part for part in tail]
     assert commands[0][-len(expected) :] == expected
     assert ("--entrypoint" in commands[0]) == ("--entrypoint" in tail)
+
+
+class _Host(PodmanClient):
+    """An amd64 host with one image, or none."""
+
+    def __init__(self, on_disk, on_hub="amd64"):
+        super().__init__("podman")
+        self.on_disk, self.on_hub, self.pulls = on_disk, on_hub, 0
+
+    def image_exists(self, ref):
+        return self.on_disk is not None
+
+    def inspect_image(self, ref):
+        return {"Architecture": self.on_disk}
+
+    def pull(self, ref):
+        self.pulls += 1
+        self.on_disk = self.on_hub
+
+
+@pytest.mark.parametrize(
+    ("on_disk", "pulls"),
+    [("amd64", 0), (None, 1), ("arm64", 1)],
+    ids=["ready", "missing", "for another processor"],
+)
+def test_ensure_image_pulls_only_when_needed(monkeypatch, on_disk, pulls):
+    monkeypatch.setattr(podman.platform, "machine", lambda: "x86_64")
+    client = _Host(on_disk)
+    ensure_image(client, "tool@sha256:aa")
+    assert (client.on_disk, client.pulls) == ("amd64", pulls)
+
+
+def test_ensure_image_fails_when_the_hub_has_no_version_for_this_host(monkeypatch):
+    monkeypatch.setattr(podman.platform, "machine", lambda: "x86_64")
+    with pytest.raises(ImageArchitectureError):
+        ensure_image(_Host("arm64", on_hub="arm64"), "tool@sha256:aa")

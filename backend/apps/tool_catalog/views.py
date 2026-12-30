@@ -4,7 +4,7 @@ from rest_framework.views import APIView
 
 from apps.workspaces.services import workspace_for_user
 from services.paths import workspace_root
-from services.podman import PodmanClient, PodmanError
+from services.podman import PodmanClient, PodmanError, ensure_image
 
 from .models import ToolDefinition, ToolVersion
 from .serializers import ToolDefinitionSerializer, ToolVersionSerializer
@@ -72,9 +72,7 @@ class ToolValidateView(APIView):
         client = PodmanClient()
         ref = version.pinned_ref
         try:
-            if not client.image_exists(ref):
-                client.pull(ref)
-            client.verify_architecture(ref)
+            ensure_image(client, ref)
             exit_code, output = client.run_check(
                 image=ref,
                 argv=list(version.smoke_command),

@@ -7,6 +7,7 @@ from asgiref.sync import async_to_sync
 from channels.db import database_sync_to_async
 from django.conf import settings
 from django.db import transaction
+from django.db.models import F
 from django.http import Http404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -16,9 +17,14 @@ from apps.agent.models import AgentRun
 from apps.agent.skills import (
     auto_loaded_skill_prompt,
     better_match_that_is_off,
+    run_skill_prompt,
     skill_index_prompt,
 )
 from apps.catalogs.services import allowed_for, off_catalogs_prompt, turn_on_hint
+from apps.runs.models import AnalysisRun, RunStep
+from apps.runs.references import skill_for_step
+from apps.runs.report import run_report
+from apps.workspaces.services import replies_after_runs
 
 from .models import Conversation, Message
 
@@ -67,8 +73,8 @@ Rules:
   attempts.
 - `propose_analysis` never runs anything. `start_analysis` only reports approval
   and run state; it never bypasses explicit user approval.
-- Never claim a plan was approved or a tool ran unless `get_run_status` or
-  `get_artifacts` confirms it.
+- Never claim a plan was approved or a tool ran unless `get_run_status`,
+  `get_artifacts` or an automatic run report from Tonina confirms it.
 - Unsupported or not-yet-integrated tools must be described as unavailable, never
   simulated or approximated.
 - `list_tools` lists executable tools, not skills. The Available Tonina skills
@@ -78,6 +84,40 @@ Rules:
 - Label interpretation as interpretation. Exit code zero alone is not proof of success.
 - If a request is ambiguous or needs data you do not have, ask a concise question.
 - Use Markdown for structure and code blocks where they help."""
+
+
+RUN_REPLY_PROMPT = """## This turn: tell the user how a run went
+
+The user has not written a new request. A run they approved has ended, and the
+last message is Tonina's automatic report about it. Reply to the user about that
+run, in the language of the conversation.
+
+- Start with the outcome in one sentence.
+- Then say what matters in the results. Use only numbers that are in the report,
+  or in logs and files you read now. Copy them as they are; do not count or add
+  things up yourself.
+- Do not say why something was removed, or which filter removed it, unless the
+  report says so. Numbers logged after a filter describe what was kept, so they
+  do not show what was removed or that a limit had no effect.
+- Say what each result file is and what it is for. Group similar files, and leave
+  out technical ones such as session information unless they matter.
+- For a file you cannot open, say what it should contain and that you have not
+  opened it. Never describe how a plot looks.
+- Keep three things apart: what the report or log says, what a file should
+  contain, and your own interpretation.
+- End with the most useful next step, if there is one.
+- If the run failed, explain the likely cause from its error and log, and what to
+  change. Only if the plan itself needs a change, you may call `propose_analysis`
+  with a corrected one; the user still has to approve it. Never propose the same
+  plan again. A file that exists is not proof that its content is valid.
+- Only read and report. Do not download, write or delete files, make figures, or
+  propose a plan after a run that succeeded. The report usually has enough. If you
+  need more, use `get_run_logs`, `get_artifacts` or `read_text_file`.
+- Be brief."""
+
+# Marks the message that holds a run report. Its role is "system" because the
+# user did not write it.
+RUN_REPORT = "run_report"
 
 
 class ChatBusy(Exception):
@@ -91,7 +131,12 @@ def title_from_content(content: str) -> str:
     return first_line if len(first_line) <= 80 else first_line[:77] + "…"
 
 
-def system_prompt_for(conversation: Conversation, query: str | None = None) -> str:
+def system_prompt_for(
+    conversation: Conversation,
+    query: str | None = None,
+    report_run: AnalysisRun | None = None,
+) -> str:
+    """Build the system prompt for a request, or for the report of a run."""
     workspace = conversation.workspace
     allowed = allowed_for(workspace.owner)
     enabled_skills = settings.DNALINUX_ENABLED_SKILLS
@@ -116,7 +161,16 @@ def system_prompt_for(conversation: Conversation, query: str | None = None) -> s
         f"must NOT be sent workspace_id.\n"
         f"Enabled DNALinux skills: {skills}."
     )
-    auto_skill = auto_loaded_skill_prompt(query or "", allowed)
+    if replies_after_runs(workspace):
+        context += (
+            "\nWhen an approved run ends, Tonina sends you a report and you reply to "
+            "it in this chat, so do not ask the user to tell you when it finishes."
+        )
+    if report_run is not None:
+        query = ""  # the report is not a request, so it matches no skill
+        auto_skill = run_skill_prompt(_skill_of_run(report_run), allowed)
+    else:
+        auto_skill = auto_loaded_skill_prompt(query or "", allowed)
     if auto_skill:
         context = f"{context}\n\n{auto_skill}"
     if skills_section:
@@ -130,6 +184,8 @@ def system_prompt_for(conversation: Conversation, query: str | None = None) -> s
                 f"{context}\n\nThis request looks like a match for the skill "
                 f"{off_skill!r}. {turn_on_hint(workspace.owner, skill=off_skill)}"
             )
+    if report_run is not None:
+        context = f"{context}\n\n{RUN_REPLY_PROMPT}"
     instructions = str(
         (workspace.settings or {}).get("agent_instructions", "")
     ).strip()
@@ -138,18 +194,29 @@ def system_prompt_for(conversation: Conversation, query: str | None = None) -> s
     return f"{BASE_SYSTEM_PROMPT}\n\n{context}"
 
 
+def _skill_of_run(run: AnalysisRun) -> str | None:
+    """Folder of the skill for the step that failed, or else the last one."""
+    steps = list(run.steps.select_related("tool_version__tool").order_by("index"))
+    failed = [step for step in steps if step.status == RunStep.Status.FAILED]
+    return skill_for_step((failed or steps)[-1]) if steps else None
+
+
 def _history_sync(conversation_id, limit: int) -> list[dict]:
     queryset = (
         Message.objects.filter(
             conversation_id=conversation_id,
             status=Message.Status.COMPLETE,
-            role__in=[Message.Role.USER, Message.Role.ASSISTANT],
         )
         .order_by("-created_at")[:limit]
     )
     messages = list(reversed(queryset))
     return [
-        {"role": message.role, "content": message.content}
+        {
+            # Hermes answers the last message and adds "system" ones to the
+            # system prompt, so a run report is sent as a user message.
+            "role": "user" if message.role == Message.Role.SYSTEM else message.role,
+            "content": message.content,
+        }
         for message in messages
         if message.content.strip()
     ]
@@ -164,6 +231,7 @@ def serialize_message(message: Message) -> dict:
         "model": message.model,
         "usage": message.usage or {},
         "error": message.error,
+        "metadata": message.metadata or {},
         "created_at": message.created_at.isoformat(),
     }
 
@@ -173,12 +241,15 @@ def start_turn_sync(
     user_id,
     content: str | None = None,
     regenerate: bool = False,
+    report_run: AnalysisRun | None = None,
 ) -> dict:
     """Create the user/assistant messages and AgentRun in a short transaction.
 
-    No external call happens inside the transaction.
+    With ``report_run``, the turn answers the report of that run instead of a
+    message from the user. No external call happens inside the transaction.
     """
     now = timezone.now()
+    report = run_report(report_run) if report_run is not None else ""
     conversation = (
         Conversation.objects.select_related("workspace")
         .filter(pk=conversation_id)
@@ -205,24 +276,49 @@ def start_turn_sync(
         ).exists():
             raise ChatBusy("A response is already being generated for this conversation.")
 
-        if regenerate:
-            last_user = (
+        if report_run is not None:
+            claimed = AnalysisRun.objects.filter(
+                pk=report_run.pk, reply_status=AnalysisRun.Reply.PENDING
+            ).update(
+                reply_status=AnalysisRun.Reply.STARTED,
+                reply_attempts=F("reply_attempts") + 1,
+            )
+            if not claimed:
+                raise ChatBusy("The reply to this run was already started.")
+            user_message = Message.objects.create(
+                conversation=conversation,
+                role=Message.Role.SYSTEM,
+                content=report,
+                status=Message.Status.COMPLETE,
+                metadata={
+                    "kind": RUN_REPORT,
+                    "run_id": str(report_run.pk),
+                    "goal": report_run.plan.goal,
+                    "status": report_run.status,
+                },
+            )
+        elif regenerate:
+            # Answer again what the last answer was about: the user's message or
+            # the report of a run.
+            user_message = (
                 Message.objects.filter(
                     conversation=conversation,
-                    role=Message.Role.USER,
+                    role__in=[Message.Role.USER, Message.Role.SYSTEM],
                     status=Message.Status.COMPLETE,
                 )
                 .order_by("-created_at")
                 .first()
             )
-            if last_user is None:
+            if user_message is None:
                 raise ValidationError("There is no user message to regenerate.")
             Message.objects.filter(
                 conversation=conversation,
                 role=Message.Role.ASSISTANT,
-                created_at__gte=last_user.created_at,
+                created_at__gte=user_message.created_at,
             ).delete()
-            user_message = last_user
+            run_id = user_message.metadata.get("run_id")
+            if run_id:
+                report_run = AnalysisRun.objects.filter(pk=run_id).first()
         else:
             content = (content or "").strip()
             if not content:
@@ -247,6 +343,11 @@ def start_turn_sync(
             content="",
             status=Message.Status.STREAMING,
             model=settings.HERMES_CHAT_MODEL,
+            metadata=(
+                {"run_id": user_message.metadata["run_id"]}
+                if "run_id" in user_message.metadata
+                else {}
+            ),
         )
         run = AgentRun.objects.create(
             conversation=conversation,
@@ -264,7 +365,9 @@ def start_turn_sync(
         messages = [
             {
                 "role": "system",
-                "content": system_prompt_for(conversation, user_message.content),
+                "content": system_prompt_for(
+                    conversation, user_message.content, report_run
+                ),
             }
         ] + _history_sync(conversation.id, settings.DNALINUX_CHAT_HISTORY_LIMIT)
 
@@ -315,6 +418,12 @@ def finalize_turn_sync(
             run.error = error
             run.completed_at = now
             run.save(update_fields=["status", "usage", "error", "completed_at"])
+
+        run_id = message.metadata.get("run_id")
+        if run_id:
+            AnalysisRun.objects.filter(pk=run_id).update(
+                reply_status=AnalysisRun.Reply.DONE
+            )
 
         conversation = message.conversation
         conversation.updated_at = now

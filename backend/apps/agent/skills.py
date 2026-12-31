@@ -162,17 +162,34 @@ def auto_loaded_skill_prompt(query: str, allowed=None) -> str:
     This avoids relying on the model to call get_skill through Hermes' deferred
     tool bridge before following a skill (e.g. GEO/GSM downloads, Seurat load).
     """
-    matches = match_skills(query, allowed=allowed)
-    if not matches:
-        return ""
-    sections = [
+    return _skills_section(
+        match_skills(query, allowed=allowed),
         "## Auto-loaded Tonina skill guidance",
         "The user request matched the skill(s) below. Follow the In Tonina "
         "instructions in each skill directly using the available DNALinux MCP "
         "tools; do not fetch reCAPTCHA-protected web pages or ask the user for "
         "links the skill already defines.",
+    )
+
+
+def run_skill_prompt(directory: str | None, allowed=None) -> str:
+    """Include the skill of a tool that ran, to explain its results."""
+    items = [
+        item
+        for item in enabled_skill_catalog(allowed)
+        if Path(item["path"]).parent.name == directory
     ]
-    for item in matches:
+    return _skills_section(
+        items,
+        "## Skill of the tool that ran",
+        "Use it to explain what the result files are for and which step comes "
+        "next. It describes the tool in general, not this run.",
+    )
+
+
+def _skills_section(items: list[dict], title: str, intro: str) -> str:
+    sections = [title, intro]
+    for item in items:
         try:
             content = Path(item["path"]).read_text(encoding="utf-8")
         except OSError:

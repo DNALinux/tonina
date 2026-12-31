@@ -1,9 +1,11 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
-import { AlertTriangle, Copy, RotateCcw } from "lucide-react";
+import { AlertTriangle, Copy, PlayCircle, RotateCcw } from "lucide-react";
+import { Link } from "react-router-dom";
 import type { ChatMessage } from "../lib/types";
 import { formatDate } from "../lib/format";
+import { statusLabel } from "../lib/phase3";
 import { cn } from "../lib/cn";
 
 interface ChatMessageBubbleProps {
@@ -12,6 +14,27 @@ interface ChatMessageBubbleProps {
   streaming: boolean;
   onCopy: (content: string) => void;
   onRegenerate: () => void;
+}
+
+/** Stands in for the report of a run that Tonina sent to the assistant. */
+function RunReportLine({ message }: { message: ChatMessage }) {
+  const { run_id, goal, status } = message.metadata ?? {};
+  return (
+    <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+      <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+      <PlayCircle className="h-3.5 w-3.5 shrink-0" />
+      <span className="min-w-0 truncate" title={goal}>
+        Run {status ? statusLabel(status).toLowerCase() : "ended"}: {goal}
+      </span>
+      <Link
+        to={`/runs?run=${run_id}`}
+        className="shrink-0 font-medium text-emerald-600 underline dark:text-emerald-400"
+      >
+        View run
+      </Link>
+      <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+    </div>
+  );
 }
 
 export function ChatMessageBubble({
@@ -23,6 +46,8 @@ export function ChatMessageBubble({
 }: ChatMessageBubbleProps) {
   const isUser = message.role === "user";
   const isStreaming = message.status === "streaming";
+
+  if (message.role === "system") return <RunReportLine message={message} />;
 
   if (isUser) {
     return (

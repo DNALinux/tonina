@@ -54,6 +54,7 @@ export function ChatPanel({
   const [notice, setNotice] = useState<string | null>(null);
   const [toolNote, setToolNote] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const lastSentRef = useRef("");
 
   const inference = useQuery({
     queryKey: ["inference-status"],
@@ -164,6 +165,11 @@ export function ChatPanel({
           break;
         }
         case "error":
+          if (event.code === "chat_busy") {
+            // The assistant started to reply to a run at the same moment. The
+            // message was not saved, so give the text back.
+            setInput((current) => current || lastSentRef.current);
+          }
           setError(String(event.message ?? "Chat error."));
           setStreaming(false);
           setToolNote(null);
@@ -219,6 +225,7 @@ export function ChatPanel({
       created_at: new Date().toISOString(),
     };
     setMessages((previous) => [...previous, temporary]);
+    lastSentRef.current = content;
     setInput("");
     setError(null);
     setNotice(null);
@@ -236,6 +243,7 @@ export function ChatPanel({
 
   function regenerate() {
     if (!conversationId || streaming) return;
+    lastSentRef.current = "";
     setStreaming(true);
     setError(null);
     setToolNote(null);

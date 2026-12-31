@@ -14,6 +14,7 @@ def default_workspace_settings() -> dict:
         "cpu": 2,
         "wall_time_seconds": 3600,
         "agent_instructions": "",
+        "reply_after_runs": True,
     }
 
 

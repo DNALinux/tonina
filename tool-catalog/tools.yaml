@@ -1,4 +1,4 @@
-catalog_revision: 2026.12.30-3
+catalog_revision: 2026.12.31-1
 tools:
 - slug: fastqc
   name: FastQC
@@ -38,10 +38,10 @@ tools:
     output_groups:
     - name: qc_reports
       cardinality: many
-      description: HTML FastQC reports.
+      description: One web page per reads file with the FastQC quality plots.
     - name: qc_data
       cardinality: many
-      description: FastQC data archives.
+      description: One archive per reads file with the same FastQC results as text and images.
 - slug: fastp
   name: fastp
   category: trimming
@@ -100,10 +100,10 @@ tools:
       description: Trimmed reverse reads.
     - name: report
       cardinality: one
-      description: fastp JSON report.
+      description: fastp results as JSON, with read counts, quality and adapters before and after trimming.
     - name: html_report
       cardinality: one
-      description: fastp HTML report.
+      description: The same fastp results as a web page with plots.
 - slug: bwa
   name: BWA
   category: alignment
@@ -136,7 +136,7 @@ tools:
     output_groups:
     - name: bwa_index
       cardinality: many
-      description: Copied reference and BWA index files.
+      description: Copy of the reference with the index files that BWA needs to align reads to it.
   - version: 0.7.19-mem
     display_name: BWA 0.7.19 (mem)
     upstream_version: 0.7.19
@@ -187,7 +187,7 @@ tools:
     output_groups:
     - name: alignment_sam
       cardinality: one
-      description: SAM alignment written to results/align.
+      description: Reads aligned to the reference (SAM).
 - slug: samtools
   name: samtools
   category: alignment
@@ -226,7 +226,7 @@ tools:
     output_groups:
     - name: sorted_bam
       cardinality: one
-      description: Coordinate-sorted BAM.
+      description: Alignments sorted by position in the reference (BAM), as most later tools need.
   - version: 1.25-index
     display_name: samtools 1.25 (index)
     upstream_version: '1.25'
@@ -255,7 +255,7 @@ tools:
     output_groups:
     - name: bam_index
       cardinality: one
-      description: BAM index (.bai).
+      description: Index of the sorted BAM (.bai), so tools and viewers can jump to a region.
 - slug: spades
   name: SPAdes
   category: assembly
@@ -303,10 +303,10 @@ tools:
     output_groups:
     - name: contigs
       cardinality: one
-      description: Assembled contigs.
+      description: Assembled contigs (FASTA), continuous sequences built from overlapping reads.
     - name: scaffolds
       cardinality: one
-      description: Assembled scaffolds.
+      description: Contigs joined in order (FASTA), with N where the sequence between them is unknown.
 - slug: biopython
   name: Biopython
   category: sequence-analysis
@@ -967,7 +967,7 @@ tools:
         grids, and matching spheres).
     - name: visualization
       cardinality: many
-      description: Visualization files (dx maps and PDBs).
+      description: Energy maps (.dx) and structures (.pdb) of the binding site, to open in a molecular viewer.
   - version: 0.9.0-ligand-build
     display_name: pyDOCK 0.9.0 (ligand build)
     upstream_version: 0.9.0
@@ -1461,10 +1461,10 @@ tools:
     output_groups:
     - name: qc_objects
       cardinality: many
-      description: One QC'd Seurat .rds per manifest condition.
+      description: One Seurat object (.rds) per condition with the cells that passed QC and their QC metrics.
     - name: session_info
       cardinality: one
-      description: R session information for the run.
+      description: R and package versions used, to reproduce the run.
   - version: 1.0.0-normalize-hvg
     display_name: Seurat Normalize + HVG 1.0.0
     upstream_version: 1.0.0
@@ -1522,10 +1522,10 @@ tools:
     output_groups:
     - name: norm_objects
       cardinality: many
-      description: One normalized/HVG Seurat .rds per condition.
+      description: One Seurat object (.rds) per condition with log-normalized expression and its variable genes selected.
     - name: session_info
       cardinality: one
-      description: R session information for the run.
+      description: R and package versions used, to reproduce the run.
   - version: 1.0.0-hvg-report
     display_name: Seurat HVG Report 1.0.0
     upstream_version: 1.0.0
@@ -1569,16 +1569,16 @@ tools:
     output_groups:
     - name: hvg_tables
       cardinality: many
-      description: One ranked HVG table per condition.
+      description: One table per condition with its highly variable genes, ranked, and their statistics.
     - name: hvg_plots
       cardinality: many
-      description: Variable-feature plots, plain and labeled, per condition.
+      description: Plots of gene variability per condition, plain and with the top genes labeled.
     - name: membership
       cardinality: one
-      description: Cross-condition HVG membership matrix.
+      description: Table that shows in which conditions each highly variable gene was selected.
     - name: session_info
       cardinality: one
-      description: R session information for the run.
+      description: R and package versions used, to reproduce the run.
   - version: 1.0.0-integrate-rpca
     display_name: Seurat Integrate (RPCA) 1.0.0
     upstream_version: 1.0.0
@@ -1635,19 +1635,19 @@ tools:
     output_groups:
     - name: integration_features
       cardinality: one
-      description: Selected integration features.
+      description: List of the genes used to integrate the conditions.
     - name: elbow_plots
       cardinality: many
-      description: PCA elbow plot per condition.
+      description: One plot per condition of the variation in each principal component, used to choose how many to keep.
     - name: prepped_objects
       cardinality: many
-      description: Scaled/PCA Seurat .rds per condition.
+      description: One Seurat object (.rds) per condition, scaled and with PCA. An intermediate file for the integration.
     - name: integrated_object
       cardinality: one
-      description: RPCA-integrated Seurat object.
+      description: Seurat object (.rds) with all conditions integrated by RPCA. The input for clustering.
     - name: session_info
       cardinality: one
-      description: R session information for the run.
+      description: R and package versions used, to reproduce the run.
   - version: 1.0.0-cluster
     display_name: Seurat Cluster + t-SNE 1.0.0
     upstream_version: 1.0.0
@@ -1704,25 +1704,25 @@ tools:
     output_groups:
     - name: clustered_object
       cardinality: one
-      description: Clustered Seurat object with t-SNE.
+      description: Integrated Seurat object (.rds) with a cluster for each cell and t-SNE coordinates. The input for cell-type annotation.
     - name: elbow_plot
       cardinality: one
-      description: PCA elbow plot for the integrated object.
+      description: Plot of the variation in each principal component of the integrated data, used to choose how many to keep.
     - name: tsne_clusters
       cardinality: one
-      description: t-SNE colored by cluster.
+      description: t-SNE plot of the cells, colored by cluster.
     - name: tsne_condition
       cardinality: one
-      description: t-SNE colored by condition.
+      description: t-SNE plot of the cells, colored by condition, to see how well the conditions mix.
     - name: resolution_scan
       cardinality: one
-      description: Cluster count at each resolution.
+      description: Number of clusters at each resolution tried.
     - name: cluster_sizes
       cardinality: one
-      description: Final cluster sizes.
+      description: Number of cells in each final cluster.
     - name: session_info
       cardinality: one
-      description: R session information for the run.
+      description: R and package versions used, to reproduce the run.
   - version: 1.1.0-annotate
     display_name: Seurat Annotate 1.1.0
     upstream_version: 1.1.0
@@ -1772,16 +1772,16 @@ tools:
     output_groups:
     - name: annotated_object
       cardinality: one
-      description: Annotated Seurat object.
+      description: Clustered Seurat object (.rds) with a cell type assigned to each cluster.
     - name: celltype_evidence
       cardinality: one
-      description: Per-cluster marker evidence table.
+      description: Marker scores and assigned cell type of each cluster, with weak assignments flagged.
     - name: tsne_celltypes
       cardinality: one
-      description: t-SNE colored by assigned cell type.
+      description: t-SNE plot of the cells, colored by assigned cell type.
     - name: session_info
       cardinality: one
-      description: R session information for the run.
+      description: R and package versions used, to reproduce the run.
 - slug: single-cell-rna-qc
   name: Single-Cell RNA QC
   category: single-cell
@@ -1987,7 +1987,7 @@ tools:
     output_groups:
     - name: sra_archive
       cardinality: one
-      description: Downloaded .sra archive with its accession directory.
+      description: Downloaded .sra archive. fasterq-dump turns it into FASTQ reads.
   - version: 3.4.1-fasterq-paired
     display_name: SRA Toolkit fasterq-dump (paired) 3.4.1
     upstream_version: 3.4.1
@@ -2107,7 +2107,7 @@ tools:
     output_groups:
     - name: downloaded_files
       cardinality: many
-      description: All .gz supplementary files for the sample.
+      description: The supplementary files of the sample from GEO (.gz), often its count matrix with genes and barcodes.
 - slug: via-align
   name: via-align
   category: structural-alignment

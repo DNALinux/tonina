@@ -164,6 +164,10 @@ DNALINUX_CHAT_HISTORY_LIMIT = int(os.environ.get("DNALINUX_CHAT_HISTORY_LIMIT", 
 DNALINUX_CHAT_MAX_INPUT_CHARS = int(
     os.environ.get("DNALINUX_CHAT_MAX_INPUT_CHARS", 32000)
 )
+# How often the web process looks for ended runs the assistant should reply to.
+DNALINUX_RUN_REPLY_POLL_SECONDS = float(
+    os.environ.get("DNALINUX_RUN_REPLY_POLL_SECONDS", "2.0")
+)
 DNALINUX_TONINA_REVISION = os.environ.get("DNALINUX_TONINA_REVISION", "unknown")
 DNALINUX_PROMPT_REVISION = "phase2.v1"
 

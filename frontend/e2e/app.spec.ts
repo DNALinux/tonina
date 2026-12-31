@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
@@ -10,6 +11,7 @@ const ids = JSON.parse(
   workspace_id: string;
   conversation_id: string;
   plan_id: string;
+  reply_plan_id: string;
 };
 
 async function login(page: Page) {
@@ -66,7 +68,7 @@ test("tool catalog shows the pinned FastQC version and closes back to chat", asy
 }) => {
   await login(page);
   await page.goto("/tools");
-  await expect(page.getByText("FastQC 0.12.1")).toBeVisible();
+  await expect(page.getByText("FastQC 0.13.0")).toBeVisible();
   await expect(page.getByText("Available").first()).toBeVisible();
 
   await page.getByRole("link", { name: "Close tool catalog" }).click();
@@ -97,4 +99,37 @@ test("conversation selector opens from the top header", async ({ page }) => {
   await expect(page.getByText("E2E Chat").first()).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByPlaceholder("Search conversations")).toBeHidden();
+});
+
+test("the assistant replies in the chat when a run ends", async ({ page }) => {
+  await login(page);
+  await page.goto(`/plans?plan=${ids.reply_plan_id}`);
+  await page.getByRole("button", { name: /Approve and queue run/ }).click();
+  await expect(
+    page.getByText(/will reply in the chat when this run ends/),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Open chat" }).click();
+  await expect(page.getByRole("heading", { name: "E2E Runs" })).toBeVisible();
+  await expect(page.getByText("connected", { exact: true })).toBeVisible();
+
+  // The Runtime Service does not run here, so end the run in its place.
+  execFileSync("bash", ["e2e/finish_run.sh", ids.reply_plan_id]);
+
+  await expect(page.getByText("Run completed: E2E reply plan")).toBeVisible();
+  await expect(page.getByText("E2E reply", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View run" }).first()).toBeVisible();
+});
+
+test("the automatic reply can be turned off in Settings", async ({ page }) => {
+  await login(page);
+  const option = page.getByRole("checkbox", {
+    name: /The assistant replies in the chat/,
+  });
+  await page.goto("/settings");
+  await expect(option).toBeChecked();
+  await option.uncheck();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(option).not.toBeChecked();
 });

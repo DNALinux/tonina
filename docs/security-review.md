@@ -23,6 +23,17 @@ Runtime Service, MCP server, Hermes and Podman integration, deployment units).
 - Plan approval is backend-only; the agent and `start_analysis` cannot approve
   or start a run.
 
+**Automatic replies after a run**
+- When a run from a chat ends, the assistant answers a report about it without a
+  new message from the user. The report holds logs and file names, which can
+  contain text from the data, so it is marked as data and not instructions, and
+  the assistant is told to only read and report.
+- That is an instruction, not an enforced limit: in this turn the assistant has
+  the same tools as in any other, including writing and downloading workspace
+  files. It still cannot approve or start a run.
+- The report has no host paths. Each run gets one reply, and a corrected plan
+  that it proposes needs the user's approval, so replies cannot start a loop.
+
 **Plans and server-owned fields**
 - Plans are built from the allowlist (`goal`, step id, `tool_version_id`,
   `parameters`, `inputs`); images, digests, output paths, display names, slot

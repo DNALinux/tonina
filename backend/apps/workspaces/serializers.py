@@ -12,6 +12,7 @@ class WorkspaceSettingsSerializer(serializers.Serializer):
     agent_instructions = serializers.CharField(
         required=False, allow_blank=True, max_length=20000
     )
+    reply_after_runs = serializers.BooleanField(required=False)
 
 
 class WorkspaceSerializer(serializers.ModelSerializer):

@@ -33,6 +33,7 @@ export function SettingsPage() {
   const [cpu, setCpu] = useState("2");
   const [wallTime, setWallTime] = useState("3600");
   const [instructions, setInstructions] = useState("");
+  const [replyAfterRuns, setReplyAfterRuns] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -60,9 +61,14 @@ export function SettingsPage() {
     setCpu(String(current.settings.cpu));
     setWallTime(String(current.settings.wall_time_seconds));
     setInstructions(current.settings.agent_instructions ?? "");
+    setReplyAfterRuns(current.settings.reply_after_runs ?? true);
+  }, [current]);
+
+  // Saving reloads the workspace, so do not clear its result on every change.
+  useEffect(() => {
     setSaved(false);
     setFormError(null);
-  }, [current]);
+  }, [current?.id]);
 
   useEffect(() => {
     if (!modelOptions.data) return;
@@ -157,6 +163,7 @@ export function SettingsPage() {
         cpu: cpus,
         wall_time_seconds: Math.round(wall),
         agent_instructions: instructions,
+        reply_after_runs: replyAfterRuns,
       });
     },
     onSuccess: async () => {
@@ -503,6 +510,28 @@ export function SettingsPage() {
                 className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 placeholder="e.g. Prefer conservative assembly parameters and always report tool versions."
               />
+            </section>
+
+            <section className="rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+              <h2 className="mb-1 text-sm font-semibold">When a run ends</h2>
+              <label className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={replyAfterRuns}
+                  onChange={(event) => setReplyAfterRuns(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-emerald-600"
+                />
+                <span className="text-xs">
+                  <span className="block font-medium">
+                    The assistant replies in the chat
+                  </span>
+                  <span className="text-slate-500 dark:text-slate-400">
+                    It says how the run went and what each result file is for. This
+                    applies to plans that came from a chat and uses the assistant model
+                    once per run.
+                  </span>
+                </span>
+              </label>
             </section>
 
             {formError ? (

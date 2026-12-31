@@ -46,6 +46,8 @@ tools, and production systemd/nginx/install/backup packaging.
 - Tool images are pinned to catalog digests and verified before every run.
   Execution failure and output-validation failure are distinct; exit code zero
   alone is never success. A failed/interrupted run is never rerun automatically.
+- When a run from a chat ends, the assistant replies there with how it went and
+  what each result file is for. Settings → General turns this off per workspace.
 
 ### Stack
 

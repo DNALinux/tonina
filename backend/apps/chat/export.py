@@ -144,6 +144,12 @@ def _encode_result_image(workspace, path: str) -> str | None:
         return None
 
 
+def _run_report_line(message: Message) -> str:
+    """One line in place of the report the assistant received about a run."""
+    outcome = str(message.metadata.get("status", "")).replace("_", " ")
+    return f"Run {outcome or 'ended'}: {message.metadata.get('goal', '')}"
+
+
 def build_conversation_export(conversation) -> dict:
     """Collect everything the PDF needs for one conversation."""
     from apps.runs.adapters import step_command
@@ -151,15 +157,17 @@ def build_conversation_export(conversation) -> dict:
     from apps.runs.references import references_for_steps
 
     messages = list(
-        conversation.messages.filter(
-            role__in=[Message.Role.USER, Message.Role.ASSISTANT]
-        ).order_by("created_at", "id")
+        conversation.messages.order_by("created_at", "id")
     )
     exported_messages = [
         {
             "id": str(message.id),
             "role": message.role,
-            "content": message.content,
+            "content": (
+                _run_report_line(message)
+                if message.role == Message.Role.SYSTEM
+                else message.content
+            ),
             "status": message.status,
             "status_label": _STATUS_LABELS.get(message.status, message.status),
             "model": message.model,
@@ -755,6 +763,16 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
             )
             story.append(Spacer(1, 3))
             story.append(prompt_box)
+            story.append(Spacer(1, 6))
+        elif message["role"] == Message.Role.SYSTEM:
+            story.append(
+                Paragraph(
+                    _escape(
+                        f"{message['content']} · {_format_dt(message['created_at'])}"
+                    ),
+                    styles["Label"],
+                )
+            )
             story.append(Spacer(1, 6))
         else:
             meta = (

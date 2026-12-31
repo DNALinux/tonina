@@ -66,6 +66,14 @@ class AnalysisRun(models.Model):
         CANCELLED = "cancelled", "Cancelled"
         INTERRUPTED = "interrupted", "Interrupted"
 
+    class Reply(models.TextChoices):
+        """The assistant's automatic reply in the chat the plan came from."""
+
+        NONE = "", "Not needed"
+        PENDING = "pending", "Waiting for the run to finish"
+        STARTED = "started", "Being written"
+        DONE = "done", "Done"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     plan = models.ForeignKey(
         AnalysisPlan, on_delete=models.CASCADE, related_name="runs"
@@ -87,6 +95,10 @@ class AnalysisRun(models.Model):
     started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     provenance = models.JSONField(default=dict, blank=True)
+    reply_status = models.CharField(
+        max_length=8, choices=Reply.choices, blank=True, default=Reply.NONE
+    )
+    reply_attempts = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

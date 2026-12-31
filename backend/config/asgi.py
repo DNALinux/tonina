@@ -12,6 +12,7 @@ from channels.routing import ProtocolTypeRouter, URLRouter  # noqa: E402
 from channels.security.websocket import OriginValidator  # noqa: E402
 from django.conf import settings  # noqa: E402
 
+from apps.chat import run_replies  # noqa: E402
 from apps.chat.routing import websocket_urlpatterns as chat_websocket_urls  # noqa: E402
 from apps.events.routing import websocket_urlpatterns as event_websocket_urls  # noqa: E402
 
@@ -29,7 +30,7 @@ def _allowed_ws_origins() -> list[str]:
     return sorted(origins)
 
 
-application = ProtocolTypeRouter(
+_router = ProtocolTypeRouter(
     {
         "http": django_asgi_application,
         "websocket": OriginValidator(
@@ -38,3 +39,8 @@ application = ProtocolTypeRouter(
         ),
     }
 )
+
+
+async def application(scope, receive, send):
+    run_replies.ensure_watching()
+    await _router(scope, receive, send)

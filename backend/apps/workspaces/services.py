@@ -10,6 +10,11 @@ def workspace_for_user(user, workspace_id) -> Workspace:
     return get_object_or_404(Workspace, pk=workspace_id, owner=user)
 
 
+def replies_after_runs(workspace: Workspace) -> bool:
+    """Whether the assistant replies in the chat when a run ends. On by default."""
+    return bool((workspace.settings or {}).get("reply_after_runs", True))
+
+
 def create_workspace(owner, name: str, settings_data: dict | None = None, make_default=False):
     with transaction.atomic():
         is_first = not Workspace.objects.filter(owner=owner).exists()

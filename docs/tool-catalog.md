@@ -7,7 +7,7 @@ agent guidance and are not executed directly. Seurat's R scripts are reviewed
 copies vendored in `backend/apps/runs/seurat_scripts/` and are executed as a
 catalog adapter, not as arbitrary skill code.
 
-Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.30-3`
+Current fixture: `tool-catalog/tools.yaml`, revision `2026.12.31-1`
 (13 tools, 43 runnable versions).
 
 ## Catalog contents

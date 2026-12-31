@@ -173,6 +173,9 @@ export function PlansPage() {
   }, [current?.id]);
 
   useEffect(() => {
+    // The cached list from an earlier visit may lack the newest plan, so wait for
+    // a fresh one before choosing the default.
+    if (!plans.isFetchedAfterMount) return;
     const items = plans.data ?? [];
     if (items.length === 0) {
       if (selectedId !== null) setSelectedId(null);
@@ -187,7 +190,7 @@ export function PlansPage() {
     }
     if (!preferred) preferred = items[0].id;
     if (preferred !== selectedId) setSelectedId(preferred);
-  }, [plans.data, selectedId, requestedPlan]);
+  }, [plans.data, plans.isFetchedAfterMount, selectedId, requestedPlan]);
 
   const selected = (plans.data ?? []).find((plan) => plan.id === selectedId) ?? null;
 

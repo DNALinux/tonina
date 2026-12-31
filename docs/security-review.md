@@ -105,8 +105,13 @@ Runtime Service, MCP server, Hermes and Podman integration, deployment units).
   behind the proxy.
 - nginx: SPA/static serving, TLS-ready proxy config, WebSocket upgrade,
   `server_tokens off`, CSP, `Permissions-Policy`, upload-size cap.
-- systemd: non-root service user, `NoNewPrivileges`, `PrivateTmp`, restart
-  policies; the Runtime Service is a separate process.
+- systemd: non-root service user, `PrivateTmp`, restart policies; the Runtime
+  Service is a separate process. The web service also sets `NoNewPrivileges`.
+  The runtime and figures services do not: rootless Podman needs the setuid
+  `newuidmap`/`newgidmap` helpers to create its user namespace. If either
+  service were compromised, it could run setuid programs such as `sudo`, so the
+  service user should not have sudo rights where that can be avoided. Tool and
+  figure containers still run with `no-new-privileges`.
 
 **Supply chain / dependencies**
 - Tool images are digest-pinned. `pip-audit -r backend/requirements.txt` reports

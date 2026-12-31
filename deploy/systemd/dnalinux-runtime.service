@@ -11,12 +11,15 @@ WorkingDirectory=__DNALINUX_ROOT__/backend
 Environment=DJANGO_SETTINGS_MODULE=config.settings
 Environment=PYTHONUNBUFFERED=1
 EnvironmentFile=__DNALINUX_ROOT__/.env
+# Create the namespace at startup so the web service can join it.
+ExecStartPre=-/usr/bin/podman unshare true
 ExecStart=__DNALINUX_ROOT__/.venv/bin/python manage.py run_runtime
 Restart=always
 RestartSec=5
 TimeoutStopSec=120
 KillSignal=SIGTERM
-NoNewPrivileges=true
+# No NoNewPrivileges here: rootless Podman needs the setuid newuidmap/newgidmap
+# helpers to create its user namespace, for example after a reboot.
 PrivateTmp=true
 
 [Install]

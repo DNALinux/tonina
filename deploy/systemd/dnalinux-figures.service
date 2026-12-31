@@ -16,7 +16,8 @@ Restart=on-failure
 RestartSec=5
 TimeoutStopSec=120
 KillSignal=SIGTERM
-NoNewPrivileges=true
+# No NoNewPrivileges here: rootless Podman needs the setuid newuidmap/newgidmap
+# helpers to create its user namespace, for example after a reboot.
 PrivateTmp=true
 
 [Install]

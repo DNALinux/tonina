@@ -1,7 +1,7 @@
 ---
 name: biopython
 description: Comprehensive Python toolkit for molecular biology - sequence manipulation, file parsing, BLAST, phylogenetics, and structural bioinformatics
-version: 1.4.0
+version: 1.4.1
 platforms: [macos, linux]
 metadata:
   hermes:
@@ -41,6 +41,9 @@ or ask the user to. Use `propose_analysis` with one of these Biopython tools.
 - Inputs are workspace files: find them with `list_files`. Save sequences that
   the user pastes with `write_text_file`, and get public files with
   `download_url`.
+- To get a structure from its PDB ID, such as 4HHB, use `download_url` with
+  `https://files.rcsb.org/download/4HHB.cif`. Very large structures have no
+  `.pdb` file, so prefer `.cif`.
 - The last three tools need a contact email for NCBI. Ask the user for it; never
   make one up.
 - These tools do not cover all of Biopython. Look in `list_tools` for another

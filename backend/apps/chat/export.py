@@ -1,7 +1,7 @@
 """Conversation export: structured export data and PDF rendering.
 
-The export data model is format-agnostic so additional exporters (Markdown,
-HTML, JSON, ...) can be registered later without changing collection logic.
+The export data does not depend on the format. The Markdown exporter, in
+export_markdown.py, uses the same data.
 """
 from __future__ import annotations
 
@@ -164,8 +164,8 @@ def _run_report_line(message: Message) -> str:
     return f"Run {outcome or 'ended'}: {message.metadata.get('goal', '')}"
 
 
-def build_conversation_export(conversation) -> dict:
-    """Collect everything the PDF needs for one conversation."""
+def build_conversation_export(conversation, *, images: bool = True) -> dict:
+    """Collect everything an export needs for one conversation."""
     from apps.runs.adapters import step_command
     from apps.runs.models import AnalysisPlan
     from apps.runs.references import references_for_steps
@@ -268,7 +268,11 @@ def build_conversation_export(conversation) -> dict:
                         "goal": plan.goal,
                         "run_id": str(run.id),
                         "run_short_id": str(run.id)[:8],
-                        "image_base64": _encode_result_image(workspace, artifact.path),
+                        "image_base64": (
+                            _encode_result_image(workspace, artifact.path)
+                            if images
+                            else None
+                        ),
                     }
                 )
             run_reference_numbers: list[int] = []
@@ -361,7 +365,9 @@ def build_conversation_export(conversation) -> dict:
                             run.revision.image_tag,
                             run.image_digest or run.revision.image_digest,
                         ),
-                        "image_base64": _encode_result_image(workspace, path),
+                        "image_base64": (
+                            _encode_result_image(workspace, path) if images else None
+                        ),
                     }
                 )
 
@@ -1255,10 +1261,12 @@ def render_pdf(data: dict, *, compress: bool = True, short: bool = False) -> byt
     return buffer.getvalue()
 
 
-def export_filename(conversation, *, short: bool = False) -> str:
+def export_filename(
+    conversation, *, short: bool = False, extension: str = "pdf"
+) -> str:
     """Name the file after the workspace; the ID tells its conversations apart."""
     slug = slugify(conversation.workspace.name)[:80].strip("-") or "conversation"
-    return f"{slug}-{str(conversation.id)[:8]}{'-short' if short else ''}.pdf"
+    return f"{slug}-{str(conversation.id)[:8]}{'-short' if short else ''}.{extension}"
 
 
 def export_conversation_pdf(

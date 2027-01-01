@@ -9,6 +9,7 @@ from apps.chat.export import (
     build_conversation_export,
     render_pdf,
 )
+from apps.chat.export_markdown import _answer, _code, _line, _quote, render_markdown
 from apps.chat.models import Message
 from apps.files.models import WorkspaceFile
 from apps.runs.models import AnalysisPlan, AnalysisRun, RunArtifact, RunStep
@@ -586,3 +587,83 @@ def test_export_draws_bold_text_and_code_as_written(conversation, workspace):
     assert "Bold" in fonts["bold"] and "Bold" not in fonts["text"]
     pdf = render_pdf(build_conversation_export(conversation), compress=False)
     assert b"if a < b && c > d:" in pdf
+
+
+def test_markdown_export_has_the_same_content_as_the_full_pdf(
+    auth_client, conversation, workspace, user
+):
+    answer = "## Contacts\n\n| Residue | Å |\n|---|---:|\n| **HIS 87** | 2.14 |"
+    for role, content in (
+        (Message.Role.USER, "Residues near HEM?\nIn sample_1"),
+        (Message.Role.ASSISTANT, answer),
+    ):
+        Message.objects.create(conversation=conversation, role=role, content=content)
+    _seed_result(conversation, workspace, user)
+    _add_script(conversation)
+
+    response = auth_client.get(
+        export_url(workspace, conversation), {"export_format": "markdown"}
+    )
+    assert response.status_code == 200
+    assert response["Content-Type"] == "text/markdown; charset=utf-8"
+    expected = f'filename="test-workspace-{str(conversation.id)[:8]}.md"'
+    assert expected in response["Content-Disposition"]
+    text = response.content.decode("utf-8")
+    for part in (
+        "# Test Workspace\n",
+        "> Residues near HEM?  \n> In sample_1\n",
+        f"\n\n{answer}\n\n",
+        "### Result 1: QC the RNA-seq reads\n",
+        "Container: `docker.io/biocontainers/fastqc:0.13.0 (sha256:",
+        "\nline199 = 199 < 7 and ",
+        "contacts '' /workspace/data/a.pdb\n```\n",
+        "- `results/fastqc/report.html` · report",
+        "**\\[1] DNALinux Tonina**",
+    ):
+        assert part in text
+    assert "Tonina script" not in text
+    assert "Result graphics" not in text
+
+
+def test_markdown_export_lists_figures_by_path(conversation, workspace, user):
+    _seed_result(conversation, workspace, user)
+    RunArtifact.objects.update(path="results/plot_1.png", format="png")
+    data = build_conversation_export(conversation, images=False)
+    assert [item["image_base64"] for item in data["graphics"]] == [None]
+    assert "\n`/workspace/results/plot_1.png` · report · png" in render_markdown(data)
+
+
+def test_markdown_export_of_an_empty_conversation(auth_client, conversation, workspace):
+    response = auth_client.get(
+        export_url(workspace, conversation), {"export_format": "markdown"}
+    )
+    assert response.status_code == 200
+    assert "This conversation has no messages yet." in response.content.decode("utf-8")
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("HLA-A*02:01 in sample_1", r"HLA-A\*02:01 in sample_1"),
+        ("_a_ <b> [x](y) `c` ~d~", r"\_a\_ \<b> \[x](y) \`c\` \~d\~"),
+        ("# title", r"\# title"),
+        ("1. item", r"1\. item"),
+        ("2027.01.01-2", "2027.01.01-2"),
+        ("R&D &lt;", r"R&D \&lt;"),
+        ("see https://x.org/a_b*c_ *d", r"see https://x.org/a_b*c_ \*d"),
+        ("two\nlines", "two lines"),
+    ],
+)
+def test_markdown_export_escapes_plain_text(text, expected):
+    assert _line(text) == expected
+
+
+def test_markdown_export_keeps_code_in_one_piece():
+    assert _code("a`b") == "`` a`b ``"
+    # Indentation survives only as code; the marks are longer than those inside.
+    assert _quote("def f():\n    return '```'") == (
+        "````text\ndef f():\n    return '```'\n````"
+    )
+    # An answer that was stopped inside a code block must not swallow the rest.
+    assert _answer("text\n```python\nx = 1") == "text\n```python\nx = 1\n```"
+    assert _answer("```\nx\n```") == "```\nx\n```"

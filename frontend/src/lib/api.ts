@@ -276,7 +276,9 @@ export const api = {
     const match = disposition.match(/filename="?([^";]+)"?/i);
     return {
       blob,
-      filename: match?.[1] ?? "conversation.pdf",
+      filename:
+        match?.[1] ??
+        `conversation.${exportFormat === "markdown" ? "md" : "pdf"}`,
     };
   },
 

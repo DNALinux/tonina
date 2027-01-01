@@ -31,6 +31,7 @@ describe("ExportMenu", () => {
   it.each([
     ["PDF (full)", "pdf"],
     ["PDF (short)", "pdf-short"],
+    ["Markdown", "markdown"],
   ])("lists %s and downloads the exported file", async (label, format) => {
     const createObjectURL = vi.fn(() => "blob:export");
     const revokeObjectURL = vi.fn();
@@ -55,7 +56,7 @@ describe("ExportMenu", () => {
     const user = userEvent.setup();
     renderMenu();
     await user.click(screen.getByRole("button", { name: "Export conversation" }));
-    expect(screen.getAllByRole("menuitem")).toHaveLength(2);
+    expect(screen.getAllByRole("menuitem")).toHaveLength(3);
     await user.click(screen.getByText(label));
 
     await waitFor(() => {

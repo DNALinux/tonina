@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, Download, FileText } from "lucide-react";
+import { ChevronDown, Download, FileCode, FileText } from "lucide-react";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
 import { cn } from "../lib/cn";
@@ -18,6 +18,12 @@ const EXPORT_FORMATS = [
     label: "PDF (short)",
     description: "The same, without those scripts",
     icon: FileText,
+  },
+  {
+    id: "markdown",
+    label: "Markdown",
+    description: "Text file, with figures listed by path",
+    icon: FileCode,
   },
 ] as const;
 

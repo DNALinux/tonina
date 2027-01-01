@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 from apps.workspaces.services import workspace_for_user
 
 from .export import export_conversation_pdf
+from .export_markdown import export_conversation_markdown
 from .models import Conversation, Message
 from .serializers import (
     ConversationCreateSerializer,
@@ -115,11 +116,15 @@ class ConversationMessagesView(APIView):
 
 
 class ConversationExportView(APIView):
-    """Export one conversation as a PDF, in full or without the tools' scripts."""
+    """Export one conversation as Markdown or PDF.
+
+    The short PDF leaves out the scripts of the tools.
+    """
 
     EXPORTERS = {
         "pdf": export_conversation_pdf,
         "pdf-short": partial(export_conversation_pdf, short=True),
+        "markdown": export_conversation_markdown,
     }
 
     def get(self, request, workspace_id, conversation_id):

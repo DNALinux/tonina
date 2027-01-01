@@ -69,6 +69,9 @@ outputs are written under `results/biopython/`.
   of them. It detects Newick, NEXUS, or phyloXML, compares the taxa that both
   trees have, lists the others, and ignores branch lengths. `rooted` also
   compares where the root is.
+- Both tree tools accept `.nwk`, `.newick`, `.tre`, `.tree`, `.treefile`, `.dnd`,
+  `.nex`, `.nexus`, and `.xml`. Tree report reads the file as its `format`
+  option says (Newick by default), whatever the extension.
 - `Biopython 1.89 (structure report)` — parses PDB/mmCIF structures and reports
   models, chain/residue/atom counts, and optionally the CA–CA distance between
   two residue numbers on one chain.

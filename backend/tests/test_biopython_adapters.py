@@ -43,6 +43,9 @@ def test_biopython_catalog_exposes_all_operations():
         "1.89-tree-report": ("biopython_tree_report", False),
         "1.89-protein-properties": ("biopython_protein_properties", False),
         "1.89-tree-compare": ("biopython_tree_compare", False),
+        "1.89-consensus-tree": ("biopython_consensus_tree", False),
+        "1.89-codon-usage": ("biopython_codon_usage", False),
+        "1.89-contacts": ("biopython_contacts", False),
         "1.89-pdb": ("biopython_pdb", False),
         "1.89-restriction": ("biopython_restriction", False),
         "1.89-motifs": ("biopython_motifs", False),
@@ -309,6 +312,108 @@ def test_tree_tools_accept_common_tree_extensions(workspace, user, extension):
     }
 
 
+def test_consensus_tree_plan_and_command(workspace, user):
+    first = {"file_id": str(_f(workspace, "data/boot.tre", b"((a,b),(c,d));\n").id)}
+    second = {"file_id": str(_f(workspace, "data/more.nwk", b"((a,b),(c,d));\n").id)}
+    step = _build(workspace, user, "1.89-consensus-tree", {"trees": [first]})["steps"][0]
+    assert step["outputs"] == {
+        "tree_newick": ["results/biopython/boot_consensus.nwk"],
+        "tree_ascii": ["results/biopython/boot_consensus.txt"],
+        "report": ["results/biopython/boot_consensus.json"],
+    }
+    step = _build(
+        workspace,
+        user,
+        "1.89-consensus-tree",
+        {"trees": [first, second]},
+        {"min_support_percent": 70, "rooted": True},
+    )["steps"][0]
+    command = adapters.build_command(
+        "biopython_consensus_tree",
+        step["parameters"],
+        step["input_paths"],
+        step["outputs"],
+    )
+    assert command.argv[3:] == [
+        "consensus_tree",
+        "1",
+        "70",
+        "/workspace/results/biopython/boot_and_1_more_consensus.nwk",
+        "/workspace/results/biopython/boot_and_1_more_consensus.txt",
+        "/workspace/results/biopython/boot_and_1_more_consensus.json",
+        "/workspace/data/boot.tre",
+        "/workspace/data/more.nwk",
+    ]
+    # Groups in less than half of the trees could contradict each other.
+    with pytest.raises(PlanValidationError) as exc:
+        _build(
+            workspace,
+            user,
+            "1.89-consensus-tree",
+            {"trees": [first]},
+            {"min_support_percent": 30},
+        )
+    assert "invalid_parameter" in {error["code"] for error in exc.value.errors}
+
+
+def test_codon_usage_plan_and_command(workspace, user):
+    genes = _f(workspace, "data/genes.ffn", b">g\nATGTAA\n")
+    step = _build(
+        workspace,
+        user,
+        "1.89-codon-usage",
+        {"sequences": [{"file_id": str(genes.id)}]},
+        {"table": 11},
+    )["steps"][0]
+    command = adapters.build_command(
+        "biopython_codon_usage",
+        step["parameters"],
+        step["input_paths"],
+        step["outputs"],
+    )
+    assert command.argv[3:] == [
+        "codon_usage",
+        "11",
+        "/workspace/results/biopython/codon_usage.json",
+        "/workspace/data/genes.ffn",
+    ]
+
+
+def test_contacts_plan_and_command(workspace, user):
+    pdb = {"structure": {"file_id": str(_f(workspace, "data/4hhb.pdb", b"ATOM\n").id)}}
+    cases = [
+        ({}, ["", "", "", "5"], "4hhb_ligand_contacts.json"),
+        ({"ligand": "HEM", "distance": 4}, ["HEM", "", "", "4"], "4hhb_HEM_contacts.json"),
+        (
+            {"chain_a": "A", "chain_b": "B"},
+            ["", "A", "B", "5"],
+            "4hhb_A_B_contacts.json",
+        ),
+    ]
+    for parameters, arguments, output in cases:
+        step = _build(workspace, user, "1.89-contacts", pdb, parameters)["steps"][0]
+        command = adapters.build_command(
+            "biopython_contacts",
+            step["parameters"],
+            step["input_paths"],
+            step["outputs"],
+        )
+        assert command.argv[3:] == [
+            "contacts",
+            *arguments,
+            "/workspace/data/4hhb.pdb",
+            f"/workspace/results/biopython/{output}",
+        ]
+    for parameters in (
+        {"chain_a": "A"},
+        {"chain_a": "A", "chain_b": "A"},
+        {"ligand": "HEM", "chain_a": "A", "chain_b": "B"},
+    ):
+        with pytest.raises(PlanValidationError) as exc:
+            _build(workspace, user, "1.89-contacts", pdb, parameters)
+        assert "output_contract" in {error["code"] for error in exc.value.errors}
+
+
 def test_pdb_plan_and_command(workspace, user):
     structure = _f(
         workspace,
@@ -567,6 +672,16 @@ def test_all_biopython_validators_accept_expected_outputs(workspace):
             "biopython_tree_compare",
             {"comparison": ["results/biopython/a_vs_b_tree_comparison.json"]},
         ),
+        (
+            "biopython_consensus_tree",
+            {
+                "tree_newick": ["results/biopython/t_consensus.nwk"],
+                "tree_ascii": ["results/biopython/t_consensus.txt"],
+                "report": ["results/biopython/t_consensus.json"],
+            },
+        ),
+        ("biopython_codon_usage", {"usage": ["results/biopython/codon_usage.json"]}),
+        ("biopython_contacts", {"contacts": ["results/biopython/x_A_B_contacts.json"]}),
         ("biopython_pdb", {"report": ["results/biopython/1crn_structure.json"]}),
         ("biopython_restriction", {"sites": ["results/biopython/restriction_sites.json"]}),
         ("biopython_motifs", {"motifs": ["results/biopython/motifs.json"]}),
@@ -609,6 +724,9 @@ def test_biopython_validation_rejects_wrong_format(workspace):
     empty = {
         "biopython_protein_properties": b'{"files": [], "calculated_count": 0}',
         "biopython_tree_compare": b'{"shared_taxa": []}',
+        "biopython_consensus_tree": b'{"tree_count": 1, "taxa": ["a"]}',
+        "biopython_codon_usage": b'{"codon_count": 0, "codons": []}',
+        "biopython_contacts": b'{"kind": "ligands", "ligands": []}',
     }
     for adapter, content in empty.items():
         path = f"results/biopython/{adapter}.json"

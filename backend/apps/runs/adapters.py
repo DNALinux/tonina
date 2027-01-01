@@ -69,6 +69,7 @@ _VIA_ADAPTERS = {
 }
 _VIA_STRUCTURE_RE = re.compile(r"\.(?:pdb|ent|cif|mmcif)(?:\.gz)?$", re.IGNORECASE)
 _VIA_CHAIN_RE = re.compile(r"^[A-Za-z0-9]{1,4}$")
+_BIO_LIGAND_RE = re.compile(r"^[A-Za-z0-9]{1,5}$")
 _VIA_TSV_COLUMNS = {
     "query",
     "target",
@@ -130,6 +131,7 @@ _BIO_OUTPUT_FORMATS = set(_BIO_OUTPUT_EXT)
 _BIO_INPUT_FORMATS = {"auto"} | _BIO_OUTPUT_FORMATS
 _BIO_ALIGN_INPUT_FORMATS = {"fasta", "clustal", "phylip", "phylip-relaxed", "nexus"}
 _BIO_TREE_FORMATS = {"newick", "nexus", "phyloxml"}
+_BIO_TREE_BUILDERS = {"biopython_tree", "biopython_consensus_tree"}
 _BIO_TREE_MODELS = {
     "identity",
     "blastn",
@@ -138,6 +140,21 @@ _BIO_TREE_MODELS = {
     "blosum62",
     "blastp",
     "dayhoff",
+}
+_BIO_REPORT_CHECKS = {
+    "biopython_consensus_tree": (
+        lambda report: report.get("tree_count", 0) > 1 and report.get("taxa"),
+        "Consensus report",
+    ),
+    "biopython_codon_usage": (
+        lambda report: report.get("codon_count", 0) > 0 and report.get("codons"),
+        "Codon usage",
+    ),
+    "biopython_contacts": (
+        # Two chains that do not touch are a valid result.
+        lambda report: "pairs" in report or report.get("ligands"),
+        "Contacts",
+    ),
 }
 _PYDOCK_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _PYDOCK_JOB_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
@@ -735,6 +752,25 @@ def _bio_structure_file(rel: str) -> str:
     return rel
 
 
+def _bio_contacts(parameters: dict) -> tuple[str, str, str]:
+    """The ligand name or the two chains to look at; all empty means every ligand."""
+    ligand, chain_a, chain_b = (
+        str(parameters.get(key) or "").strip() for key in ("ligand", "chain_a", "chain_b")
+    )
+    if ligand and not _BIO_LIGAND_RE.fullmatch(ligand):
+        raise AdapterError("ligand must be a residue name of 1-5 letters or digits, such as HEM.")
+    if bool(chain_a) != bool(chain_b):
+        raise AdapterError("chain_a and chain_b must be provided together.")
+    for chain in (chain_a, chain_b):
+        if chain and not _VIA_CHAIN_RE.fullmatch(chain):
+            raise AdapterError("A chain must be a 1-4 character alphanumeric identifier.")
+    if chain_a and chain_a == chain_b:
+        raise AdapterError("chain_a and chain_b must be different chains.")
+    if ligand and chain_a:
+        raise AdapterError("Provide ligand, or chain_a and chain_b, but not both.")
+    return ligand, chain_a, chain_b
+
+
 def _bio_email(parameters: dict) -> str:
     email = str(parameters.get("email") or "").strip()
     if len(email) > 254 or not _BIO_EMAIL_RE.fullmatch(email):
@@ -1242,6 +1278,39 @@ def compute_outputs(
                     "biopython",
                     f"{_bio_stem(tree_a)}_vs_{_bio_stem(tree_b)}_tree_comparison.json",
                 )
+            ]
+        }
+
+    if adapter == "biopython_consensus_tree":
+        trees = _values(inputs, "trees")
+        if not trees:
+            raise AdapterError("A consensus requires at least one tree file.")
+        for path in trees:
+            _bio_tree_file(path)
+        stem = _bio_stem(trees[0])
+        if len(trees) > 1:
+            stem += f"_and_{len(trees) - 1}_more"
+        return {
+            "tree_newick": [_result("biopython", f"{stem}_consensus.nwk")],
+            "tree_ascii": [_result("biopython", f"{stem}_consensus.txt")],
+            "report": [_result("biopython", f"{stem}_consensus.json")],
+        }
+
+    if adapter == "biopython_codon_usage":
+        sequences = _values(inputs, "sequences")
+        if not sequences:
+            raise AdapterError("Biopython requires at least one sequence file.")
+        for path in sequences:
+            _bio_seq_file(path)
+        return {"usage": [_result("biopython", "codon_usage.json")]}
+
+    if adapter == "biopython_contacts":
+        structure = _bio_structure_file(_one(inputs, "structure"))
+        ligand, chain_a, chain_b = _bio_contacts(parameters)
+        target = f"{chain_a}_{chain_b}" if chain_a else ligand or "ligand"
+        return {
+            "contacts": [
+                _result("biopython", f"{_bio_stem(structure)}_{target}_contacts.json")
             ]
         }
 
@@ -1989,6 +2058,49 @@ def build_command(
             ]
         )
 
+    if adapter == "biopython_consensus_tree":
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "consensus_tree",
+                "1" if parameters.get("rooted", False) else "0",
+                str(parameters.get("min_support_percent", 50)),
+                _container(outputs["tree_newick"][0]),
+                _container(outputs["tree_ascii"][0]),
+                _container(outputs["report"][0]),
+                *[_container(path) for path in _values(inputs, "trees")],
+            ]
+        )
+
+    if adapter == "biopython_codon_usage":
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "codon_usage",
+                str(int(parameters.get("table", 1))),
+                _container(outputs["usage"][0]),
+                *[_container(path) for path in _values(inputs, "sequences")],
+            ]
+        )
+
+    if adapter == "biopython_contacts":
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "contacts",
+                *_bio_contacts(parameters),
+                str(parameters.get("distance", 5)),
+                _container(_one(inputs, "structure")),
+                _container(outputs["contacts"][0]),
+            ]
+        )
+
     if adapter == "biopython_pdb":
         chain = str(parameters.get("chain") or "").strip()
         residue_a = parameters.get("residue_a")
@@ -2499,6 +2611,7 @@ print(json.dumps({
 
 BIOPYTHON_OPERATION_SCRIPT = r"""
 import gzip
+import io
 import json
 import os
 import sys
@@ -2506,7 +2619,8 @@ from collections import Counter
 
 from Bio import Align, AlignIO, Entrez, Phylo, Restriction, SeqIO, motifs
 from Bio.Blast import NCBIWWW, NCBIXML
-from Bio.PDB import MMCIFParser, PDBParser
+from Bio.Data import CodonTable
+from Bio.PDB import MMCIFParser, NeighborSearch, PDBParser
 from Bio.Phylo.TreeConstruction import DistanceCalculator, DistanceTreeConstructor
 from Bio.SeqRecord import SeqRecord
 from Bio.SeqUtils import MeltingTemp, gc_fraction, molecular_weight
@@ -2515,6 +2629,7 @@ from Bio.SeqUtils.ProtParam import ProteinAnalysis
 _NUCLEOTIDE = set("ACGTUNRYSWKMBDHV.-")
 _AMINO_ACIDS = set("ACDEFGHIKLMNPQRSTVWY")
 _MAX_LISTED_GROUPS = 100
+_WATERS = {"HOH", "WAT", "DOD", "H2O", "SOL", "TIP", "TIP3"}
 _EXT_FORMATS = {
     ".fasta": "fasta",
     ".fa": "fasta",
@@ -2856,29 +2971,30 @@ def op_protein_properties(args):
     )
 
 
-def read_tree(path):
-    name = os.path.basename(path)
-    fmt = "newick"
+def tree_format(path):
     with open_text(path) as handle:
         first = next((line.strip() for line in handle if line.strip()), "")
     if first.upper().startswith("#NEXUS"):
-        fmt = "nexus"
-    elif first.startswith("<"):
-        fmt = "phyloxml"
-    with open_text(path) as handle:
-        try:
-            tree = Phylo.read(handle, fmt)
-        except Exception as exc:
-            raise ValueError(
-                "could not read " + name + " as one " + fmt + " tree: " + str(exc)
-            ) from exc
+        return "nexus"
+    return "phyloxml" if first.startswith("<") else "newick"
+
+
+def taxon_name(clade):
+    # Biopython keeps the quotes around names in NEXUS files.
+    name = str(clade.name or "").strip()
+    if len(name) > 2 and name[0] == name[-1] == "'":
+        name = name[1:-1].replace("''", "'").strip()
+    return name
+
+
+def describe_tree(tree, name, fmt):
     # Parents come before their children. No recursion, so deep trees work.
     clades, pending = [], [tree.root]
     while pending:
         clade = pending.pop()
         clades.append(clade)
         pending.extend(clade.clades)
-    taxa = [str(clade.name or "").strip() for clade in clades if not clade.clades]
+    taxa = [taxon_name(clade) for clade in clades if not clade.clades]
     if "" in taxa:
         raise ValueError(name + " has a tip without a name")
     repeated = sorted(taxon for taxon, times in Counter(taxa).items() if times > 1)
@@ -2887,29 +3003,79 @@ def read_tree(path):
     return {"name": name, "format": fmt, "clades": clades, "taxa": set(taxa)}
 
 
-def tree_groups(tree, shared, rooted):
-    # A group is a set of shared taxa, kept as the bits of one integer.
+def read_tree(path):
+    name, fmt = os.path.basename(path), tree_format(path)
+    with open_text(path) as handle:
+        try:
+            tree = Phylo.read(handle, fmt)
+        except Exception as exc:
+            raise ValueError(
+                "could not read " + name + " as one " + fmt + " tree: " + str(exc)
+            ) from exc
+    return describe_tree(tree, name, fmt)
+
+
+def read_trees(path):
+    name, fmt = os.path.basename(path), tree_format(path)
+    with open_text(path) as handle:
+        trees = Phylo.parse(handle, fmt)
+        for number in range(1, sys.maxsize):
+            try:
+                tree = next(trees, None)
+            except Exception as exc:
+                raise ValueError(
+                    "could not read " + name + " as " + fmt + " trees: " + str(exc)
+                ) from exc
+            if tree is None:
+                return
+            yield describe_tree(tree, name + " tree " + str(number), fmt)
+
+
+def tree_branches(tree, shared, rooted):
+    # Each branch is the group of shared taxa on one side of it, kept as the bits
+    # of one integer, with its length (None when the tree has no lengths).
     bits = {taxon: 1 << index for index, taxon in enumerate(shared)}
     everyone = (1 << len(shared)) - 1
     members = {}
-    groups = set()
+    branches = {}
     for clade in reversed(tree["clades"]):
         if clade.clades:
             group = 0
             for child in clade.clades:
                 group |= members[id(child)]
         else:
-            group = bits.get(str(clade.name).strip(), 0)
+            group = bits.get(taxon_name(clade), 0)
         members[id(clade)] = group
-        largest = len(shared) - 1
-        if not rooted:
-            # A branch splits the taxa in two: keep the side without the first taxon.
-            largest = len(shared) - 2
-            if group & 1:
-                group ^= everyone
-        if 2 <= group.bit_count() <= largest:
-            groups.add(group)
-    return groups
+        if clade is tree["clades"][0]:
+            break
+        # Without a root, keep the side that does not have the first taxon.
+        if not rooted and group & 1:
+            group ^= everyone
+        length = branches.get(group)
+        if clade.branch_length is not None:
+            length = (length or 0.0) + float(clade.branch_length)
+        branches[group] = length
+    return branches
+
+
+def is_informative(group, taxon_count, rooted):
+    # Every tree has the other groups: single taxa, or all of them but one.
+    return 2 <= group.bit_count() <= taxon_count - (1 if rooted else 2)
+
+
+def tree_groups(tree, shared, rooted):
+    return {
+        group
+        for group in tree_branches(tree, shared, rooted)
+        if is_informative(group, len(shared), rooted)
+    }
+
+
+def group_taxa(group, shared, rooted):
+    inside = [taxon for index, taxon in enumerate(shared) if group >> index & 1]
+    if not rooted and 2 * len(inside) > len(shared):
+        return [taxon for index, taxon in enumerate(shared) if not group >> index & 1]
+    return inside
 
 
 def op_tree_compare(args):
@@ -2927,12 +3093,7 @@ def op_tree_compare(args):
     groups_b = tree_groups(tree_b, shared, rooted)
 
     def listed(groups):
-        names = []
-        for group in groups:
-            inside = [t for i, t in enumerate(shared) if group >> i & 1]
-            if not rooted and 2 * len(inside) > len(shared):
-                inside = [t for i, t in enumerate(shared) if not group >> i & 1]
-            names.append(inside)
+        names = [group_taxa(group, shared, rooted) for group in groups]
         return sorted(names, key=lambda item: (len(item), item))[:_MAX_LISTED_GROUPS]
 
     def summary(tree, groups):
@@ -2968,20 +3129,388 @@ def op_tree_compare(args):
     )
 
 
+def newick_label(name):
+    if any(character in " \t()[]':;," for character in name):
+        return "'" + name.replace("'", "''") + "'"
+    return name
+
+
+def op_consensus_tree(args):
+    rooted = args[0] == "1"
+    min_support = float(args[1])
+    newick_path, ascii_path, report_path, input_paths = args[2], args[3], args[4], args[5:]
+    shared = None
+    counts, lengths = Counter(), {}
+    files = []
+    for path in input_paths:
+        in_file = 0
+        for tree in read_trees(path):
+            in_file += 1
+            if shared is None:
+                shared = sorted(tree["taxa"])
+            if tree["taxa"] != set(shared):
+                different = sorted(tree["taxa"] ^ set(shared))
+                raise ValueError(
+                    "all trees need the same taxa, but " + tree["name"]
+                    + " differs from the first tree in: " + ", ".join(different[:5])
+                )
+            for group, length in tree_branches(tree, shared, rooted).items():
+                counts[group] += 1
+                if length is not None:
+                    lengths.setdefault(group, []).append(length)
+        files.append({"name": os.path.basename(path), "trees": in_file})
+    total = sum(item["trees"] for item in files)
+    if total < 2:
+        raise ValueError("a consensus needs at least 2 trees, and there is " + str(total))
+    needed = 3 if rooted else 4
+    if len(shared) < needed:
+        raise ValueError("the trees need at least " + str(needed) + " taxa")
+
+    groups = [g for g in counts if is_informative(g, len(shared), rooted)]
+    groups.sort(key=lambda g: (-counts[g], g.bit_count(), g))
+    # Groups in more than half of the trees can never contradict each other.
+    accepted = {
+        g for g in groups
+        if 2 * counts[g] > total and 100 * counts[g] >= min_support * total
+    }
+
+    def support(group):
+        return round(100 * counts[group] / total, 1)
+
+    def branch(group):
+        found = lengths.get(group)
+        return ":" + format(sum(found) / len(found), ".6g") if found else ""
+
+    # Join the groups from the smallest to the largest.
+    everyone = (1 << len(shared)) - 1
+    top = []
+    for index, taxon in enumerate(shared):
+        tip = 1 << index
+        side = tip ^ everyone if tip == 1 and not rooted else tip
+        top.append((tip, newick_label(taxon) + branch(side)))
+    for group in sorted(accepted, key=int.bit_count):
+        inside = [text for member, text in top if member & group]
+        top = [item for item in top if not item[0] & group]
+        label = format(support(group), "g")
+        top.append((group, "(" + ",".join(inside) + ")" + label + branch(group)))
+    newick = "(" + ",".join(text for _, text in top) + ");"
+    write_text(newick_path, newick + "\n")
+
+    depth = deepest = 0
+    for character in newick:
+        depth += (character == "(") - (character == ")")
+        deepest = max(deepest, depth)
+    if deepest > 200:
+        write_text(ascii_path, "This tree has too many levels to draw as text.\n")
+    else:
+        # Biopython cannot read the doubled quotes that stand for an apostrophe.
+        drawing = Phylo.read(io.StringIO(newick.replace("''", "\u2019")), "newick")
+        with open(ascii_path, "w", encoding="utf-8") as handle:
+            Phylo.draw_ascii(drawing, file=handle)
+
+    def listed(chosen):
+        return [
+            {
+                "taxa": group_taxa(group, shared, rooted),
+                "trees": counts[group],
+                "support_percent": support(group),
+            }
+            for group in chosen[:_MAX_LISTED_GROUPS]
+        ]
+
+    left_out = [g for g in groups if g not in accepted]
+    write_json(
+        report_path,
+        {
+            "files": files,
+            "tree_count": total,
+            "taxa": shared,
+            "rooted": rooted,
+            "min_support_percent": min_support,
+            "consensus_group_count": len(accepted),
+            "left_out_group_count": len(left_out),
+            "max_groups_listed": _MAX_LISTED_GROUPS,
+            "consensus_groups": listed([g for g in groups if g in accepted]),
+            "left_out_groups": listed(left_out),
+        },
+    )
+
+
+def coding_sequences(path, fmt):
+    # Yields a name, the sequence, and the genetic code that the file gives, if any.
+    for record in parse_records(path, fmt):
+        if fmt not in ("genbank", "embl"):
+            yield record.id, str(record.seq), None
+            continue
+        features = [f for f in record.features if f.type == "CDS"]
+        if not features:
+            yield record.id, None, None
+        for number, feature in enumerate(features, 1):
+            notes = feature.qualifiers
+            name = record.id + "_cds" + str(number)
+            for key in ("locus_tag", "gene", "protein_id"):
+                if notes.get(key):
+                    name = notes[key][0]
+                    break
+            seq = str(feature.extract(record.seq))[int(notes.get("codon_start", "1")[0]) - 1 :]
+            # The file gives the frame, so 1 or 2 bases left at the end are a partial
+            # codon, such as the stop codons of many mitochondrial genes.
+            seq = seq[: len(seq) - len(seq) % 3]
+            yield name, seq, as_int(notes.get("transl_table", "1")[0])
+
+
+def coding_problem(seq, table, own_table):
+    if seq is None:
+        return "has no CDS features, which say where the coding sequences are"
+    if not seq:
+        return "empty sequence"
+    unknown = sorted(set(seq) - set("ACGTRYSWKMBDHVN"))
+    if unknown:
+        return "has letters that are not DNA or RNA: " + " ".join(unknown[:5])
+    if own_table and own_table != table.id:
+        other = CodonTable.unambiguous_dna_by_id.get(own_table)
+        if other is None or other.forward_table != table.forward_table:
+            return "uses genetic code table " + str(own_table)
+    if len(seq) % 3:
+        return "length is not a multiple of 3, so it is not a complete coding sequence"
+    stops = sum(
+        1 for start in range(0, len(seq) - 3, 3)
+        if seq[start : start + 3] in table.stop_codons
+        and seq[start : start + 3] not in table.forward_table
+    )
+    if stops:
+        return (
+            "has " + str(stops) + " stop codon(s) before the end; check the reading "
+            "frame and the genetic code table"
+        )
+    return None
+
+
+def op_codon_usage(args):
+    output_path, input_paths = args[1], args[2:]
+    table = CodonTable.unambiguous_dna_by_id.get(int(args[0]))
+    if table is None:
+        raise ValueError("there is no NCBI genetic code table " + args[0])
+    counts = Counter()
+    files = []
+    sequence_count = counted_count = 0
+    problem = "no sequences found"
+    for path in input_paths:
+        fmt = detect_format(path)
+        sequences = []
+        for name, seq, own_table in coding_sequences(path, fmt):
+            if seq is not None:
+                seq = seq.upper().replace("U", "T").replace("-", "").replace(".", "")
+            entry = {
+                "id": name,
+                "codons": len(seq or "") // 3,
+                "problem": coding_problem(seq, table, own_table),
+            }
+            sequence_count += 1
+            if entry["problem"]:
+                problem = name + " " + entry["problem"]
+            else:
+                counts.update(seq[i : i + 3] for i in range(0, len(seq), 3))
+                counted_count += 1
+            sequences.append(entry)
+        files.append(
+            {"name": os.path.basename(path), "format": fmt, "sequences": sequences}
+        )
+    meaning = {
+        first + second + third: table.forward_table.get(first + second + third, "*")
+        for first in "TCAG" for second in "TCAG" for third in "TCAG"
+    }
+    total = sum(counts[codon] for codon in meaning)
+    if not total:
+        raise ValueError("no codons could be counted: " + problem)
+    amino_acids = Counter()
+    for codon, amino_acid in meaning.items():
+        amino_acids[amino_acid] += counts[codon]
+    choices = Counter(meaning.values())
+    codons = []
+    for codon, amino_acid in sorted(meaning.items(), key=lambda item: (item[1], item[0])):
+        used = amino_acids[amino_acid]
+        share = counts[codon] / used if used else None
+        codons.append(
+            {
+                "codon": codon,
+                "amino_acid": amino_acid,
+                "count": counts[codon],
+                "per_thousand": round(1000 * counts[codon] / total, 2),
+                "fraction": None if share is None else round(share, 4),
+                "rscu": None if share is None else round(share * choices[amino_acid], 3),
+            }
+        )
+    write_json(
+        output_path,
+        {
+            "genetic_code_table": table.id,
+            "genetic_code_name": table.names[0],
+            "sequence_count": sequence_count,
+            "counted_count": counted_count,
+            "codon_count": total,
+            "ambiguous_codon_count": sum(counts.values()) - total,
+            "codons": codons,
+            "files": files,
+        },
+    )
+
+
+def read_structure(path):
+    name = os.path.basename(path)
+    lower = name[:-3].lower() if name.lower().endswith(".gz") else name.lower()
+    is_cif = lower.endswith((".cif", ".mmcif"))
+    parser = MMCIFParser(QUIET=True) if is_cif else PDBParser(QUIET=True)
+    with open_text(path) as handle:
+        structure = parser.get_structure("structure", handle)
+    models = list(structure.get_models())
+    if not models:
+        raise ValueError("structure contains no models")
+    return name, is_cif, models
+
+
+class AtomFinder:
+    # Finds the residues near some atoms. Hydrogens are ignored, because most
+    # structures do not have them.
+    def __init__(self, residues):
+        self.owners = {}
+        atoms = []
+        for residue in residues:
+            for atom in residue.get_atoms():
+                if atom.element not in ("H", "D"):
+                    self.owners[id(atom)] = residue
+                    atoms.append(atom)
+        self.search = NeighborSearch(atoms) if atoms else None
+
+    def near(self, residue, distance):
+        closest = {}
+        for atom in residue.get_atoms():
+            if atom.element in ("H", "D") or self.search is None:
+                continue
+            for other in self.search.search(atom.coord, distance):
+                owner = self.owners[id(other)]
+                gap = float(atom - other)
+                if owner is not residue and (
+                    id(owner) not in closest or gap < closest[id(owner)][0]
+                ):
+                    closest[id(owner)] = (gap, owner, atom.name, other.name)
+        return sorted(closest.values(), key=lambda item: item[0])
+
+    def is_in_chain(self, residue):
+        # Modified residues such as selenomethionine are marked like ligands, but
+        # they are bonded to the next residue of the protein or nucleic acid.
+        for mine, theirs in (("N", "C"), ("C", "N"), ("P", "O3'"), ("O3'", "P")):
+            if mine in residue:
+                for other in self.search.search(residue[mine].coord, 2.0):
+                    if other.name == theirs and self.owners[id(other)] is not residue:
+                        return True
+        return False
+
+
+def residue_label(residue):
+    return {
+        "chain": str(residue.get_parent().id),
+        "name": residue.resname.strip(),
+        "number": residue.id[1],
+        "insertion_code": residue.id[2].strip(),
+    }
+
+
+def op_contacts(args):
+    ligand_name, chain_a, chain_b = args[0].upper(), args[1], args[2]
+    distance = float(args[3])
+    name, is_cif, models = read_structure(args[4])
+    residues = []
+    for residue in models[0].get_residues():
+        if residue.is_disordered() == 2:
+            residue = residue.disordered_get()
+        if residue.id[0] != "W" and residue.resname.strip() not in _WATERS:
+            residues.append(residue)
+    everything = AtomFinder(residues)
+    ligands = [
+        r for r in residues if r.id[0] != " " and not everything.is_in_chain(r)
+    ]
+    report = {
+        "name": name,
+        "format": "mmcif" if is_cif else "pdb",
+        "models": len(models),
+        "distance_angstrom": distance,
+    }
+    if chain_a:
+        known = sorted({str(r.get_parent().id) for r in residues})
+        for chain in (chain_a, chain_b):
+            if chain not in known:
+                raise ValueError(
+                    "there is no chain " + chain + "; the chains are " + ", ".join(known)
+                )
+        skipped = {id(r) for r in ligands}
+        sides = [
+            [r for r in residues if r.get_parent().id == chain and id(r) not in skipped]
+            for chain in (chain_a, chain_b)
+        ]
+        finder = AtomFinder(sides[1])
+        pairs, touched = [], ({}, {})
+        for residue in sides[0]:
+            for gap, other, atom, other_atom in finder.near(residue, distance):
+                touched[0][id(residue)] = touched[1][id(other)] = True
+                pairs.append(
+                    {
+                        "residue_a": residue_label(residue),
+                        "residue_b": residue_label(other),
+                        "distance_angstrom": round(gap, 2),
+                        "atom_a": atom,
+                        "atom_b": other_atom,
+                    }
+                )
+        report.update(
+            kind="chains",
+            chain_a=chain_a,
+            chain_b=chain_b,
+            pair_count=len(pairs),
+            residues_a=[residue_label(r) for r in sides[0] if id(r) in touched[0]],
+            residues_b=[residue_label(r) for r in sides[1] if id(r) in touched[1]],
+            pairs=sorted(pairs, key=lambda pair: pair["distance_angstrom"]),
+        )
+    else:
+        found = sorted({r.resname.strip() for r in ligands})
+        if ligand_name:
+            named = [r for r in residues if r.resname.strip().upper() == ligand_name]
+            # A name can also be a normal residue, such as GLU: prefer the ligand.
+            ligands = [r for r in named if r.id[0] != " "] or named
+        if not ligands:
+            raise ValueError(
+                ("there is no ligand " + ligand_name if ligand_name else "there are no ligands")
+                + (" (found: " + ", ".join(found) + ")" if found else "")
+                + "; to compare two chains, set chain_a and chain_b"
+            )
+        entries = []
+        for ligand in ligands:
+            entries.append(
+                {
+                    "ligand": residue_label(ligand),
+                    "residues": [
+                        {
+                            **residue_label(other),
+                            "is_ligand": other.id[0] != " "
+                            and not everything.is_in_chain(other),
+                            "distance_angstrom": round(gap, 2),
+                            "atom": other_atom,
+                            "ligand_atom": atom,
+                        }
+                        for gap, other, atom, other_atom in everything.near(ligand, distance)
+                    ],
+                }
+            )
+        report.update(kind="ligands", ligand_count=len(entries), ligands=entries)
+    write_json(args[5], report)
+
+
 def op_pdb(args):
     chain_id = args[0]
     residue_a = args[1]
     residue_b = args[2]
     structure_path, output_path = args[3], args[4]
-    name = os.path.basename(structure_path)
-    lower = name[:-3].lower() if name.lower().endswith(".gz") else name.lower()
-    is_cif = lower.endswith((".cif", ".mmcif"))
-    parser = MMCIFParser(QUIET=True) if is_cif else PDBParser(QUIET=True)
-    with open_text(structure_path) as handle:
-        structure = parser.get_structure("structure", handle)
-    models = list(structure.get_models())
-    if not models:
-        raise ValueError("structure contains no models")
+    name, is_cif, models = read_structure(structure_path)
     chains = []
     for chain in models[0].get_chains():
         residues = [r for r in chain.get_residues() if r.id[0] == " "]
@@ -3199,6 +3728,9 @@ OPERATIONS = {
     "tree_report": op_tree_report,
     "protein_properties": op_protein_properties,
     "tree_compare": op_tree_compare,
+    "consensus_tree": op_consensus_tree,
+    "codon_usage": op_codon_usage,
+    "contacts": op_contacts,
     "pdb": op_pdb,
     "restriction": op_restriction,
     "motifs": op_motifs,
@@ -3587,7 +4119,7 @@ def validate_outputs(
                         if ok
                         else "Missing alignment/score/query_id/target_id.",
                     )
-            elif adapter == "biopython_tree" and rel.endswith(".nwk"):
+            elif adapter in _BIO_TREE_BUILDERS and rel.endswith(".nwk"):
                 try:
                     text = host.read_text(encoding="utf-8", errors="replace").strip()
                 except OSError as exc:
@@ -3599,7 +4131,7 @@ def validate_outputs(
                         ok,
                         "Newick tree present." if ok else "Not a Newick tree.",
                     )
-            elif adapter == "biopython_tree" and rel.endswith(".txt"):
+            elif adapter in _BIO_TREE_BUILDERS and rel.endswith(".txt"):
                 try:
                     text = host.read_text(encoding="utf-8", errors="replace")
                 except OSError as exc:
@@ -3662,6 +4194,19 @@ def validate_outputs(
                         "Tree comparison present."
                         if ok
                         else "Missing robinson_foulds/shared_taxa.",
+                    )
+            elif adapter in _BIO_REPORT_CHECKS and rel.endswith(".json"):
+                is_complete, label = _BIO_REPORT_CHECKS[adapter]
+                try:
+                    report = json.loads(host.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    add(f"{group}:{rel}:json", False, str(exc))
+                else:
+                    ok = bool(is_complete(report))
+                    add(
+                        f"{group}:{rel}:{adapter.removeprefix('biopython_')}",
+                        ok,
+                        f"{label} present." if ok else f"{label} missing or incomplete.",
                     )
             elif adapter == "biopython_pdb" and rel.endswith(".json"):
                 try:

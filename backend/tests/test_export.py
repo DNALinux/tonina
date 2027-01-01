@@ -1,6 +1,13 @@
 import pytest
 
-from apps.chat.export import build_conversation_export, render_pdf
+from reportlab.platypus import Table
+
+from apps.chat.export import (
+    _markdown_flowables,
+    _styles,
+    build_conversation_export,
+    render_pdf,
+)
 from apps.chat.models import Message
 from apps.files.models import WorkspaceFile
 from apps.runs.models import AnalysisPlan, AnalysisRun, RunArtifact, RunStep
@@ -400,3 +407,86 @@ def test_export_unsupported_format(auth_client, conversation, workspace):
 def test_export_isolation_by_owner(conversation, workspace, other_client):
     response = other_client.get(export_url(workspace, conversation), {"export_format": "pdf"})
     assert response.status_code == 404
+
+
+def _export_parts(text, max_width=490):
+    """The parts of an answer in the PDF; a table is a list of rows of text."""
+    return [
+        [[cell.getPlainText() for cell in row] for row in part._cellvalues]
+        if isinstance(part, Table)
+        else part.getPlainText()
+        for part in _markdown_flowables(text, _styles(), max_width)
+    ]
+
+
+def test_export_keeps_tables():
+    text = (
+        "Chain A\n"
+        "| Residue | Atoms | Distance (Å) |\n"
+        "|:---|:---:|---:|\n"
+        "| **HIS 87** | `NE2–FE` | 2.14 |\n"
+        "| a \\| b | only two |\n"
+        "| 1 | 2 | 3 | extra |\n"
+        "\n"
+        "Chain B"
+    )
+    assert _export_parts(text) == [
+        "Chain A",
+        [
+            ["Residue", "Atoms", "Distance (Å)"],
+            ["HIS 87", "NE2–FE", "2.14"],
+            ["a | b", "only two", ""],
+            ["1", "2", "3"],
+        ],
+        "Chain B",
+    ]
+    table = _markdown_flowables(text, _styles(), 490)[1]
+    assert [cell.style.alignment for cell in table._cellvalues[1]] == [0, 1, 2]
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("a | b\n--- | ---\n1 | 2", [[["a", "b"], ["1", "2"]]]),
+        ("- item\n| a |\n|---|\n| 1 |\n- next", ["item", [["a"], ["1"]], "next"]),
+        ("a | b\nc | d", ["a | b c | d"]),
+        ("a | b\n--- | --- | ---", ["a | b --- | --- | ---"]),
+    ],
+)
+def test_export_finds_where_tables_start_and_end(text, expected):
+    assert _export_parts(text) == expected
+
+
+@pytest.mark.parametrize(
+    "header, row",
+    [
+        (["a", "b"], ["x" * 400, "word " * 80]),
+        ([f"column{n}" for n in range(40)], ["0.1234"] * 40),
+        (["a", "b"], ["short", "word " * 6000]),  # a row taller than a page
+        (["word " * 3000, "b"], ["1", "2"]),  # a header taller than a page
+    ],
+)
+def test_export_fits_difficult_tables_in_the_page(conversation, workspace, header, row):
+    lines = [header, ["---"] * len(header), *[row] * 3]
+    text = "\n".join("| " + " | ".join(cells) + " |" for cells in lines)
+    (table,) = _markdown_flowables(text, _styles(), 490)
+    assert sum(table._colWidths) <= 490.1
+    Message.objects.create(
+        conversation=conversation, role=Message.Role.ASSISTANT, content=text
+    )
+    assert render_pdf(build_conversation_export(conversation)).startswith(b"%PDF-")
+
+
+def test_export_splits_tables_between_rows_and_repeats_the_header():
+    rows = "\n".join(f"| row{n} | {'word ' * 60} |" for n in range(20))
+    (table,) = _markdown_flowables(
+        f"| Residue | Notes |\n|---|---|\n{rows}", _styles(), 490
+    )
+    table.wrap(490, 400)
+    parts = table.split(490, 400)
+    # The library puts the content of each cell in a tuple when it splits a table.
+    first, second = (
+        [row[0][0].getPlainText() for row in part._cellvalues] for part in parts
+    )
+    assert first[0] == second[0] == "Residue"
+    assert first[1:] + second[1:] == [f"row{n}" for n in range(20)]

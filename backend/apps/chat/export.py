@@ -11,6 +11,7 @@ import io
 import re
 import shlex
 import textwrap
+from itertools import zip_longest
 from pathlib import Path
 
 from django.utils import timezone
@@ -512,7 +513,132 @@ def _styles() -> dict[str, ParagraphStyle]:
     }
 
 
-def _markdown_flowables(text: str, styles: dict[str, ParagraphStyle]) -> list:
+# A taller row is cut into several, because a row cannot be larger than a page.
+_MAX_ROW_HEIGHT = 500
+
+
+def _table_cells(line: str) -> list[str]:
+    row = line.strip().removeprefix("|")
+    if row.endswith("|") and not row.endswith("\\|"):
+        row = row[:-1]
+    # A "|" that is part of the text is written as "\|".
+    return [
+        cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", row)
+    ]
+
+
+def _table_alignments(lines: list[str], index: int) -> list[str] | None:
+    """The alignment of each column, if a Markdown table starts at this line."""
+    if index + 1 >= len(lines) or not all("|" in line for line in lines[index : index + 2]):
+        return None
+    marks = _table_cells(lines[index + 1])
+    if len(marks) != len(_table_cells(lines[index])):
+        return None
+    if not all(re.fullmatch(r":?-+:?", mark) for mark in marks):
+        return None
+    return [
+        "LEFT" if not mark.endswith(":") else "CENTER" if mark.startswith(":") else "RIGHT"
+        for mark in marks
+    ]
+
+
+def _table_flowable(
+    rows: list[list[str]],
+    alignments: list[str],
+    styles: dict[str, ParagraphStyle],
+    max_width: float,
+):
+    """A table as wide as its text needs, up to the width of the page."""
+    columns = range(len(alignments))
+    share = max_width / len(alignments)
+    # Use smaller text only if the words do not fit. A word that takes more than
+    # a third of the page, such as a path, is broken instead.
+    for size, longest_word in (
+        *((size, limit) for size in (8.5, 7.5, 6.5, 5.5) for limit in (max_width, max_width / 3)),
+        (5.5, share),
+    ):
+        padding = size / 2
+        cell_styles = [
+            [
+                ParagraphStyle(
+                    "Cell",
+                    parent=styles["Body"],
+                    fontName=font,
+                    fontSize=size,
+                    leading=size * 1.35,
+                    alignment={"LEFT": 0, "CENTER": 1, "RIGHT": 2}[alignment],
+                    spaceAfter=0,
+                )
+                for alignment in alignments
+            ]
+            for font in (SANS_BOLD, SANS)
+        ]
+        cells = [
+            [
+                Paragraph(_inline(row[column]), cell_styles[number > 0][column])
+                for column in columns
+            ]
+            for number, row in enumerate(rows)
+        ]
+        # One point more, so that rounding does not break a line that fits.
+        needed = [
+            max(min(row[column].minWidth() + 1 + 2 * padding, longest_word) for row in cells)
+            for column in columns
+        ]
+        if sum(needed) <= max_width + 0.01:
+            break
+
+    wanted = []
+    for column in columns:
+        widest = 0
+        for row in cells:
+            row[column].wrap(10_000, 10_000)
+            widest = max(widest, *row[column].getActualLineWidths0(), 0)
+        wanted.append(max(widest + 1 + 2 * padding, needed[column]))
+    missing = sum(wanted) - sum(needed)
+    given = min(1, (max_width - sum(needed)) / missing) if missing else 0
+    widths = [low + (high - low) * given for low, high in zip(needed, wanted)]
+    header_height = max(
+        cell.wrap(width - 2 * padding, 10_000)[1] for cell, width in zip(cells[0], widths)
+    )
+    short_rows = []
+    for row in cells:
+        parts = []
+        for cell, width in zip(row, widths):
+            inner = width - 2 * padding
+            cell.wrap(inner, 10_000)
+            parts.append([cell])
+            while len(cut := parts[-1][-1].split(inner, _MAX_ROW_HEIGHT)) == 2:
+                parts[-1][-1:] = cut
+        short_rows += zip_longest(*parts, fillvalue="")
+    table = Table(
+        short_rows,
+        colWidths=widths,
+        # Repeat the header on each page, unless the rows would not fit below it.
+        repeatRows=1 if header_height < 150 else 0,
+        hAlign="LEFT",
+        spaceBefore=3,
+        spaceAfter=8,
+    )
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+                ("LEFTPADDING", (0, 0), (-1, -1), padding),
+                ("RIGHTPADDING", (0, 0), (-1, -1), padding),
+                ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ]
+        )
+    )
+    return table
+
+
+def _markdown_flowables(
+    text: str, styles: dict[str, ParagraphStyle], max_width: float
+) -> list:
     flowables: list = []
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     paragraph_lines: list[str] = []
@@ -572,6 +698,7 @@ def _markdown_flowables(text: str, styles: dict[str, ParagraphStyle]) -> list:
                 and lines[index].strip()
                 and not re.match(r"^\s*([-*+]|\d+[.)])\s+", lines[index])
                 and not lines[index].strip().startswith(("#", "```", ">"))
+                and _table_alignments(lines, index) is None
             ):
                 item_lines.append(lines[index].strip())
                 index += 1
@@ -595,6 +722,7 @@ def _markdown_flowables(text: str, styles: dict[str, ParagraphStyle]) -> list:
                 and lines[index].strip()
                 and not re.match(r"^\s*([-*+]|\d+[.)])\s+", lines[index])
                 and not lines[index].strip().startswith(("#", "```", ">"))
+                and _table_alignments(lines, index) is None
             ):
                 item_lines.append(lines[index].strip())
                 index += 1
@@ -616,6 +744,21 @@ def _markdown_flowables(text: str, styles: dict[str, ParagraphStyle]) -> list:
             flowables.append(
                 Paragraph(_inline(" ".join(quote_lines)), styles["Quote"])
             )
+            continue
+
+        alignments = _table_alignments(lines, index)
+        if alignments:
+            flush_paragraph()
+            rows = [_table_cells(line)]
+            index += 2
+            while index < len(lines) and not re.match(
+                r"\s*($|#{1,4}\s|```|>|[-*+]\s|\d+[.)]\s)", lines[index]
+            ):
+                # Like the chat: add cells that are missing, leave out extra ones.
+                row = _table_cells(lines[index]) + [""] * len(alignments)
+                rows.append(row[: len(alignments)])
+                index += 1
+            flowables.append(_table_flowable(rows, alignments, styles, max_width))
             continue
 
         paragraph_lines.append(line)
@@ -783,7 +926,9 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
                 meta += f" · {message['status_label']}"
             story.append(Paragraph(_escape(meta), styles["Label"]))
             if message["content"].strip():
-                story.extend(_markdown_flowables(message["content"], styles))
+                story.extend(
+                    _markdown_flowables(message["content"], styles, content_width)
+                )
             else:
                 story.append(
                     Paragraph(

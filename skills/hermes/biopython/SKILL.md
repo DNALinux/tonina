@@ -1,7 +1,7 @@
 ---
 name: biopython
 description: Comprehensive Python toolkit for molecular biology - sequence manipulation, file parsing, BLAST, phylogenetics, and structural bioinformatics
-version: 1.2.0
+version: 1.3.0
 platforms: [macos, linux]
 metadata:
   hermes:
@@ -26,6 +26,8 @@ or ask the user to. Use `propose_analysis` with one of these Biopython tools.
 | `1.89-align` | Align two sequences (first record of each file) | `query`, `target` | `mode`, scores |
 | `1.89-tree` | Build a tree from sequences that are already aligned | `alignment` | `input_format`, `method`, `model` |
 | `1.89-tree-report` | Summarize a tree, or get the distance between two taxa | `tree` | `format`, `taxon_a`, `taxon_b` |
+| `1.89-tree-compare` | Measure how different two trees are (Robinson-Foulds) | `tree_a`, `tree_b` | `rooted` |
+| `1.89-protein-properties` | Get weight, pI, charge, stability and hydrophobicity of proteins | `sequences` (protein) | none |
 | `1.89-pdb` | Summarize a PDB or mmCIF structure, or get a CA-CA distance | `structure` | `chain`, `residue_a`, `residue_b` |
 | `1.89-restriction` | Find restriction sites | `sequences` | `enzymes` (such as `EcoRI,BamHI`) |
 | `1.89-motifs` | Get a consensus from motif instances of equal length | `sequences` | none |
@@ -372,16 +374,13 @@ podman run --rm dnalinux/biopython /biopython/bin/python -c "import Bio; print(B
 | `Bio.Restriction` | Restriction enzyme sites |
 | `Bio.PopGen` | GenePop population genetics files |
 | `Bio.Cluster` | Clustering (k-means, hierarchical) |
-| `Bio.Graphics.GenomeDiagram` | Genome diagrams (needs ReportLab, not in image) |
 
 ## Additional Resources
 
 - Official documentation: https://biopython.org/docs/latest/
 - Tutorial: https://biopython.org/docs/latest/Tutorial/
-- GitHub: https://github.com/biopython/biopython
 - Release notes: https://github.com/biopython/biopython/blob/master/NEWS.rst
 - Deprecated APIs: https://github.com/biopython/biopython/blob/master/DEPRECATED.rst
-- Mailing list: biopython@biopython.org
 
 ## Citation
 

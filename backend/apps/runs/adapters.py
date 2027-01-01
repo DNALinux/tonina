@@ -1221,6 +1221,26 @@ def compute_outputs(
             ]
         }
 
+    if adapter == "biopython_protein_properties":
+        sequences = _values(inputs, "sequences")
+        if not sequences:
+            raise AdapterError("Biopython requires at least one sequence file.")
+        for path in sequences:
+            _bio_seq_file(path)
+        return {"properties": [_result("biopython", "protein_properties.json")]}
+
+    if adapter == "biopython_tree_compare":
+        tree_a = _bio_tree_file(_one(inputs, "tree_a"))
+        tree_b = _bio_tree_file(_one(inputs, "tree_b"))
+        return {
+            "comparison": [
+                _result(
+                    "biopython",
+                    f"{_bio_stem(tree_a)}_vs_{_bio_stem(tree_b)}_tree_comparison.json",
+                )
+            ]
+        }
+
     if adapter == "biopython_pdb":
         structure = _one(inputs, "structure")
         _bio_structure_file(structure)
@@ -1939,6 +1959,32 @@ def build_command(
             ]
         )
 
+    if adapter == "biopython_protein_properties":
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "protein_properties",
+                _container(outputs["properties"][0]),
+                *[_container(path) for path in _values(inputs, "sequences")],
+            ]
+        )
+
+    if adapter == "biopython_tree_compare":
+        return CommandSpec(
+            [
+                "/biopython/bin/python",
+                "-c",
+                BIOPYTHON_OPERATION_SCRIPT,
+                "tree_compare",
+                "1" if parameters.get("rooted", False) else "0",
+                _container(_one(inputs, "tree_a")),
+                _container(_one(inputs, "tree_b")),
+                _container(outputs["comparison"][0]),
+            ]
+        )
+
     if adapter == "biopython_pdb":
         chain = str(parameters.get("chain") or "").strip()
         residue_a = parameters.get("residue_a")
@@ -2452,6 +2498,7 @@ import gzip
 import json
 import os
 import sys
+from collections import Counter
 
 from Bio import Align, AlignIO, Entrez, Phylo, Restriction, SeqIO, motifs
 from Bio.Blast import NCBIWWW, NCBIXML
@@ -2459,8 +2506,11 @@ from Bio.PDB import MMCIFParser, PDBParser
 from Bio.Phylo.TreeConstruction import DistanceCalculator, DistanceTreeConstructor
 from Bio.SeqRecord import SeqRecord
 from Bio.SeqUtils import MeltingTemp, gc_fraction, molecular_weight
+from Bio.SeqUtils.ProtParam import ProteinAnalysis
 
 _NUCLEOTIDE = set("ACGTUNRYSWKMBDHV.-")
+_AMINO_ACIDS = set("ACDEFGHIKLMNPQRSTVWY")
+_MAX_LISTED_GROUPS = 100
 _EXT_FORMATS = {
     ".fasta": "fasta",
     ".fa": "fasta",
@@ -2729,6 +2779,191 @@ def op_tree_report(args):
     write_json(output_path, report)
 
 
+def protein_problem(seq):
+    if not seq:
+        return "empty sequence"
+    # A, C, G, T and N are also amino acids, so DNA would give wrong values
+    # instead of an error.
+    bases = sum(seq.count(base) for base in "ACGTUN")
+    if len(seq) >= 10 and len(set(seq)) >= 3 and bases >= 0.9 * len(seq):
+        return "looks like DNA or RNA; translate it to protein first"
+    unknown = sorted(set(seq) - _AMINO_ACIDS)
+    if unknown:
+        found = ", ".join(letter + " x" + str(seq.count(letter)) for letter in unknown)
+        return "has letters that are not one of the 20 amino acids: " + found
+    return None
+
+
+def op_protein_properties(args):
+    output_path, input_paths = args[0], args[1:]
+    files = []
+    record_count = 0
+    calculated_count = 0
+    problem = "no sequences found"
+    for path in input_paths:
+        fmt = detect_format(path)
+        records = []
+        for record in parse_records(path, fmt):
+            # Gaps and a final stop codon are not residues.
+            seq = str(record.seq).upper().replace("-", "").replace(".", "")
+            seq = seq.removesuffix("*")
+            entry = {
+                "id": record.id,
+                "description": record.description,
+                "length": len(seq),
+                "problem": protein_problem(seq),
+                "properties": None,
+            }
+            if entry["problem"]:
+                problem = record.id + " " + entry["problem"]
+            else:
+                protein = ProteinAnalysis(seq)
+                instability = protein.instability_index()
+                reduced, cystines = protein.molar_extinction_coefficient()
+                entry["properties"] = {
+                    "molecular_weight_g_mol": round(protein.molecular_weight(), 3),
+                    "isoelectric_point": round(protein.isoelectric_point(), 2),
+                    "charge_at_ph_7": round(protein.charge_at_pH(7.0), 2),
+                    "instability_index": round(instability, 2),
+                    "predicted_stable": instability < 40,
+                    "gravy_hydrophobicity": round(protein.gravy(), 3),
+                    "aromaticity": round(protein.aromaticity(), 3),
+                    "extinction_coefficient_280nm": {
+                        "reduced_cysteines": reduced,
+                        "disulfide_bonds": cystines,
+                    },
+                    "amino_acid_counts": protein.count_amino_acids(),
+                }
+                calculated_count += 1
+            records.append(entry)
+            record_count += 1
+        files.append(
+            {"name": os.path.basename(path), "format": fmt, "records": records}
+        )
+    if not calculated_count:
+        raise ValueError("no protein properties could be calculated: " + problem)
+    write_json(
+        output_path,
+        {
+            "files": files,
+            "record_count": record_count,
+            "calculated_count": calculated_count,
+        },
+    )
+
+
+def read_tree(path):
+    name = os.path.basename(path)
+    fmt = "newick"
+    with open_text(path) as handle:
+        first = next((line.strip() for line in handle if line.strip()), "")
+    if first.upper().startswith("#NEXUS"):
+        fmt = "nexus"
+    elif first.startswith("<"):
+        fmt = "phyloxml"
+    with open_text(path) as handle:
+        try:
+            tree = Phylo.read(handle, fmt)
+        except Exception as exc:
+            raise ValueError(
+                "could not read " + name + " as one " + fmt + " tree: " + str(exc)
+            ) from exc
+    # Parents come before their children. No recursion, so deep trees work.
+    clades, pending = [], [tree.root]
+    while pending:
+        clade = pending.pop()
+        clades.append(clade)
+        pending.extend(clade.clades)
+    taxa = [str(clade.name or "").strip() for clade in clades if not clade.clades]
+    if "" in taxa:
+        raise ValueError(name + " has a tip without a name")
+    repeated = sorted(taxon for taxon, times in Counter(taxa).items() if times > 1)
+    if repeated:
+        raise ValueError(name + " has repeated taxon names: " + ", ".join(repeated[:5]))
+    return {"name": name, "format": fmt, "clades": clades, "taxa": set(taxa)}
+
+
+def tree_groups(tree, shared, rooted):
+    # A group is a set of shared taxa, kept as the bits of one integer.
+    bits = {taxon: 1 << index for index, taxon in enumerate(shared)}
+    everyone = (1 << len(shared)) - 1
+    members = {}
+    groups = set()
+    for clade in reversed(tree["clades"]):
+        if clade.clades:
+            group = 0
+            for child in clade.clades:
+                group |= members[id(child)]
+        else:
+            group = bits.get(str(clade.name).strip(), 0)
+        members[id(clade)] = group
+        largest = len(shared) - 1
+        if not rooted:
+            # A branch splits the taxa in two: keep the side without the first taxon.
+            largest = len(shared) - 2
+            if group & 1:
+                group ^= everyone
+        if 2 <= group.bit_count() <= largest:
+            groups.add(group)
+    return groups
+
+
+def op_tree_compare(args):
+    rooted = args[0] == "1"
+    output_path = args[3]
+    tree_a, tree_b = read_tree(args[1]), read_tree(args[2])
+    shared = sorted(tree_a["taxa"] & tree_b["taxa"])
+    needed = 3 if rooted else 4
+    if len(shared) < needed:
+        raise ValueError(
+            "the trees share " + str(len(shared)) + " taxa, and comparing them needs "
+            + "at least " + str(needed) + ". Taxon names must match exactly."
+        )
+    groups_a = tree_groups(tree_a, shared, rooted)
+    groups_b = tree_groups(tree_b, shared, rooted)
+
+    def listed(groups):
+        names = []
+        for group in groups:
+            inside = [t for i, t in enumerate(shared) if group >> i & 1]
+            if not rooted and 2 * len(inside) > len(shared):
+                inside = [t for i, t in enumerate(shared) if not group >> i & 1]
+            names.append(inside)
+        return sorted(names, key=lambda item: (len(item), item))[:_MAX_LISTED_GROUPS]
+
+    def summary(tree, groups):
+        return {
+            "name": tree["name"],
+            "format": tree["format"],
+            "taxon_count": len(tree["taxa"]),
+            "group_count": len(groups),
+        }
+
+    distance = len(groups_a ^ groups_b)
+    largest = len(groups_a) + len(groups_b)
+    write_json(
+        output_path,
+        {
+            "tree_a": summary(tree_a, groups_a),
+            "tree_b": summary(tree_b, groups_b),
+            "rooted": rooted,
+            "same_topology": distance == 0,
+            "robinson_foulds": distance,
+            "max_robinson_foulds": largest,
+            "normalized_robinson_foulds": round(distance / largest, 6) if largest else 0.0,
+            "shared_group_count": len(groups_a & groups_b),
+            "groups_only_in_a_count": len(groups_a - groups_b),
+            "groups_only_in_b_count": len(groups_b - groups_a),
+            "max_groups_listed": _MAX_LISTED_GROUPS,
+            "groups_only_in_a": listed(groups_a - groups_b),
+            "groups_only_in_b": listed(groups_b - groups_a),
+            "shared_taxa": shared,
+            "taxa_only_in_a": sorted(tree_a["taxa"] - tree_b["taxa"]),
+            "taxa_only_in_b": sorted(tree_b["taxa"] - tree_a["taxa"]),
+        },
+    )
+
+
 def op_pdb(args):
     chain_id = args[0]
     residue_a = args[1]
@@ -2958,6 +3193,8 @@ OPERATIONS = {
     "align": op_align,
     "tree": op_tree,
     "tree_report": op_tree_report,
+    "protein_properties": op_protein_properties,
+    "tree_compare": op_tree_compare,
     "pdb": op_pdb,
     "restriction": op_restriction,
     "motifs": op_motifs,
@@ -3385,6 +3622,42 @@ def validate_outputs(
                         "Tree report present."
                         if ok
                         else "Missing format/terminal_taxa.",
+                    )
+            elif adapter == "biopython_protein_properties" and rel.endswith(".json"):
+                try:
+                    report = json.loads(host.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    add(f"{group}:{rel}:json", False, str(exc))
+                else:
+                    calculated = report.get("calculated_count")
+                    ok = (
+                        isinstance(report.get("files"), list)
+                        and isinstance(calculated, int)
+                        and calculated > 0
+                    )
+                    add(
+                        f"{group}:{rel}:protein_properties",
+                        ok,
+                        f"Properties of {calculated} of {report.get('record_count')} "
+                        "proteins present."
+                        if ok
+                        else "Missing files, or no protein was calculated.",
+                    )
+            elif adapter == "biopython_tree_compare" and rel.endswith(".json"):
+                try:
+                    report = json.loads(host.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    add(f"{group}:{rel}:json", False, str(exc))
+                else:
+                    ok = isinstance(report.get("robinson_foulds"), int) and bool(
+                        report.get("shared_taxa")
+                    )
+                    add(
+                        f"{group}:{rel}:tree_comparison",
+                        ok,
+                        "Tree comparison present."
+                        if ok
+                        else "Missing robinson_foulds/shared_taxa.",
                     )
             elif adapter == "biopython_pdb" and rel.endswith(".json"):
                 try:

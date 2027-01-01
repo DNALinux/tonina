@@ -34,6 +34,8 @@ _ADAPTER_SKILLS = {
     "biopython_align": "biopython",
     "biopython_tree": "biopython",
     "biopython_tree_report": "biopython",
+    "biopython_protein_properties": "biopython",
+    "biopython_tree_compare": "biopython",
     "biopython_pdb": "biopython",
     "biopython_restriction": "biopython",
     "biopython_motifs": "biopython",

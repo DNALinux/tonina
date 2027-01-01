@@ -136,7 +136,7 @@ def test_run_references_include_skill_and_omicscontainers(workspace, user):
     references = RunSerializer(run).data["references"]
     assert references[0]["number"] == 1
     assert references[-1]["number"] == len(references)
-    assert references[0]["name"] == "Tonina"
+    assert references[0]["name"] == "DNALinux Tonina"
     assert references[1]["name"] == "fastqc"
     assert "Andrews S. (2010). FastQC" in references[1]["citation"]
     assert references[-1]["name"] == "OmicsContainers"
@@ -147,7 +147,8 @@ def test_run_references_include_skill_and_omicscontainers(workspace, user):
 def test_tonina_is_cited_even_when_no_skill_was_used():
     from apps.runs.references import references_for_steps
 
-    assert [reference["name"] for reference in references_for_steps([])] == ["Tonina"]
+    names = [reference["name"] for reference in references_for_steps([])]
+    assert names == ["DNALinux Tonina"]
 
 
 def test_tonina_citation_matches_the_citation_file():

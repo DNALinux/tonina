@@ -142,7 +142,9 @@ def citation_blocks_for_skill(skill_name: str) -> list[str]:
 
 
 def references_for_steps(steps) -> list[dict]:
-    references: list[dict] = [{"name": "Tonina", "citation": TONINA_CITATION}]
+    references: list[dict] = [
+        {"name": "DNALinux Tonina", "citation": TONINA_CITATION}
+    ]
     seen_skills: set[str] = set()
     seen_blocks: set[str] = set()
     used_skill = False

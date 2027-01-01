@@ -137,7 +137,7 @@ def test_export_data_collects_prompts_answers_and_results(conversation, workspac
     assert result["runs"][0]["reference_numbers"] == [1, 2, 3]
     references = data["references"]
     assert [reference["number"] for reference in references] == [1, 2, 3]
-    assert references[0]["name"] == "Tonina"
+    assert references[0]["name"] == "DNALinux Tonina"
     assert "Tonina: The DNALinux AI Workspace for Bioinformatics (Version " in (
         references[0]["citation"]
     )
@@ -232,7 +232,7 @@ def test_render_pdf_includes_text_when_uncompressed(conversation, workspace, use
         b"Command",
         b"fastqc --outdir /workspace/results/fastqc -t 2 /workspace/data/reads.fastq.gz",
         b"Reference",
-        b"[1]",
+        b"[1] DNALinux Tonina",
         b"[2]",
         b"[3]",
         b"10.5281/zenodo.25733735",

@@ -425,7 +425,7 @@ def test_via_align_superpose_runtime_registers_artifacts(workspace, user):
     from apps.runs.references import references_for_steps
 
     references = references_for_steps(run.steps.all())
-    assert references[0]["name"] == "Tonina"
+    assert references[0]["name"] == "DNALinux Tonina"
     assert references[1]["name"] == "via-align"
     assert "Scaling agentic discovery reveals anomalous biological phenomena" in references[1]["citation"]
     assert "10.64898/2026.12.17.774882" in references[1]["citation"]

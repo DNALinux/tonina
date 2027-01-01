@@ -1,3 +1,5 @@
+from functools import partial
+
 from django.db.models import Count, IntegerField, OuterRef, Q, Subquery
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -113,10 +115,11 @@ class ConversationMessagesView(APIView):
 
 
 class ConversationExportView(APIView):
-    """Export one conversation. PDF is the first supported format."""
+    """Export one conversation as a PDF, in full or without the tools' scripts."""
 
     EXPORTERS = {
         "pdf": export_conversation_pdf,
+        "pdf-short": partial(export_conversation_pdf, short=True),
     }
 
     def get(self, request, workspace_id, conversation_id):

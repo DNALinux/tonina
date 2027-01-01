@@ -3,6 +3,7 @@ import pytest
 from reportlab.platypus import Table
 
 from apps.chat.export import (
+    _inline,
     _markdown_flowables,
     _styles,
     build_conversation_export,
@@ -65,6 +66,9 @@ def _seed_result(conversation, workspace, user):
         index=0,
         step_key="qc",
         tool_version=version,
+        image_tag="0.13.0",
+        image_digest="sha256:" + "b" * 64,
+        started_at=plan.created_at,
         status=RunStep.Status.COMPLETED,
         exit_code=0,
         command=[
@@ -377,6 +381,7 @@ def test_export_includes_authored_figure_graphics(
     assert len(authored) == 1
     assert authored[0]["goal"] == "Expression heatmap"
     assert authored[0]["output_group"] == "authored_figure"
+    assert authored[0]["container"].startswith("dnalinux/biofigure:3.9.4-src (sha256:")
     assert authored[0]["image_base64"]
 
     pdf = render_pdf(data, compress=False)
@@ -490,3 +495,94 @@ def test_export_splits_tables_between_rows_and_repeats_the_header():
     )
     assert first[0] == second[0] == "Residue"
     assert first[1:] + second[1:] == [f"row{n}" for n in range(20)]
+
+
+def _add_script(conversation):
+    """Give the seeded step a command with a script, as the Biopython tools have."""
+    step = RunStep.objects.get(run__plan__conversation=conversation)
+    script = "\n".join(f"line{n} = {n} < 7 and 'x'" for n in range(200))
+    step.command = ["python", "-c", script, "contacts", "", "/workspace/data/a.pdb"]
+    step.save(update_fields=["command"])
+
+
+def test_short_pdf_leaves_out_only_the_script(conversation, workspace, user):
+    _seed_result(conversation, workspace, user)
+    _add_script(conversation)
+    data = build_conversation_export(conversation)
+    full = render_pdf(data, compress=False)
+    short = render_pdf(data, compress=False, short=True)
+
+    assert b"line0 = 0 < 7" in full and b"line199" in full
+    assert b"Tonina script" not in full
+    assert b"line0" not in short and b"line199" not in short
+    assert (
+        b"python -c '<Tonina script, 200 lines>' contacts '' /workspace/data/a.pdb"
+        in short
+    )
+    assert b"The script is left out here." in short
+    for pdf in (full, short):
+        assert b"Container: docker.io/biocontainers/fastqc:0.13.0" in pdf
+        assert b"b" * 64 in pdf
+
+
+def test_short_pdf_keeps_commands_without_a_script(conversation, workspace, user):
+    _seed_result(conversation, workspace, user)
+    pdf = render_pdf(build_conversation_export(conversation), compress=False, short=True)
+    assert (
+        b"fastqc --outdir /workspace/results/fastqc -t 2 /workspace/data/reads.fastq.gz"
+        in pdf
+    )
+    assert b"left out here" not in pdf
+
+
+def test_export_names_no_container_for_a_step_that_did_not_run(
+    conversation, workspace, user
+):
+    _seed_result(conversation, workspace, user)
+    RunStep.objects.update(started_at=None)
+    data = build_conversation_export(conversation)
+    assert data["results"][0]["runs"][0]["steps"][0]["container"] == ""
+    assert b"Container:" not in render_pdf(data, compress=False)
+
+
+def test_short_pdf_endpoint(auth_client, conversation, workspace, user):
+    _seed_result(conversation, workspace, user)
+    _add_script(conversation)
+    url = export_url(workspace, conversation)
+    full = auth_client.get(url, {"export_format": "pdf"})
+    short = auth_client.get(url, {"export_format": "pdf-short"})
+    assert short.status_code == 200
+    assert short["Content-Type"] == "application/pdf"
+    assert f'-{str(conversation.id)[:8]}-short.pdf"' in short["Content-Disposition"]
+    assert short.content.startswith(b"%PDF-")
+    assert len(short.content) < len(full.content)
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("**HIS 87** and __LYS 66__", "<b>HIS 87</b> and <b>LYS 66</b>"),
+        ("**HLA-A*02:01**, **HLA-B*07:02**", "<b>HLA-A*02:01</b>, <b>HLA-B*07:02</b>"),
+        ("***both***", "<b><i>both</i></b>"),
+        ("*a **b** c*", "<i>a <b>b</b> c</i>"),
+        ("2 ** 3 and 4 ** 5", "2 ** 3 and 4 ** 5"),
+        ("run__1__R1", "run__1__R1"),
+    ],
+)
+def test_export_finds_bold_text(text, expected):
+    assert _inline(text) == expected
+
+
+def test_export_draws_bold_text_and_code_as_written(conversation, workspace):
+    Message.objects.create(
+        conversation=conversation,
+        role=Message.Role.ASSISTANT,
+        content="Some **bold** text\n\n```\nif a < b && c > d:\n```",
+    )
+    (text, code) = _markdown_flowables(
+        conversation.messages.get().content, _styles(), 490
+    )
+    fonts = {part.text.strip(): part.fontName for part in text.frags}
+    assert "Bold" in fonts["bold"] and "Bold" not in fonts["text"]
+    pdf = render_pdf(build_conversation_export(conversation), compress=False)
+    assert b"if a < b && c > d:" in pdf

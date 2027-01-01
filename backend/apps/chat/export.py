@@ -64,6 +64,14 @@ def _register_fonts() -> tuple[str, str, str, bool]:
             pdfmetrics.registerFont(TTFont("DNALinuxSans", str(regular)))
             pdfmetrics.registerFont(TTFont("DNALinuxSans-Bold", str(bold)))
             pdfmetrics.registerFont(TTFont("DNALinuxMono", str(mono)))
+            # Without this, text marked as bold is drawn with the normal font.
+            pdfmetrics.registerFontFamily(
+                "DNALinuxSans",
+                normal="DNALinuxSans",
+                bold="DNALinuxSans-Bold",
+                italic="DNALinuxSans",
+                boldItalic="DNALinuxSans-Bold",
+            )
             return "DNALinuxSans", "DNALinuxSans-Bold", "DNALinuxMono", True
         except Exception:  # noqa: BLE001 - fall back to built-in fonts
             pass
@@ -145,6 +153,11 @@ def _encode_result_image(workspace, path: str) -> str | None:
         return None
 
 
+def _container(repository: str, tag: str, digest: str) -> str:
+    """The container image; the digest is its exact version, tags can move."""
+    return f"{repository}:{tag} ({digest})" if digest else f"{repository}:{tag}"
+
+
 def _run_report_line(message: Message) -> str:
     """One line in place of the report the assistant received about a run."""
     outcome = str(message.metadata.get("status", "")).replace("_", " ")
@@ -218,6 +231,15 @@ def build_conversation_export(conversation) -> dict:
                     "error": step.error,
                     "failure_stage": step.failure_stage,
                     "command": step_command(step),
+                    "container": (
+                        _container(
+                            step.tool_version.image_repository,
+                            step.image_tag or step.tool_version.image_tag,
+                            step.image_digest,
+                        )
+                        if step.started_at
+                        else ""
+                    ),
                     "validation_summary": _validation_summary(step.validation),
                 }
                 for step in steps
@@ -302,7 +324,7 @@ def build_conversation_export(conversation) -> dict:
 
     figure_workflows = (
         FigureWorkflow.objects.filter(conversation=conversation)
-        .prefetch_related("runs")
+        .prefetch_related("runs__revision")
         .order_by("created_at", "id")
     )
     for workflow in figure_workflows:
@@ -334,6 +356,11 @@ def build_conversation_export(conversation) -> dict:
                         "run_id": str(run.id),
                         "run_short_id": str(run.id)[:8],
                         "workflow_id": str(workflow.id),
+                        "container": _container(
+                            run.revision.image_repository,
+                            run.revision.image_tag,
+                            run.image_digest or run.revision.image_digest,
+                        ),
                         "image_base64": _encode_result_image(workspace, path),
                     }
                 )
@@ -366,10 +393,16 @@ def build_conversation_export(conversation) -> dict:
 INLINE_CODE_FONT = MONO
 
 
-def _escape(text: str) -> str:
+def _printable(text: str) -> str:
+    """Text for a code box, which shows it as it is."""
     if not UNICODE_FONTS:
         text = text.encode("cp1252", errors="replace").decode("cp1252")
-    return html.escape(text, quote=False)
+    return text
+
+
+def _escape(text: str) -> str:
+    """Text for a paragraph, which reads tags such as <b>."""
+    return html.escape(_printable(text), quote=False)
 
 
 def _inline(text: str) -> str:
@@ -382,15 +415,33 @@ def _inline(text: str) -> str:
 
     escaped = re.sub(r"`([^`]+)`", stash_code, escaped)
     escaped = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", r"\1 (\2)", escaped)
-    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", escaped)
-    escaped = re.sub(r"__([^_]+)__", r"<b>\1</b>", escaped)
-    escaped = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<i>\1</i>", escaped)
+    # Like the chat: "2 ** 3" and "run__1__R1" are not bold.
+    escaped = re.sub(r"\*\*(?!\s)(.+?)(?<!\s)\*\*(?!\*)", r"<b>\1</b>", escaped)
+    escaped = re.sub(r"(?<!\w)__(?!\s)(.+?)(?<!\s)__(?!\w)", r"<b>\1</b>", escaped)
+    # Only whole bold parts inside, because tags that cross stop the export.
+    escaped = re.sub(
+        r"(?<!\*)\*((?:[^*\n<]|<b>[^<]*</b>)+)\*(?!\*)", r"<i>\1</i>", escaped
+    )
     for index, code in enumerate(code_spans):
         escaped = escaped.replace(
             f"\x00CODE{index}\x00",
             f'<font name="{INLINE_CODE_FONT}">{code}</font>',
         )
     return escaped
+
+
+# A longer argument is the script of a tool, not something the user chose.
+_MAX_ARGUMENT_LINES = 5
+
+
+def _without_scripts(command: list[str]) -> list[str]:
+    """The command with a short text in place of each script inside it."""
+    return [
+        f"<Tonina script, {lines} lines>"
+        if (lines := len(argument.strip().splitlines())) > _MAX_ARGUMENT_LINES
+        else argument
+        for argument in command
+    ]
 
 
 def _wrap_code(text: str, width: int = 96) -> str:
@@ -663,7 +714,9 @@ def _markdown_flowables(
                 index += 1
             index += 1  # closing fence (or end of text)
             flowables.append(
-                Preformatted(_wrap_code(_escape("\n".join(code_lines))), styles["Code"])
+                Preformatted(
+                    _wrap_code(_printable("\n".join(code_lines))), styles["Code"]
+                )
             )
             continue
 
@@ -824,8 +877,11 @@ def _result_image_flowable(graphic: dict, max_width: float, max_height: float):
         return None
 
 
-def render_pdf(data: dict, *, compress: bool = True) -> bytes:
-    """Render the export data as a PDF document."""
+def render_pdf(data: dict, *, compress: bool = True, short: bool = False) -> bytes:
+    """Render the export data as a PDF document.
+
+    The short version leaves out the scripts that are inside some commands.
+    """
     buffer = io.BytesIO()
     styles = _styles()
     page_width, _page_height = A4
@@ -1046,14 +1102,29 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
                         bulletText="•",
                     )
                 )
+                if step.get("container"):
+                    story.append(
+                        Paragraph(_escape(f"Container: {step['container']}"), styles["Meta"])
+                    )
                 if step.get("command"):
+                    command = step["command"]
+                    if short:
+                        command = _without_scripts(command)
                     story.append(Paragraph("Command", styles["Label"]))
                     story.append(
                         Preformatted(
-                            _wrap_code(_escape(shlex.join(step["command"]))),
+                            _wrap_code(_printable(shlex.join(command))),
                             styles["Code"],
                         )
                     )
+                    if command != step["command"]:
+                        story.append(
+                            Paragraph(
+                                "The script is left out here. The complete command is "
+                                "in the full PDF and on the Runs page.",
+                                styles["Meta"],
+                            )
+                        )
             if run["artifacts"]:
                 story.append(
                     Paragraph(
@@ -1146,6 +1217,12 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
             story.append(
                 Paragraph(_escape(" · ".join(meta_bits)), styles["Meta"])
             )
+            if graphic.get("container"):
+                story.append(
+                    Paragraph(
+                        _escape(f"Container: {graphic['container']}"), styles["Meta"]
+                    )
+                )
             flowable = _result_image_flowable(
                 graphic, content_width, max_image_height
             )
@@ -1178,13 +1255,19 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
     return buffer.getvalue()
 
 
-def export_filename(conversation) -> str:
+def export_filename(conversation, *, short: bool = False) -> str:
     """Name the file after the workspace; the ID tells its conversations apart."""
     slug = slugify(conversation.workspace.name)[:80].strip("-") or "conversation"
-    return f"{slug}-{str(conversation.id)[:8]}.pdf"
+    return f"{slug}-{str(conversation.id)[:8]}{'-short' if short else ''}.pdf"
 
 
-def export_conversation_pdf(conversation) -> tuple[bytes, str, str]:
+def export_conversation_pdf(
+    conversation, *, short: bool = False
+) -> tuple[bytes, str, str]:
     """Return (content, content_type, filename) for a PDF export."""
     data = build_conversation_export(conversation)
-    return render_pdf(data), "application/pdf", export_filename(conversation)
+    return (
+        render_pdf(data, short=short),
+        "application/pdf",
+        export_filename(conversation, short=short),
+    )

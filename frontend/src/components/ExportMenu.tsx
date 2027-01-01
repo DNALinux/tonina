@@ -9,8 +9,14 @@ import { Spinner } from "./ui/Spinner";
 const EXPORT_FORMATS = [
   {
     id: "pdf",
-    label: "PDF document",
-    description: "Prompts, answers, results, and figures",
+    label: "PDF (full)",
+    description: "With the scripts that some tools run",
+    icon: FileText,
+  },
+  {
+    id: "pdf-short",
+    label: "PDF (short)",
+    description: "The same, without those scripts",
     icon: FileText,
   },
 ] as const;

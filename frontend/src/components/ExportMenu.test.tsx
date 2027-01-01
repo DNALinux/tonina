@@ -28,7 +28,10 @@ describe("ExportMenu", () => {
     ).toBeDisabled();
   });
 
-  it("lists PDF export and downloads the exported file", async () => {
+  it.each([
+    ["PDF (full)", "pdf"],
+    ["PDF (short)", "pdf-short"],
+  ])("lists %s and downloads the exported file", async (label, format) => {
     const createObjectURL = vi.fn(() => "blob:export");
     const revokeObjectURL = vi.fn();
     Object.defineProperty(URL, "createObjectURL", {
@@ -52,12 +55,11 @@ describe("ExportMenu", () => {
     const user = userEvent.setup();
     renderMenu();
     await user.click(screen.getByRole("button", { name: "Export conversation" }));
-    expect(screen.getByRole("menuitem", { name: /PDF document/ })).toBeVisible();
-
-    await user.click(screen.getByRole("menuitem", { name: /PDF document/ }));
+    expect(screen.getAllByRole("menuitem")).toHaveLength(2);
+    await user.click(screen.getByText(label));
 
     await waitFor(() => {
-      expect(exportSpy).toHaveBeenCalledWith("ws-1", "conv-1", "pdf");
+      expect(exportSpy).toHaveBeenCalledWith("ws-1", "conv-1", format);
     });
     await waitFor(() => {
       expect(clickSpy).toHaveBeenCalled();
@@ -74,7 +76,7 @@ describe("ExportMenu", () => {
     const user = userEvent.setup();
     renderMenu();
     await user.click(screen.getByRole("button", { name: "Export conversation" }));
-    await user.click(screen.getByRole("menuitem", { name: /PDF document/ }));
+    await user.click(screen.getByText("PDF (full)"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Export failed.");
   });
 });

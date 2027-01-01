@@ -1,4 +1,4 @@
-catalog_revision: 2026.12.31-1
+catalog_revision: 2027.01.01-1
 tools:
 - slug: fastqc
   name: FastQC
@@ -635,6 +635,76 @@ tools:
       cardinality: one
       description: Tree summary JSON with taxa, branch length, and optional tip-to-tip
         distance.
+  - version: 1.89-protein-properties
+    display_name: Biopython 1.89 (protein properties)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_protein_properties
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties: {}
+    slots:
+    - name: sequences
+      required: true
+      cardinality: many
+      description: Protein sequence files (FASTA, GenBank, or EMBL, plain or gzip).
+    output_groups:
+    - name: properties
+      cardinality: one
+      description: Per-protein molecular weight, isoelectric point, charge, instability,
+        hydrophobicity, and composition JSON.
+  - version: 1.89-tree-compare
+    display_name: Biopython 1.89 (tree comparison)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_tree_compare
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        rooted:
+          type: boolean
+          default: false
+          description: Also compare where the root is. Leave it off for unrooted trees,
+            such as neighbor-joining ones.
+    slots:
+    - name: tree_a
+      required: true
+      cardinality: one
+      description: First phylogenetic tree (Newick, NEXUS, or phyloXML, plain or gzip).
+    - name: tree_b
+      required: true
+      cardinality: one
+      description: Second phylogenetic tree. Taxon names must match the first one exactly.
+    output_groups:
+    - name: comparison
+      cardinality: one
+      description: Robinson-Foulds distance, differing groups, and shared taxa JSON.
   - version: 1.89-pdb
     display_name: Biopython 1.89 (structure report)
     upstream_version: '1.89'

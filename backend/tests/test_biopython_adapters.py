@@ -41,6 +41,8 @@ def test_biopython_catalog_exposes_all_operations():
         "1.89-align": ("biopython_align", False),
         "1.89-tree": ("biopython_tree", False),
         "1.89-tree-report": ("biopython_tree_report", False),
+        "1.89-protein-properties": ("biopython_protein_properties", False),
+        "1.89-tree-compare": ("biopython_tree_compare", False),
         "1.89-pdb": ("biopython_pdb", False),
         "1.89-restriction": ("biopython_restriction", False),
         "1.89-motifs": ("biopython_motifs", False),
@@ -225,6 +227,71 @@ def test_tree_and_tree_report_chain(workspace, user):
                     }
                 ],
             },
+        )
+    assert "output_contract" in {error["code"] for error in exc.value.errors}
+
+
+def test_protein_properties_plan_and_command(workspace, user):
+    first = _f(workspace, "data/one.faa", b">p1\nMKWVTF\n")
+    second = _f(workspace, "data/two.fasta.gz", b"gzip")
+    step = _build(
+        workspace,
+        user,
+        "1.89-protein-properties",
+        {"sequences": [{"file_id": str(first.id)}, {"file_id": str(second.id)}]},
+    )["steps"][0]
+    assert step["outputs"] == {
+        "properties": ["results/biopython/protein_properties.json"]
+    }
+    command = adapters.build_command(
+        "biopython_protein_properties",
+        step["parameters"],
+        step["input_paths"],
+        step["outputs"],
+    )
+    assert command.argv[3:] == [
+        "protein_properties",
+        "/workspace/results/biopython/protein_properties.json",
+        "/workspace/data/one.faa",
+        "/workspace/data/two.fasta.gz",
+    ]
+
+
+def test_tree_compare_plan_and_command(workspace, user):
+    tree_a = _f(workspace, "data/nj.nwk", b"((a,b),(c,d));\n")
+    tree_b = _f(workspace, "data/upgma.xml", b"<phyloxml/>\n")
+    inputs = {
+        "tree_a": {"file_id": str(tree_a.id)},
+        "tree_b": {"file_id": str(tree_b.id)},
+    }
+    for parameters, flag in (({}, "0"), ({"rooted": True}, "1")):
+        step = _build(workspace, user, "1.89-tree-compare", inputs, parameters)[
+            "steps"
+        ][0]
+        assert step["outputs"] == {
+            "comparison": ["results/biopython/nj_vs_upgma_tree_comparison.json"]
+        }
+        command = adapters.build_command(
+            "biopython_tree_compare",
+            step["parameters"],
+            step["input_paths"],
+            step["outputs"],
+        )
+        assert command.argv[3:] == [
+            "tree_compare",
+            flag,
+            "/workspace/data/nj.nwk",
+            "/workspace/data/upgma.xml",
+            "/workspace/results/biopython/nj_vs_upgma_tree_comparison.json",
+        ]
+
+    notes = _f(workspace, "data/notes.txt", b"not a tree\n")
+    with pytest.raises(PlanValidationError) as exc:
+        _build(
+            workspace,
+            user,
+            "1.89-tree-compare",
+            {**inputs, "tree_b": {"file_id": str(notes.id)}},
         )
     assert "output_contract" in {error["code"] for error in exc.value.errors}
 
@@ -479,6 +546,14 @@ def test_all_biopython_validators_accept_expected_outputs(workspace):
             },
         ),
         ("biopython_tree_report", {"report": ["results/biopython/tree_report.json"]}),
+        (
+            "biopython_protein_properties",
+            {"properties": ["results/biopython/protein_properties.json"]},
+        ),
+        (
+            "biopython_tree_compare",
+            {"comparison": ["results/biopython/a_vs_b_tree_comparison.json"]},
+        ),
         ("biopython_pdb", {"report": ["results/biopython/1crn_structure.json"]}),
         ("biopython_restriction", {"sites": ["results/biopython/restriction_sites.json"]}),
         ("biopython_motifs", {"motifs": ["results/biopython/motifs.json"]}),
@@ -517,3 +592,13 @@ def test_biopython_validation_rejects_wrong_format(workspace):
         },
     )
     assert not adapters.validation_ok(checks)
+
+    empty = {
+        "biopython_protein_properties": b'{"files": [], "calculated_count": 0}',
+        "biopython_tree_compare": b'{"shared_taxa": []}',
+    }
+    for adapter, content in empty.items():
+        path = f"results/biopython/{adapter}.json"
+        make_file(workspace, path, content)
+        checks = adapters.validate_outputs(adapter, workspace, {"report": [path]})
+        assert not adapters.validation_ok(checks), adapter

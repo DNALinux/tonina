@@ -104,6 +104,16 @@ def files_for_step(step, *, empty: bool = False, adapter: str | None = None) -> 
                         b'"terminal_taxa": ["a", "b"], "total_branch_length": 1.0, '
                         b'"distance": null}'
                     )
+                elif adapter == "biopython_protein_properties":
+                    content = (
+                        b'{"files": [{"name": "x.fasta", "records": []}], '
+                        b'"record_count": 1, "calculated_count": 1}'
+                    )
+                elif adapter == "biopython_tree_compare":
+                    content = (
+                        b'{"robinson_foulds": 0, "same_topology": true, '
+                        b'"shared_taxa": ["a", "b", "c", "d"]}'
+                    )
                 elif adapter == "biopython_pdb":
                     content = (
                         b'{"models": 1, "chains": [{"id": "A", "residues": 2, '

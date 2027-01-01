@@ -138,7 +138,9 @@ def test_export_data_collects_prompts_answers_and_results(conversation, workspac
     references = data["references"]
     assert [reference["number"] for reference in references] == [1, 2, 3]
     assert references[0]["name"] == "Tonina"
-    assert "Tonina (Version " in references[0]["citation"]
+    assert "Tonina: The DNALinux AI Workspace for Bioinformatics (Version " in (
+        references[0]["citation"]
+    )
     assert references[1]["name"] == "fastqc"
     assert "FastQC: A quality control tool" in references[1]["citation"]
     assert references[-1]["name"] == "OmicsContainers"

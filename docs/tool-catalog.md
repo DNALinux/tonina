@@ -7,8 +7,8 @@ agent guidance and are not executed directly. Seurat's R scripts are reviewed
 copies vendored in `backend/apps/runs/seurat_scripts/` and are executed as a
 catalog adapter, not as arbitrary skill code.
 
-Current fixture: `tool-catalog/tools.yaml`, revision `2027.01.01-1`
-(13 tools, 45 runnable versions).
+Current fixture: `tool-catalog/tools.yaml`, revision `2027.01.01-2`
+(13 tools, 48 runnable versions).
 
 ## Catalog contents
 
@@ -19,7 +19,7 @@ Current fixture: `tool-catalog/tools.yaml`, revision `2027.01.01-1`
 | BWA 0.7.17 | `index`, `mem` | reference, reads, index | BWA index, SAM |
 | samtools 1.20 | `sort`, `index` | SAM/BAM | BAM, BAI |
 | SPAdes 4.2.0 | `spades` | paired FASTQ | contigs, scaffolds |
-| Biopython 1.89 | `stats`, `convert`, `seq-utils`, `translate`, `align`, `tree`, `tree-report`, `protein-properties`, `tree-compare`, `pdb`, `restriction`, `motifs`, `entrez-search`, `entrez-fetch`, `blast` | sequence/alignment/structure/tree files; NCBI parameters | statistics/metrics/alignment/structure/motif/restriction/BLAST JSON, converted files, translated FASTA, Newick tree + ASCII, fetched record |
+| Biopython 1.89 | `stats`, `convert`, `seq-utils`, `translate`, `align`, `tree`, `tree-report`, `protein-properties`, `tree-compare`, `consensus-tree`, `codon-usage`, `contacts`, `pdb`, `restriction`, `motifs`, `entrez-search`, `entrez-fetch`, `blast` | sequence/alignment/structure/tree files; NCBI parameters | statistics/metrics/alignment/structure/motif/restriction/BLAST JSON, converted files, translated FASTA, Newick tree + ASCII, fetched record |
 | pyDOCK 0.9.0 | `blastermaster`, `ligand-build`, `dock`, `score`, `zinc-query` | receptor/ligand PDB, `.smi`, dockfiles, DB2 ligands, pose mol2; ZINC filters | dockfiles + visualization, `.db2.gz`, docking scores/poses/progress, pose scores CSV, ZINC22 bundle list |
 | Protein Figure 1.0.0 | `render`, `highlight` | PDB/mmCIF structure; PyMOL selections | rendered PNG figure |
 | GEO | `download` | GSM accession | all `.gz` supplementary files |
@@ -69,7 +69,24 @@ outputs are written under `results/biopython/`.
   of them. It detects Newick, NEXUS, or phyloXML, compares the taxa that both
   trees have, lists the others, and ignores branch lengths. `rooted` also
   compares where the root is.
-- Both tree tools accept `.nwk`, `.newick`, `.tre`, `.tree`, `.treefile`, `.dnd`,
+- `Biopython 1.89 (consensus tree)` — combines two or more trees with the same
+  taxa, from one or several files, into a majority-rule tree. It keeps the
+  groups found in more than half of the trees, or in `min_support_percent` of
+  them, and writes Newick with support percentages and mean branch lengths, an
+  ASCII rendering, and a JSON report that also lists the groups left out.
+  `rooted` treats the root of each tree as real. In a Newick file, each tree
+  must start on a new line.
+- `Biopython 1.89 (codon usage)` — count, frequency per thousand, fraction among
+  synonymous codons, and RSCU of the 64 codons, for FASTA coding sequences or
+  the CDS features of GenBank/EMBL files, with a genetic code `table`. Sequences
+  with stop codons inside, an incomplete last codon (FASTA only), or a different
+  genetic code get a `problem` and are not counted.
+- `Biopython 1.89 (structure contacts)` — residues with an atom within
+  `distance` (default 5 Å) of each ligand, or of the ones called `ligand`; or,
+  with `chain_a` and `chain_b`, the residue pairs in contact between two chains.
+  It uses the first model and the coordinates in the file, and ignores water and
+  hydrogens. Modified residues that are part of a chain are not ligands.
+- The tree report, comparison, and consensus tools accept `.nwk`, `.newick`, `.tre`, `.tree`, `.treefile`, `.dnd`,
   `.nex`, `.nexus`, and `.xml`. Tree report reads the file as its `format`
   option says (Newick by default), whatever the extension.
 - `Biopython 1.89 (structure report)` — parses PDB/mmCIF structures and reports
@@ -90,7 +107,7 @@ outputs are written under `results/biopython/`.
 
 Validation checks format markers for converted files and fetched records, JSON
 structure for statistics, metrics, protein properties, alignments, trees, tree
-comparisons, structures, motifs,
+comparisons, consensus trees, codon usage, contacts, structures, motifs,
 restriction, Entrez, and BLAST outputs, a Newick terminator for trees, and
 FASTA headers for translated proteins.
 

@@ -129,7 +129,7 @@ def test_list_tools_returns_only_runnable_tools(workspace, user):
     assert "FastQC 0.13.0" in displays
     assert "SPAdes 4.3.0" in displays
     assert "Biopython 1.89" in displays
-    assert len(payload["tools"]) == 45
+    assert len(payload["tools"]) == 48
     fastqc = next(tool for tool in payload["tools"] if tool["tool_slug"] == "fastqc")
     assert set(fastqc) == {
         "tool_version_id",

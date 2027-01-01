@@ -93,7 +93,13 @@ def files_for_step(step, *, empty: bool = False, adapter: str | None = None) -> 
                         b'{"query_id": "q", "target_id": "t", "mode": "global", '
                         b'"score": 4.0, "alignment": "target 0 ACCGGT 6\\n"}'
                     )
-                elif adapter == "biopython_tree":
+                elif adapter == "biopython_consensus_tree" and path.endswith(".json"):
+                    content = b'{"tree_count": 2, "taxa": ["a", "b", "c", "d"]}'
+                elif adapter == "biopython_codon_usage":
+                    content = b'{"codon_count": 1, "codons": [{"codon": "ATG", "count": 1}]}'
+                elif adapter == "biopython_contacts":
+                    content = b'{"kind": "chains", "pair_count": 0, "pairs": []}'
+                elif adapter in ("biopython_tree", "biopython_consensus_tree"):
                     if path.endswith(".nwk"):
                         content = b"(a:0,b:0.125,c:0.125);\n"
                     else:

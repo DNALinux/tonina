@@ -1,7 +1,7 @@
 ---
 name: biopython
 description: Comprehensive Python toolkit for molecular biology - sequence manipulation, file parsing, BLAST, phylogenetics, and structural bioinformatics
-version: 1.3.0
+version: 1.4.0
 platforms: [macos, linux]
 metadata:
   hermes:
@@ -27,6 +27,9 @@ or ask the user to. Use `propose_analysis` with one of these Biopython tools.
 | `1.89-tree` | Build a tree from sequences that are already aligned | `alignment` | `input_format`, `method`, `model` |
 | `1.89-tree-report` | Summarize a tree, or get the distance between two taxa | `tree` | `format`, `taxon_a`, `taxon_b` |
 | `1.89-tree-compare` | Measure how different two trees are (Robinson-Foulds) | `tree_a`, `tree_b` | `rooted` |
+| `1.89-consensus-tree` | Combine several trees with the same taxa into one, with support values | `trees` (one or more files) | `min_support_percent`, `rooted` |
+| `1.89-codon-usage` | Count codons and get RSCU | `sequences` (coding FASTA, or GenBank with CDS) | `table` |
+| `1.89-contacts` | List residues near a ligand, or contacts between two chains | `structure` | `ligand`, or `chain_a` and `chain_b`; `distance` |
 | `1.89-protein-properties` | Get weight, pI, charge, stability and hydrophobicity of proteins | `sequences` (protein) | none |
 | `1.89-pdb` | Summarize a PDB or mmCIF structure, or get a CA-CA distance | `structure` | `chain`, `residue_a`, `residue_b` |
 | `1.89-restriction` | Find restriction sites | `sequences` | `enzymes` (such as `EcoRI,BamHI`) |
@@ -356,24 +359,6 @@ It does not repair or validate a structure. Inspect warnings for missing or diso
 # Check version (expect 1.89)
 podman run --rm dnalinux/biopython /biopython/bin/python -c "import Bio; print(Bio.__version__)"
 ```
-
-## Key Modules
-
-| Module | Purpose |
-|--------|---------|
-| `Bio.Seq` | Sequence objects, transcription, translation, reverse complement |
-| `Bio.SeqIO` | Read/write sequence files |
-| `Bio.AlignIO` | Read/write alignments |
-| `Bio.Entrez` | NCBI database access |
-| `Bio.Blast` | BLAST searches and parsing |
-| `Bio.Align` | Pairwise alignments |
-| `Bio.PDB` | Protein structures |
-| `Bio.Phylo` | Phylogenetic trees |
-| `Bio.SeqUtils` | Sequence utilities (GC, MW, melting temperature, etc.) |
-| `Bio.motifs` | Motif finding and analysis |
-| `Bio.Restriction` | Restriction enzyme sites |
-| `Bio.PopGen` | GenePop population genetics files |
-| `Bio.Cluster` | Clustering (k-means, hierarchical) |
 
 ## Additional Resources
 

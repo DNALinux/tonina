@@ -306,12 +306,13 @@ status and artifacts.
 
 ### Phase 3 (execution) summary
 
-The catalog now pins thirteen tools (45 runnable versions): FastQC 0.12.1,
+The catalog now pins thirteen tools (48 runnable versions): FastQC 0.12.1,
 fastp 1.3.3, BWA 0.7.17 index/mem, samtools 1.20 sort/index, SPAdes 4.2.0,
 Biopython 1.89 (sequence statistics, format conversion, sequence metrics,
 translation, pairwise alignment, distance trees, tree reports, tree comparison,
-protein properties, PDB/mmCIF structure reports, restriction analysis, motifs,
-Entrez search/fetch, and BLAST), pyDOCK 0.9.0 (blastermaster receptor preparation, ligand building,
+consensus trees, protein properties, codon usage, PDB/mmCIF structure reports,
+ligand and chain contacts, restriction analysis, motifs, Entrez search/fetch, and
+BLAST), pyDOCK 0.9.0 (blastermaster receptor preparation, ligand building,
 docking, pose scoring, and ZINC22 query), Protein Figure 1.0.0 (structure
 rendering and region highlighting), GEO sample download, six Seurat
 operations on 10x single-cell

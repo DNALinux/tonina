@@ -1,4 +1,4 @@
-catalog_revision: 2027.01.01-1
+catalog_revision: 2027.01.01-2
 tools:
 - slug: fastqc
   name: FastQC
@@ -705,6 +705,145 @@ tools:
     - name: comparison
       cardinality: one
       description: Robinson-Foulds distance, differing groups, and shared taxa JSON.
+  - version: 1.89-consensus-tree
+    display_name: Biopython 1.89 (consensus tree)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_consensus_tree
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        min_support_percent:
+          type: number
+          minimum: 50
+          maximum: 100
+          default: 50
+          description: Keep the groups found in at least this share of the trees. At 50,
+            keep those in more than half; at 100, those in every tree.
+        rooted:
+          type: boolean
+          default: false
+          description: Treat the root of each tree as real. Leave it off for unrooted
+            trees, such as neighbor-joining ones.
+    slots:
+    - name: trees
+      required: true
+      cardinality: many
+      description: Tree files with two or more trees in total (Newick, NEXUS, or phyloXML,
+        plain or gzip). All trees need the same taxa.
+    output_groups:
+    - name: tree_newick
+      cardinality: one
+      description: Consensus tree in Newick format, with support percentages and mean
+        branch lengths.
+    - name: tree_ascii
+      cardinality: one
+      description: ASCII rendering of the consensus tree.
+    - name: report
+      cardinality: one
+      description: Support of each group, and the groups left out, JSON.
+  - version: 1.89-codon-usage
+    display_name: Biopython 1.89 (codon usage)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_codon_usage
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        table:
+          type: integer
+          minimum: 1
+          maximum: 33
+          default: 1
+          description: NCBI genetic code table, such as 1 (standard), 2 (vertebrate
+            mitochondrial), or 11 (bacterial).
+    slots:
+    - name: sequences
+      required: true
+      cardinality: many
+      description: Coding sequences in FASTA, or GenBank or EMBL files with CDS features
+        (plain or gzip).
+    output_groups:
+    - name: usage
+      cardinality: one
+      description: Count, frequency per thousand, fraction, and RSCU of each codon JSON.
+  - version: 1.89-contacts
+    display_name: Biopython 1.89 (structure contacts)
+    upstream_version: '1.89'
+    image: dnalinux/biopython
+    tag: 1.89-pip
+    digest: sha256:4bb61b35ea7da35fe3f14894c0084e9a632d075a53f15e2e88046c88c20df80e
+    adapter: biopython_contacts
+    support_status: available
+    network: false
+    resources:
+      memory_gb: 2
+      cpu: 1
+      wall_time_seconds: 1800
+    smoke_command:
+    - /biopython/bin/python
+    - -c
+    - import Bio; print(Bio.__version__)
+    parameters_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        ligand:
+          type: string
+          pattern: ^[A-Za-z0-9]{1,5}$
+          description: Residue name of the ligand, such as HEM. Leave it empty for every
+            ligand.
+        chain_a:
+          type: string
+          pattern: ^[A-Za-z0-9]{1,4}$
+          description: First chain, to list the contacts between two chains instead.
+        chain_b:
+          type: string
+          pattern: ^[A-Za-z0-9]{1,4}$
+          description: Second chain.
+        distance:
+          type: number
+          minimum: 2
+          maximum: 15
+          default: 5
+          description: Largest distance between two atoms, in angstroms.
+    slots:
+    - name: structure
+      required: true
+      cardinality: one
+      description: Structure file (.pdb, .ent, .cif, or .mmcif, plain or gzip). Only
+        the first model is used.
+    output_groups:
+    - name: contacts
+      cardinality: one
+      description: Residues near each ligand, or residue pairs between two chains, with
+        their closest atoms JSON.
   - version: 1.89-pdb
     display_name: Biopython 1.89 (structure report)
     upstream_version: '1.89'

@@ -1,7 +1,7 @@
 ---
 name: biopython
 description: Comprehensive Python toolkit for molecular biology - sequence manipulation, file parsing, BLAST, phylogenetics, and structural bioinformatics
-version: 1.1.1
+version: 1.2.0
 platforms: [macos, linux]
 metadata:
   hermes:
@@ -13,13 +13,34 @@ metadata:
 
 ## In Tonina
 
-Tonina chat exposes the workspace through DNALinux MCP tools, not a host
-terminal. Do not ask the user to run these shell commands or provide host paths.
-Use `/workspace/...` paths with `list_files`, `read_text_file`, and
-`write_text_file`; use `fetch_url_text` and `download_url` for public URLs; and
-use `propose_analysis` when a catalog tool covers the analysis. If the commands
-above require tools that are not available in this session, explain the
-limitation rather than simulating execution.
+Tonina chat has no host terminal. Do not run the `podman` commands below there,
+or ask the user to. Use `propose_analysis` with one of these Biopython tools.
+`list_tools` gives the `tool_version_id`, and `get_tool` gives all parameters.
+
+| Version | Use it to | Input | Main parameters |
+|---|---|---|---|
+| `1.89` | Get sequence statistics | `sequences` (FASTA, FASTQ) | none |
+| `1.89-seq-utils` | Get GC content, molecular weight and melting temperature | `sequences` | none |
+| `1.89-convert` | Convert sequence or alignment formats | `input` | `input_format`, `output_format` |
+| `1.89-translate` | Translate DNA or RNA to protein | `sequences` | `table`, `cds`, `to_stop` |
+| `1.89-align` | Align two sequences (first record of each file) | `query`, `target` | `mode`, scores |
+| `1.89-tree` | Build a tree from sequences that are already aligned | `alignment` | `input_format`, `method`, `model` |
+| `1.89-tree-report` | Summarize a tree, or get the distance between two taxa | `tree` | `format`, `taxon_a`, `taxon_b` |
+| `1.89-pdb` | Summarize a PDB or mmCIF structure, or get a CA-CA distance | `structure` | `chain`, `residue_a`, `residue_b` |
+| `1.89-restriction` | Find restriction sites | `sequences` | `enzymes` (such as `EcoRI,BamHI`) |
+| `1.89-motifs` | Get a consensus from motif instances of equal length | `sequences` | none |
+| `1.89-entrez-search` | Search PubMed, nucleotide, protein or gene | none | `email`, `database`, `term`, `retmax` |
+| `1.89-entrez-fetch` | Download a GenBank or FASTA record | none | `email`, `database`, `accession` |
+| `1.89-blast` | Run BLAST at NCBI (first record) | `query` | `email`, `program`, `database`, `max_hits` |
+
+- Inputs are workspace files: find them with `list_files`. Save sequences that
+  the user pastes with `write_text_file`, and get public files with
+  `download_url`.
+- The last three tools need a contact email for NCBI. Ask the user for it; never
+  make one up.
+- These tools do not cover all of Biopython. Look in `list_tools` for another
+  tool first (via-align superposes structures, for example). If there is none,
+  say so and offer code to run outside Tonina. Never simulate results.
 
 # Biopython - Computational Molecular Biology in Python
 
@@ -29,27 +50,7 @@ Biopython is a comprehensive set of freely available Python tools for biological
 
 ## When to Use
 
-- Working with biological sequences (DNA, RNA, or protein)
-- Reading, writing, or converting file formats (FASTA, GenBank, FASTQ, PDB, mmCIF, etc.)
-- Accessing NCBI databases (GenBank, PubMed, Protein, Gene, etc.) via Entrez
-- Running BLAST searches or parsing BLAST results
-- Running pairwise or multiple sequence alignments
-- Analyzing protein structures from PDB/mmCIF files
-- Creating, manipulating, or visualizing phylogenetic trees
-- Finding sequence motifs or analyzing motif patterns
-- Calculating sequence statistics (GC content, molecular weight, melting temperature, etc.)
-- Restriction enzyme analysis, bacterial population genetics (GenePop), or clustering
-- Batch processing and custom molecular-biology pipelines
-
-## Core Capabilities
-
-1. **Sequence Handling** — `Bio.Seq` and `Bio.SeqIO` for sequence manipulation and file I/O
-2. **Alignment Analysis** — `Bio.Align` and `Bio.AlignIO` for pairwise and multiple sequence alignments
-3. **Database Access** — `Bio.Entrez` for programmatic access to NCBI databases
-4. **BLAST Operations** — `Bio.Blast` for running and parsing BLAST searches
-5. **Structural Bioinformatics** — `Bio.PDB` for working with 3D protein structures
-6. **Phylogenetics** — `Bio.Phylo` for phylogenetic tree manipulation and visualization
-7. **Advanced Features** — motifs, population genetics, sequence utilities, restriction analysis, clustering, genome diagrams
+Use it for sequences, file formats, NCBI databases, BLAST, pairwise alignment, protein structures, phylogenetic trees, motifs, restriction sites, GenePop files and clustering, and for scripts that combine them.
 
 ## Setup
 
@@ -78,7 +79,7 @@ All snippets run with `/biopython/bin/python` inside `dnalinux/biopython`. Add `
 ### 1. Read and parse FASTA files
 
 ```bash
-podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i -v "$(pwd)":/ftmp -w /ftmp dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import SeqIO
 
 for record in SeqIO.parse("sequences.fasta", "fasta"):
@@ -97,7 +98,7 @@ with open("file.fasta") as handle:
 ### 2. Convert GenBank to FASTA
 
 ```bash
-podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i -v "$(pwd)":/ftmp -w /ftmp dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import SeqIO
 
 SeqIO.convert("input.gb", "genbank", "output.fasta", "fasta")
@@ -226,7 +227,7 @@ In Biopython 1.86+ the default `gap_score` changed from `0` to `-1`, so fewer ti
 ### 10. Read a multiple alignment and build a phylogenetic tree
 
 ```bash
-podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i -v "$(pwd)":/ftmp -w /ftmp dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import AlignIO, Phylo
 from Bio.Phylo.TreeConstruction import DistanceCalculator, DistanceTreeConstructor
 
@@ -245,7 +246,7 @@ EOF
 ### 11. Read and visualize a phylogenetic tree
 
 ```bash
-podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i -v "$(pwd)":/ftmp -w /ftmp dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import Phylo
 
 tree = Phylo.read("tree.nwk", "newick")
@@ -261,7 +262,7 @@ EOF
 ### 12. Parse PDB structures
 
 ```bash
-podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i -v "$(pwd)":/ftmp -w /ftmp dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio.PDB import PDBParser
 
 parser = PDBParser(QUIET=True)
@@ -302,23 +303,7 @@ print(m.counts)
 EOF
 ```
 
-### 15. Batch sequence analysis pipeline
-
-```bash
-podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
-from Bio import SeqIO
-from Bio.SeqUtils import gc_fraction
-
-for record in SeqIO.parse("sequences.fasta", "fasta"):
-    gc = gc_fraction(record.seq)
-    length = len(record.seq)
-    # Translate only a validated coding sequence with known frame and code:
-    # protein = record.seq.translate(table=1, cds=True)
-    print(f"{record.id}: {length} bp, GC={gc:.2%}")
-EOF
-```
-
-### 16. Advanced modules
+### 15. Advanced modules
 
 The image also includes `Bio.PopGen` (GenePop file parsing; population statistics need external software), `Bio.Cluster` (k-means and hierarchical clustering) and `Bio.Graphics.GenomeDiagram` (genome diagrams). GenomeDiagram requires ReportLab, which is **not** installed in `dnalinux/biopython`, and Matplotlib is not installed either, so stick to text/ASCII output in this container.
 
@@ -336,12 +321,6 @@ The image also includes `Bio.PopGen` (GenePop file parsing; population statistic
 
 ## Pitfalls
 
-**Entrez requires email:**
-Always set `Entrez.email` before using NCBI services. This is required by NCBI policy. A logging-configuration warning is a separate issue.
-
-**API key for rate limits:**
-Without an API key, rate is limited to 3 requests/second. With a key, it increases to 10/second. Pass it with `-e NCBI_API_KEY="$NCBI_API_KEY"` and read it with `os.environ.get("NCBI_API_KEY")`; never hardcode it.
-
 **Handle network errors:**
 Entrez calls can fail. Wrap them in try/except for `HTTPError` and check identifiers for HTTP 400 responses:
 
@@ -353,9 +332,6 @@ try:
 except HTTPError as e:
     print(f"Error: {e}")
 ```
-
-**Close file handles:**
-Use context managers (`with open(...)`) to ensure handles are closed.
 
 **`ValueError: EOF` when parsing:**
 The file format does not match the format string (for example, parsing a GenBank file as FASTA).
@@ -372,23 +348,11 @@ It does not repair or validate a structure. Inspect warnings for missing or diso
 **Removed modules (Biopython 1.86+):**
 `Bio.HMM`, `Bio.MarkovModel` and `Bio.Application` no longer exist. Use `hmmlearn` for HMMs and the standard library `subprocess` module instead of `Bio.Application` CLI wrappers.
 
-**`PairwiseAligner` gap score default changed in 1.86:**
-The default `gap_score` changed from `0` to `-1`, eliminating trivial tie alignments. Set `aligner.gap_score = 0` to restore the old behavior.
-
-**Optional plotting libraries are absent:**
-`ReportLab` (needed by GenomeDiagram) and `Matplotlib` are not installed in `dnalinux/biopython`; use ASCII output such as `Phylo.draw_ascii`.
-
 ## Verification
 
 ```bash
-# Test Biopython installation
-podman run --rm dnalinux/biopython /biopython/bin/python -c "from Bio import SeqIO; print('OK')"
-
 # Check version (expect 1.89)
 podman run --rm dnalinux/biopython /biopython/bin/python -c "import Bio; print(Bio.__version__)"
-
-# Quick sequence utility check
-podman run --rm dnalinux/biopython /biopython/bin/python -c "from Bio.SeqUtils import gc_fraction; from Bio.Seq import Seq; print(gc_fraction(Seq('ATCG')))"
 ```
 
 ## Key Modules
@@ -422,3 +386,7 @@ podman run --rm dnalinux/biopython /biopython/bin/python -c "from Bio.SeqUtils i
 ## Citation
 
 Cock PJA, Antao T, Chang JT, Chapman BA, Cox CJ, Dalke A, Friedberg I, Hamelryck T, Kauff F, Wilczyński B, de Hoon MJL. Biopython: freely available Python tools for computational molecular biology and bioinformatics. Bioinformatics 25(11): 1422–1423 (2009). https://doi.org/10.1093/bioinformatics/btp163
+
+## Credits
+
+Adapted from the [Biopython skill](https://github.com/K-Dense-AI/scientific-agent-skills/tree/main/skills/biopython) of Scientific Agent Skills. Copyright (c) 2025 K-Dense Inc., used under the MIT License. The full notice is in [LICENSE-K-Dense.txt](LICENSE-K-Dense.txt).

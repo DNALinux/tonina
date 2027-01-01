@@ -94,7 +94,8 @@ skills/              Tonina skills (Hermes and OpenClaw trees)
 ```bash
 # 1. Configuration
 cp .env.example .env
-# edit DJANGO_SECRET_KEY and DNALINUX_WORKSPACE_ROOT if desired
+# edit DJANGO_SECRET_KEY; workspaces go in ~/DNALinuxWorkspaces unless you set
+# DNALINUX_WORKSPACE_ROOT
 # set HERMES_API_SERVER_KEY to the API_SERVER_KEY from ~/.hermes/.env
 
 # 2. Hermes gateway (if not installed as a service)
@@ -118,10 +119,11 @@ cd backend
 
 ```bash
 # 5. Register the DNALinux MCP tool server with Hermes
-#    (use the user id and a workspace UUID you created above)
+#    (<repo> is the full path of the folder where you cloned this repository;
+#    use the user id and a workspace UUID you created above)
 hermes mcp add dnalinux \
-  --command /home/ubuntu/tonina/.venv/bin/python \
-  --args /home/ubuntu/tonina/backend/manage.py run_mcp_server \
+  --command <repo>/.venv/bin/python \
+  --args <repo>/backend/manage.py run_mcp_server \
          --user-id <user-id> --workspace-id <workspace-uuid>
 # then set platform_toolsets.api_server: [dnalinux] in ~/.hermes/config.yaml
 # and restart the gateway: hermes gateway restart

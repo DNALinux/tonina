@@ -111,7 +111,7 @@ _BIO_ALIGNMENT_RE = re.compile(
     re.IGNORECASE,
 )
 _BIO_TREE_RE = re.compile(
-    r"\.(?:nwk|newick|tree|nex|nexus|xml)(?:\.gz)?$", re.IGNORECASE
+    r"\.(?:nwk|newick|tre|tree|treefile|dnd|nex|nexus|xml)(?:\.gz)?$", re.IGNORECASE
 )
 _BIO_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _BIO_ACCESSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.]{0,62}$")
@@ -662,7 +662,10 @@ _BIO_STEM_SUFFIXES = (
     ".cif",
     ".nwk",
     ".newick",
+    ".tre",
     ".tree",
+    ".treefile",
+    ".dnd",
     ".xml",
 )
 
@@ -718,7 +721,8 @@ def _bio_tree_file(rel: str) -> str:
     return _bio_require_ext(
         rel,
         _BIO_TREE_RE,
-        "must be a Newick, NEXUS, or phyloXML tree file, optionally .gz.",
+        "must be a tree file (.nwk, .newick, .tre, .tree, .treefile, .dnd, .nex, "
+        ".nexus, or .xml), optionally .gz.",
     )
 
 

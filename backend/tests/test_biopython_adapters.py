@@ -296,6 +296,19 @@ def test_tree_compare_plan_and_command(workspace, user):
     assert "output_contract" in {error["code"] for error in exc.value.errors}
 
 
+@pytest.mark.parametrize("extension", ["nwk", "tre", "TRE.gz", "dnd", "treefile"])
+def test_tree_tools_accept_common_tree_extensions(workspace, user, extension):
+    tree = {"file_id": str(_f(workspace, f"data/nj.{extension}", b"(a,b,(c,d));\n").id)}
+    report = _build(workspace, user, "1.89-tree-report", {"tree": tree})["steps"][0]
+    assert report["outputs"] == {"report": ["results/biopython/nj_tree_report.json"]}
+    compare = _build(
+        workspace, user, "1.89-tree-compare", {"tree_a": tree, "tree_b": tree}
+    )["steps"][0]
+    assert compare["outputs"] == {
+        "comparison": ["results/biopython/nj_vs_nj_tree_comparison.json"]
+    }
+
+
 def test_pdb_plan_and_command(workspace, user):
     structure = _f(
         workspace,

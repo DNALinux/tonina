@@ -150,7 +150,8 @@ if [[ ! -f "$ROOT/.env" ]]; then
     chmod 600 "$ROOT/.env"
     chown "$TARGET_USER:$TARGET_USER" "$ROOT/.env"
   fi
-  echo "Created .env. Set HERMES_API_SERVER_KEY and review DNALINUX_WORKSPACE_ROOT."
+  echo "Created .env. Set HERMES_API_SERVER_KEY in it."
+  echo "Workspaces go in DNALinuxWorkspaces in the home folder of $TARGET_USER, unless you set DNALINUX_WORKSPACE_ROOT."
 fi
 
 if [[ $SKIP_FRONTEND -eq 0 ]]; then

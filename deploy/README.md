@@ -55,7 +55,8 @@ sudo -u <user> podman run --rm hello-world
 Review `.env` before starting production:
 
 - `HERMES_API_SERVER_KEY` (from `~/.hermes/.env` `API_SERVER_KEY`)
-- `DNALINUX_WORKSPACE_ROOT`, `DNALINUX_DB_PATH`
+- `DNALINUX_WORKSPACE_ROOT` (default: `DNALinuxWorkspaces` in the service user's
+  home folder), `DNALINUX_DB_PATH`
 - `DJANGO_ALLOWED_HOSTS`, `DNALINUX_CORS_ORIGINS`,
   `DNALINUX_CSRF_TRUSTED_ORIGINS`
 - `DNALINUX_HTTPS=true` + TLS certificates (secure cookies/CSRF/HSTS/redirect)

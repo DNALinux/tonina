@@ -323,7 +323,7 @@ class S3MountManager:
     ) -> None:
         directory = workspace.directory_name
         self._stop_workspace_child(directory, lazy=True)
-        if path_services.is_s3_mounted(workspace):
+        if path_services.has_s3_mount(workspace):
             try:
                 path_services.unmount_s3_mount(workspace, lazy=True)
             except OSError as exc:
@@ -450,8 +450,8 @@ class S3MountManager:
             # Config changed: stop the old mount and fall through to remount.
             self._stop_child(directory, lazy=False)
 
-        if path_services.is_s3_mounted(workspace):
-            # Adopt or clean up a mount left by a previous manager process.
+        if path_services.has_s3_mount(workspace):
+            # Clean up a mount, working or dead, left by a previous manager.
             try:
                 path_services.unmount_s3_mount(workspace, lazy=True)
             except OSError as exc:

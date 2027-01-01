@@ -5,6 +5,7 @@ never exposed through the API. Every workspace operation resolves through this
 module, which rejects traversal, absolute paths, and symlink escapes.
 """
 import contextlib
+import errno
 import fcntl
 import os
 import posixpath
@@ -125,11 +126,29 @@ def is_s3_path(rel_path: str) -> bool:
 
 
 def is_s3_mounted(workspace) -> bool:
+    """True when the S3 mount is there and working."""
     path = s3_mount_path(workspace)
     try:
         return path.is_dir() and os.path.ismount(path)
     except OSError:
         return False
+
+
+def _is_dead_mount(path: Path) -> bool:
+    """True when the FUSE process is gone but its mount point was not released.
+
+    ``os.path.ismount`` returns False for these, because it cannot read them.
+    """
+    try:
+        os.lstat(path)
+    except OSError as exc:
+        return exc.errno in (errno.ENOTCONN, errno.ECONNABORTED)
+    return False
+
+
+def has_s3_mount(workspace) -> bool:
+    """True when there is a mount to release, working or dead."""
+    return is_s3_mounted(workspace) or _is_dead_mount(s3_mount_path(workspace))
 
 
 def s3_state_dir() -> Path:
@@ -169,9 +188,13 @@ def s3_workspace_lock(workspace, *, blocking: bool = True):
 
 
 def unmount_s3_mount(workspace, *, lazy: bool = False) -> None:
-    """Unmount a workspace's FUSE S3 mount if it is currently mounted."""
+    """Unmount a workspace's FUSE S3 mount, working or dead, if there is one."""
     path = s3_mount_path(workspace)
-    if not os.path.ismount(path):
+
+    def attached() -> bool:
+        return os.path.ismount(path) or _is_dead_mount(path)
+
+    if not attached():
         return
     fusermount = getattr(settings, "DNALINUX_S3_FUSERMOUNT_BINARY", "fusermount3")
     commands = [
@@ -196,9 +219,9 @@ def unmount_s3_mount(workspace, *, lazy: bool = False) -> None:
             )
         except (OSError, subprocess.TimeoutExpired):
             continue
-        if result.returncode == 0 and not os.path.ismount(path):
+        if result.returncode == 0 and not attached():
             return
-    if os.path.ismount(path):
+    if attached():
         raise OSError("Could not unmount the S3 workspace mount.")
 
 
@@ -303,7 +326,7 @@ def delete_workspace_tree(workspace) -> None:
             s3_enabled = bool(load_config().enabled)
         except Exception:  # noqa: BLE001 - settings fallback outside Django app
             s3_enabled = bool(getattr(settings, "DNALINUX_S3_ENABLED", False))
-        needs_s3_cleanup = bool(s3_enabled or is_s3_mounted(workspace))
+        needs_s3_cleanup = bool(s3_enabled or has_s3_mount(workspace))
         if needs_s3_cleanup:
             unmount_error: OSError | None = None
             marker = s3_stop_marker_path(workspace)
@@ -324,9 +347,9 @@ def delete_workspace_tree(workspace) -> None:
             # web service runs with NoNewPrivileges, so setuid fusermount may
             # fail there while the mount manager succeeds via process shutdown.
             deadline = time.monotonic() + 15
-            while is_s3_mounted(workspace) and time.monotonic() < deadline:
+            while has_s3_mount(workspace) and time.monotonic() < deadline:
                 time.sleep(0.1)
-            if is_s3_mounted(workspace):
+            if has_s3_mount(workspace):
                 lazy_error: OSError | None = None
                 with s3_workspace_lock(workspace):
                     try:
@@ -334,9 +357,9 @@ def delete_workspace_tree(workspace) -> None:
                     except OSError as exc:
                         lazy_error = exc
                 deadline = time.monotonic() + 5
-                while is_s3_mounted(workspace) and time.monotonic() < deadline:
+                while has_s3_mount(workspace) and time.monotonic() < deadline:
                     time.sleep(0.1)
-                if is_s3_mounted(workspace):
+                if has_s3_mount(workspace):
                     raise (
                         lazy_error
                         or unmount_error

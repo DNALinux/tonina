@@ -1,4 +1,6 @@
+import errno
 import json
+import os
 import stat
 import time
 from pathlib import Path
@@ -247,3 +249,82 @@ def test_mount_argv_with_iam_role_contains_no_keys(
     assert "dnalinux:bucket/" in joined
     s3_mounts._ensure_rclone_config(config)
     assert "env_auth = true" in config.rclone_config_path.read_text()
+
+
+@pytest.fixture
+def dead_mount(settings, workspace, workspace_root, tmp_path, monkeypatch):
+    """Make ``s3/`` fail like a FUSE mount whose process is gone.
+
+    It works again once the fake fusermount runs. Call the fixture to break it.
+    """
+    mount_dir = path_services.s3_mount_path(workspace)
+    mount_dir.mkdir(exist_ok=True)
+    flag = tmp_path / "dead"
+    settings.DNALINUX_S3_FUSERMOUNT_BINARY = str(
+        _write_script(tmp_path / "fake-fusermount", f'rm -f "{flag}"\n')
+    )
+
+    def failing(real):
+        def call(path, *args, **kwargs):
+            if isinstance(path, (str, os.PathLike)) and os.fspath(path) == str(mount_dir):
+                try:
+                    real(flag)
+                except FileNotFoundError:
+                    pass
+                else:
+                    raise OSError(errno.ENOTCONN, os.strerror(errno.ENOTCONN), str(path))
+            return real(path, *args, **kwargs)
+
+        return call
+
+    monkeypatch.setattr(os, "stat", failing(os.stat))
+    monkeypatch.setattr(os, "lstat", failing(os.lstat))
+    return lambda: flag.write_text("")
+
+
+def test_dead_mount_is_not_usable_but_can_be_released(workspace, dead_mount):
+    assert not path_services.has_s3_mount(workspace)
+
+    dead_mount()
+    assert not path_services.is_s3_mounted(workspace)
+    assert path_services.has_s3_mount(workspace)
+
+    path_services.unmount_s3_mount(workspace)
+    assert not path_services.has_s3_mount(workspace)
+
+
+def test_mount_manager_replaces_a_dead_mount_left_by_a_restart(
+    settings, workspace, tmp_path, dead_mount
+):
+    _configure(settings, tmp_path, _write_script(tmp_path / "rclone", "exec sleep 30\n"))
+    dead_mount()
+    manager = s3_mounts.S3MountManager()
+    try:
+        manager.reconcile_once()
+        status = manager._statuses[workspace.directory_name]
+        assert (status["state"], status["error"]) == ("mounting", "")
+        assert workspace.directory_name in manager.children
+    finally:
+        manager.shutdown()
+
+
+def test_mount_manager_releases_a_mount_that_dies_while_stopping(
+    settings, workspace, tmp_path, dead_mount
+):
+    _configure(settings, tmp_path, _write_script(tmp_path / "rclone", "exec sleep 30\n"))
+    manager = s3_mounts.S3MountManager()
+    try:
+        manager.reconcile_once()
+        assert workspace.directory_name in manager.children
+        dead_mount()
+    finally:
+        manager.shutdown()
+    assert not path_services.has_s3_mount(workspace)
+
+
+def test_delete_workspace_releases_a_dead_mount(workspace, dead_mount):
+    root = path_services.workspace_root(workspace)
+    dead_mount()
+    path_services.delete_workspace_tree(workspace)
+    assert not path_services.has_s3_mount(workspace)
+    assert not root.exists()

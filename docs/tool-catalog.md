@@ -85,7 +85,9 @@ outputs are written under `results/biopython/`.
   `distance` (default 5 Å) of each ligand, or of the ones called `ligand`; or,
   with `chain_a` and `chain_b`, the residue pairs in contact between two chains.
   It uses the first model and the coordinates in the file, and ignores water and
-  hydrogens. Modified residues that are part of a chain are not ligands.
+  hydrogens. Modified residues that are part of a chain are not ligands. It warns
+  when two atoms are closer than 2.2 Å without being bonded, the limit that the
+  PDB uses in its own list of close contacts, or closer than 1.7 Å to a metal.
 - The tree report, comparison, and consensus tools accept `.nwk`, `.newick`, `.tre`, `.tree`, `.treefile`, `.dnd`,
   `.nex`, `.nexus`, and `.xml`. Tree report reads the file as its `format`
   option says (Newick by default), whatever the extension.

@@ -99,6 +99,10 @@ run, in the language of the conversation.
 - Do not say why something was removed, or which filter removed it, unless the
   report says so. Numbers logged after a filter describe what was kept, so they
   do not show what was removed or that a limit had no effect.
+- When several items have the same kind of values, such as residues and their
+  distances, show them in a Markdown table, not in a sentence. If they belong to
+  groups that can be compared, such as chains or samples, use a column for each.
+- If a log or a result has warnings, tell the user about them.
 - Say what each result file is and what it is for. Group similar files, and leave
   out technical ones such as session information unless they matter.
 - For a file you cannot open, say what it should contain and that you have not

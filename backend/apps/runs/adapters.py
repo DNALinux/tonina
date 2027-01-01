@@ -2629,6 +2629,15 @@ from Bio.SeqUtils.ProtParam import ProteinAnalysis
 _NUCLEOTIDE = set("ACGTUNRYSWKMBDHV.-")
 _AMINO_ACIDS = set("ACDEFGHIKLMNPQRSTVWY")
 _MAX_LISTED_GROUPS = 100
+# The PDB reports atoms of different residues closer than this, unless bonded.
+_TOO_CLOSE = 2.2
+# Metals bind closer than that, but not this close.
+_TOO_CLOSE_TO_METAL = 1.7
+# Covalent radii. Elements that are not here are metals.
+_BOND_RADII = {
+    "BE": 0.96, "B": 0.84, "C": 0.76, "N": 0.71, "O": 0.66, "F": 0.57, "SI": 1.11, "P": 1.07,
+    "S": 1.05, "CL": 1.02, "SE": 1.20, "BR": 1.20, "I": 1.39,
+}
 _WATERS = {"HOH", "WAT", "DOD", "H2O", "SOL", "TIP", "TIP3"}
 _EXT_FORMATS = {
     ".fasta": "fasta",
@@ -3393,7 +3402,7 @@ class AtomFinder:
                 if owner is not residue and (
                     id(owner) not in closest or gap < closest[id(owner)][0]
                 ):
-                    closest[id(owner)] = (gap, owner, atom.name, other.name)
+                    closest[id(owner)] = (gap, owner, atom, other)
         return sorted(closest.values(), key=lambda item: item[0])
 
     def is_in_chain(self, residue):
@@ -3405,6 +3414,24 @@ class AtomFinder:
                     if other.name == theirs and self.owners[id(other)] is not residue:
                         return True
         return False
+
+
+def is_too_close(gap, atom, other):
+    # Alternative positions overlap because they are never there together. Some
+    # files only show it in the occupancy: two halves, for example.
+    alternatives = {item.get_altloc().strip() for item in (atom, other)} - {""}
+    if len(alternatives) == 2 or (atom.occupancy or 1) + (other.occupancy or 1) <= 1:
+        return False
+    elements = [str(item.element).upper() for item in (atom, other)]
+    if not all(element in _BOND_RADII for element in elements):
+        return gap < _TOO_CLOSE_TO_METAL
+    if gap >= _TOO_CLOSE:
+        return False
+    # Between residues, two N or O atoms do not bond to each other.
+    if set(elements) <= {"N", "O"}:
+        return True
+    bond = sum(_BOND_RADII[element] for element in elements)
+    return not bond - 0.3 <= gap <= bond + 0.45
 
 
 def residue_label(residue):
@@ -3430,11 +3457,28 @@ def op_contacts(args):
     ligands = [
         r for r in residues if r.id[0] != " " and not everything.is_in_chain(r)
     ]
+    warnings = {}
+
+    def check(gap, residue, atom, other, other_atom):
+        if is_too_close(gap, atom, other_atom):
+            named = [
+                "{name} {number}{insertion_code} (chain {chain}, atom {atom})".format(
+                    atom=item.name, **residue_label(owner)
+                )
+                for owner, item in ((residue, atom), (other, other_atom))
+            ]
+            warnings[frozenset(named)] = (
+                " and ".join(named) + " are " + format(gap, ".2f") + " angstroms apart. "
+                "That is closer than expected, so the structure may have an error there."
+            )
+
     report = {
         "name": name,
         "format": "mmcif" if is_cif else "pdb",
         "models": len(models),
         "distance_angstrom": distance,
+        "warning_count": 0,
+        "warnings": [],
     }
     if chain_a:
         known = sorted({str(r.get_parent().id) for r in residues})
@@ -3452,14 +3496,15 @@ def op_contacts(args):
         pairs, touched = [], ({}, {})
         for residue in sides[0]:
             for gap, other, atom, other_atom in finder.near(residue, distance):
+                check(gap, residue, atom, other, other_atom)
                 touched[0][id(residue)] = touched[1][id(other)] = True
                 pairs.append(
                     {
                         "residue_a": residue_label(residue),
                         "residue_b": residue_label(other),
                         "distance_angstrom": round(gap, 2),
-                        "atom_a": atom,
-                        "atom_b": other_atom,
+                        "atom_a": atom.name,
+                        "atom_b": other_atom.name,
                     }
                 )
         report.update(
@@ -3485,6 +3530,9 @@ def op_contacts(args):
             )
         entries = []
         for ligand in ligands:
+            nearby = everything.near(ligand, distance)
+            for gap, other, atom, other_atom in nearby:
+                check(gap, ligand, atom, other, other_atom)
             entries.append(
                 {
                     "ligand": residue_label(ligand),
@@ -3494,14 +3542,21 @@ def op_contacts(args):
                             "is_ligand": other.id[0] != " "
                             and not everything.is_in_chain(other),
                             "distance_angstrom": round(gap, 2),
-                            "atom": other_atom,
-                            "ligand_atom": atom,
+                            "atom": other_atom.name,
+                            "ligand_atom": atom.name,
                         }
-                        for gap, other, atom, other_atom in everything.near(ligand, distance)
+                        for gap, other, atom, other_atom in nearby
                     ],
                 }
             )
         report.update(kind="ligands", ligand_count=len(entries), ligands=entries)
+    messages = list(warnings.values())
+    report.update(warning_count=len(messages), warnings=messages[:100])
+    # What is printed here goes into the log, and the assistant reads the log.
+    for message in messages[:10]:
+        print("Warning:", message)
+    if len(messages) > 10:
+        print("Warning:", len(messages) - 10, "more like these are in the results.")
     write_json(args[5], report)
 
 

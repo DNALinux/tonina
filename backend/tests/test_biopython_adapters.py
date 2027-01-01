@@ -1,3 +1,4 @@
+import ast
 from types import SimpleNamespace
 
 import pytest
@@ -412,6 +413,45 @@ def test_contacts_plan_and_command(workspace, user):
         with pytest.raises(PlanValidationError) as exc:
             _build(workspace, user, "1.89-contacts", pdb, parameters)
         assert "output_contract" in {error["code"] for error in exc.value.errors}
+
+
+def _from_container_script(name):
+    """One function of the container script, which needs Biopython as a whole."""
+    wanted = {name, "_TOO_CLOSE", "_TOO_CLOSE_TO_METAL", "_BOND_RADII"}
+    body = [
+        node
+        for node in ast.parse(adapters.BIOPYTHON_OPERATION_SCRIPT).body
+        if getattr(node, "name", None) in wanted
+        or (isinstance(node, ast.Assign) and node.targets[0].id in wanted)
+    ]
+    scope = {}
+    exec(compile(ast.Module(body, []), "container script", "exec"), scope)
+    return scope[name]
+
+
+@pytest.mark.parametrize(
+    "distance, first, second, expected",
+    [
+        (2.06, ("N",), ("O",), True),  # lysine and heme in 4HHB
+        (2.75, ("N",), ("O",), False),  # hydrogen bond
+        (2.03, ("S",), ("S",), False),  # disulfide bond
+        (1.33, ("C",), ("N",), False),  # peptide bond
+        (0.77, ("C",), ("C",), True),
+        (2.14, ("N",), ("FE",), False),  # histidine and heme iron
+        (1.61, ("O",), ("CA",), True),  # too close, even for a metal
+        (2.06, ("N", "A"), ("O", "B"), False),  # alternative positions
+        (2.06, ("N", " ", 0.5), ("O", " ", 0.5), False),  # two halves
+        (2.06, ("N", " ", 0.0), ("O", " ", 0.0), True),  # file without occupancy
+    ],
+)
+def test_contacts_warn_about_atoms_that_are_too_close(distance, first, second, expected):
+    def atom(element, position=" ", occupancy=1.0):
+        return SimpleNamespace(
+            element=element, occupancy=occupancy, get_altloc=lambda: position
+        )
+
+    is_too_close = _from_container_script("is_too_close")
+    assert is_too_close(distance, atom(*first), atom(*second)) is expected
 
 
 def test_pdb_plan_and_command(workspace, user):

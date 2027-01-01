@@ -1,3 +1,7 @@
+import io
+import re
+import zipfile
+
 import pytest
 
 from reportlab.platypus import Table
@@ -667,3 +671,56 @@ def test_markdown_export_keeps_code_in_one_piece():
     # An answer that was stopped inside a code block must not swallow the rest.
     assert _answer("text\n```python\nx = 1") == "text\n```python\nx = 1\n```"
     assert _answer("```\nx\n```") == "```\nx\n```"
+
+
+def test_markdown_zip_has_the_images(
+    auth_client, conversation, workspace, user, workspace_root
+):
+    _seed_result(conversation, workspace, user)
+    artifact = RunArtifact.objects.get()
+    paths = ["results/a/Elbow plot (1).PNG", "results/b/Elbow plot (1).PNG", "gone.png"]
+    for number, path in enumerate(paths):
+        if path != "gone.png":
+            host = workspace_root / workspace.directory_name / path
+            host.parent.mkdir(parents=True, exist_ok=True)
+            host.write_bytes(b"image %d" % number)
+        RunArtifact.objects.create(
+            run=artifact.run,
+            workspace_file=WorkspaceFile.objects.create(
+                workspace=workspace, path=path, size_bytes=7
+            ),
+            output_group="plots",
+            path=path,
+            size_bytes=7,
+            format="png",
+        )
+
+    response = auth_client.get(
+        export_url(workspace, conversation), {"export_format": "markdown-zip"}
+    )
+    assert response.status_code == 200
+    assert response["Content-Type"] == "application/zip"
+    folder = f"test-workspace-{str(conversation.id)[:8]}"
+    assert f'filename="{folder}.zip"' in response["Content-Disposition"]
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    text = files.pop(f"{folder}/{folder}.md").decode("utf-8")
+    links = re.findall(r"!\[Result graphic \d\]\((.+?)\)\n", text)
+    # The missing file is the first one, because the paths are in order.
+    assert links == ["images/02-elbow-plot-1.png", "images/03-elbow-plot-1.png"]
+    assert files == {
+        f"{folder}/{links[0]}": b"image 0",
+        f"{folder}/{links[1]}": b"image 1",
+    }
+    assert text.count("The image could not be read.") == 1
+    assert "The images are not in this file." not in text
+
+
+def test_markdown_zip_without_figures(auth_client, conversation, workspace):
+    response = auth_client.get(
+        export_url(workspace, conversation), {"export_format": "markdown-zip"}
+    )
+    assert response.status_code == 200
+    folder = f"test-workspace-{str(conversation.id)[:8]}"
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        assert archive.namelist() == [f"{folder}/{folder}.md"]

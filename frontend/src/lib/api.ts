@@ -278,7 +278,9 @@ export const api = {
       blob,
       filename:
         match?.[1] ??
-        `conversation.${exportFormat === "markdown" ? "md" : "pdf"}`,
+        `conversation.${
+          { markdown: "md", "markdown-zip": "zip" }[exportFormat] ?? "pdf"
+        }`,
     };
   },
 

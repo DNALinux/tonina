@@ -2,11 +2,19 @@
 
 The answers are already Markdown and go in as they are. Everything else is plain
 text, so characters that mean something in Markdown are escaped.
+
+The images can go with the text, as files in a zip.
 """
 from __future__ import annotations
 
+import io
+import logging
 import re
 import shlex
+import zipfile
+from pathlib import PurePosixPath
+
+from django.utils.text import slugify
 
 from .export import (
     _format_bytes,
@@ -16,6 +24,8 @@ from .export import (
     export_filename,
 )
 from .models import Message
+
+logger = logging.getLogger(__name__)
 
 
 _ADDRESS = re.compile(r"(?<![A-Za-z])((?:https?://|www\.)[^\s<]+)")
@@ -209,7 +219,9 @@ def _reference_blocks(reference: dict) -> list[str]:
     ]
 
 
-def _graphic_blocks(number: int, graphic: dict) -> list[str]:
+def _graphic_blocks(
+    number: int, graphic: dict, images: dict[int, str] | None
+) -> list[str]:
     size = graphic.get("size_bytes")
     blocks = [
         f"### Result graphic {number}: {_line(graphic.get('goal') or 'Untitled plan')}",
@@ -225,11 +237,21 @@ def _graphic_blocks(number: int, graphic: dict) -> list[str]:
     ]
     if graphic.get("container"):
         blocks.append(f"Container: {_code(graphic['container'])}")
+    if images is not None:
+        blocks.append(
+            f"![Result graphic {number}]({images[number]})"
+            if number in images
+            else "The image could not be read."
+        )
     return blocks
 
 
-def render_markdown(data: dict) -> str:
-    """Render the export data as a Markdown document."""
+def render_markdown(data: dict, images: dict[int, str] | None = None) -> str:
+    """Render the export data as a Markdown document.
+
+    `images` has the file of each result graphic, by its number. Without it, the
+    document only says where the images are in the workspace.
+    """
     overview = data.get("overview") or {}
     blocks = [
         f"# {_line(data['title'])}",
@@ -259,12 +281,14 @@ def render_markdown(data: dict) -> str:
             blocks += _reference_blocks(reference)
 
     if data.get("graphics"):
-        blocks += [
-            "## Result graphics",
-            "The images are not in this file. They are in the workspace, at these paths.",
-        ]
+        blocks.append("## Result graphics")
+        if images is None:
+            blocks.append(
+                "The images are not in this file. They are in the workspace, at these "
+                "paths."
+            )
         for number, graphic in enumerate(data["graphics"], start=1):
-            blocks += _graphic_blocks(number, graphic)
+            blocks += _graphic_blocks(number, graphic, images)
     return "\n\n".join(blocks) + "\n"
 
 
@@ -276,3 +300,43 @@ def export_conversation_markdown(conversation) -> tuple[bytes, str, str]:
         "text/markdown; charset=utf-8",
         export_filename(conversation, extension="md"),
     )
+
+
+def _image_name(number: int, path: str) -> str:
+    """A name that is safe in a link, and not repeated if two files share theirs."""
+    file = PurePosixPath(path)
+    stem = slugify(file.stem)[:80].strip("-") or "image"
+    return f"{number:02d}-{stem}{file.suffix.lower()}"
+
+
+def export_conversation_markdown_zip(conversation) -> tuple[bytes, str, str]:
+    """Return (content, content_type, filename) for Markdown with its images."""
+    from services.paths import resolve_workspace_path
+
+    data = build_conversation_export(conversation, images=False)
+    filename = export_filename(conversation, extension="zip")
+    folder = filename.removesuffix(".zip")
+    images = {}
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for number, graphic in enumerate(data["graphics"], start=1):
+            try:
+                _, host = resolve_workspace_path(
+                    conversation.workspace,
+                    graphic["path"],
+                    allow_empty=False,
+                    must_exist=True,
+                )
+                content = host.read_bytes()
+            except Exception:  # noqa: BLE001 - the document says it is missing
+                logger.warning("Could not export an image", exc_info=True)
+                continue
+            images[number] = f"images/{_image_name(number, graphic['path'])}"
+            # Images are compressed already.
+            archive.writestr(f"{folder}/{images[number]}", content)
+        archive.writestr(
+            f"{folder}/{folder}.md",
+            render_markdown(data, images).encode("utf-8"),
+            compress_type=zipfile.ZIP_DEFLATED,
+        )
+    return buffer.getvalue(), "application/zip", filename

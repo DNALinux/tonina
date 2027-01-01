@@ -241,3 +241,6 @@ blob-report/
 
 # User workspace data (never commit or clean)
 /workspaces/
+
+# deploy/backup.sh (contains user data)
+/backups/

@@ -141,6 +141,9 @@ deploy/backup.sh                 # writes backups/db-<ts>.sqlite3 + workspaces-<
 # 15 2 * * *  /path/to/repo/deploy/backup.sh /secure/backups
 ```
 
+Run it as the service user. Each run also deletes its own backups older than 30
+days from that folder.
+
 Restore: stop `dnalinux-web`/`dnalinux-runtime`/`dnalinux-s3-mount`, restore the
 SQLite file and the workspace tar into `DNALINUX_WORKSPACE_ROOT`, then start the
 services. The backup excludes mounted `s3/` folders; S3 objects stay in the

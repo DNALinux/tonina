@@ -1,6 +1,8 @@
 # Tonina
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25733735.svg)](https://doi.org/10.5281/zenodo.25733735)
+[![License](https://img.shields.io/badge/License-GPL%20v3-orange.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/DNALinux/tonina?label=release&color=2563eb)](https://github.com/DNALinux/tonina/releases/latest)
 
 This repository is the home of the **DNALinux workspace application** and the
 **Tonina bioinformatics skills**. The application (Django + React) lives at the

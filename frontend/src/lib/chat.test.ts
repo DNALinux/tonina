@@ -66,6 +66,20 @@ describe("chat message helpers", () => {
     ]);
   });
 
+  it("keeps the run report when its reply is regenerated", () => {
+    const messages = [
+      message("u1", "user", "check my reads"),
+      message("a1", "assistant", "here is a plan"),
+      message("r1", "system", "report"),
+      message("a2", "assistant", "old reply to the run"),
+    ];
+    expect(dropTrailingAssistant(messages).map((item) => item.id)).toEqual([
+      "u1",
+      "a1",
+      "r1",
+    ]);
+  });
+
   it("finds the last assistant message", () => {
     const messages = [
       message("a1", "assistant"),

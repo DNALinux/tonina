@@ -5,6 +5,7 @@ import { AlertTriangle, Check, ListChecks, X } from "lucide-react";
 import { ApiError, api } from "../lib/api";
 import type { AnalysisPlan, PlanRunSummary, PlanStep } from "../lib/types";
 import { useCurrentWorkspace } from "../hooks/useWorkspaces";
+import { useChatStore } from "../store/chat";
 import {
   canonicalPath,
   formatParameters,
@@ -97,7 +98,29 @@ function PlanStepCard({ step }: { step: PlanStep }) {
   );
 }
 
-function PlanRunProgress({ run }: { run: PlanRunSummary }) {
+/** The chat the plan came from, where the assistant replies when the run ends. */
+function ReplyNote({ plan, run }: { plan: AnalysisPlan; run: PlanRunSummary }) {
+  const setCurrentConversation = useChatStore((state) => state.setCurrentConversation);
+  if (!plan.conversation_id || !run.reply_status || run.status === "cancelled") {
+    return null;
+  }
+  return (
+    <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+      {isRunActive(run.status)
+        ? "The assistant will reply in the chat when this run ends. "
+        : "The assistant replies to this run in the chat. "}
+      <Link
+        to="/"
+        onClick={() => setCurrentConversation(plan.workspace_id, plan.conversation_id)}
+        className="font-medium text-emerald-600 underline dark:text-emerald-400"
+      >
+        Open chat
+      </Link>
+    </p>
+  );
+}
+
+function PlanRunProgress({ plan, run }: { plan: AnalysisPlan; run: PlanRunSummary }) {
   const active = isRunActive(run.status);
   const total = Math.max(run.step_count, 1);
   const percent = Math.round((run.steps_completed / total) * 100);
@@ -141,6 +164,7 @@ function PlanRunProgress({ run }: { run: PlanRunSummary }) {
           {run.error}
         </p>
       ) : null}
+      <ReplyNote plan={plan} run={run} />
     </div>
   );
 }
@@ -433,7 +457,7 @@ export function PlansPage() {
                 </div>
 
                 {selected.latest_run ? (
-                  <PlanRunProgress run={selected.latest_run} />
+                  <PlanRunProgress plan={selected} run={selected.latest_run} />
                 ) : null}
 
                 {selected.stripped_fields.length > 0 ? (

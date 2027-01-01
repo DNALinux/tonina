@@ -311,6 +311,7 @@ def test_protein_figure_runtime_chain_registers_artifacts(workspace, user):
     from apps.runs.references import references_for_steps
 
     references = references_for_steps(run.steps.all())
-    assert references[0]["name"] == "protein_figure"
-    assert "PyMOL-PUB" in references[0]["citation"]
+    assert references[0]["name"] == "Tonina"
+    assert references[1]["name"] == "protein_figure"
+    assert "PyMOL-PUB" in references[1]["citation"]
     assert references[-1]["name"] == "OmicsContainers"

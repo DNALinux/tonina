@@ -46,6 +46,8 @@ tools, and production systemd/nginx/install/backup packaging.
 - Tool images are pinned to catalog digests and verified before every run.
   Execution failure and output-validation failure are distinct; exit code zero
   alone is never success. A failed/interrupted run is never rerun automatically.
+- When a run from a chat ends, the assistant replies there with how it went and
+  what each result file is for. Settings → General turns this off per workspace.
 
 ### Stack
 
@@ -565,7 +567,7 @@ SeqSample is a native Python implementation with no external dependencies (other
 
 If you use Tonina, please cite it as:
 
-> Bassi, S., Sutan, J., & González, V. (2026). Tonina (Version v0.9.0) [Computer software]. https://doi.org/10.5281/zenodo.25733735
+> Bassi, S., Sutan, J., & González, V. (2026). Tonina (Version v0.9.1) [Computer software]. https://doi.org/10.5281/zenodo.25733735
 
 Citation metadata is also available in [`CITATION.cff`](CITATION.cff).
 

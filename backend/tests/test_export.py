@@ -134,11 +134,13 @@ def test_export_data_collects_prompts_answers_and_results(conversation, workspac
     ]
     assert result["runs"][0]["steps"][0]["validation_summary"] == "1 check passed"
     assert result["runs"][0]["artifacts"][0]["path"] == "results/fastqc/report.html"
-    assert result["runs"][0]["reference_numbers"] == [1, 2]
+    assert result["runs"][0]["reference_numbers"] == [1, 2, 3]
     references = data["references"]
-    assert [reference["number"] for reference in references] == [1, 2]
-    assert references[0]["name"] == "fastqc"
-    assert "FastQC: A quality control tool" in references[0]["citation"]
+    assert [reference["number"] for reference in references] == [1, 2, 3]
+    assert references[0]["name"] == "Tonina"
+    assert "Tonina (Version " in references[0]["citation"]
+    assert references[1]["name"] == "fastqc"
+    assert "FastQC: A quality control tool" in references[1]["citation"]
     assert references[-1]["name"] == "OmicsContainers"
     assert "OmicsContainers [Computer software]" in references[-1]["citation"]
 
@@ -167,8 +169,8 @@ def test_export_references_are_numbered_once_across_runs(
     data = build_conversation_export(conversation)
     runs = data["results"][0]["runs"]
     assert len(runs) == 2
-    assert all(run["reference_numbers"] == [1, 2] for run in runs)
-    assert [reference["number"] for reference in data["references"]] == [1, 2]
+    assert all(run["reference_numbers"] == [1, 2, 3] for run in runs)
+    assert [reference["number"] for reference in data["references"]] == [1, 2, 3]
 
 
 def test_export_pdf_endpoint_returns_pdf(auth_client, conversation, workspace, user):
@@ -230,6 +232,8 @@ def test_render_pdf_includes_text_when_uncompressed(conversation, workspace, use
         b"Reference",
         b"[1]",
         b"[2]",
+        b"[3]",
+        b"10.5281/zenodo.25733735",
         b"Andrews S.",
         b"OmicsContainers",
         b"10.5281/zenodo.25403044",

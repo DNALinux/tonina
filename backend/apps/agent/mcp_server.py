@@ -26,6 +26,7 @@ from apps.figures.config import FigureError
 from apps.figures.models import FigureWorkflow
 from apps.runs.models import AnalysisPlan, AnalysisRun
 from apps.runs.plan_builder import PlanValidationError, create_plan
+from apps.runs.report import describe_artifact
 from apps.tool_catalog.models import ToolVersion
 from apps.tool_catalog.services import current_revision, current_versions
 from apps.workspaces.models import Workspace
@@ -433,7 +434,9 @@ def tool_get_run_logs(args, user, default_workspace_id=None):
 
 def tool_get_artifacts(args, user, default_workspace_id=None):
     run = _run(user, args)
-    artifacts = run.artifacts.select_related("workspace_file").all()
+    artifacts = run.artifacts.select_related(
+        "workspace_file", "step__tool_version", "run__workspace"
+    )
     return {
         "run_id": str(run.id),
         "artifacts": [
@@ -443,6 +446,7 @@ def tool_get_artifacts(args, user, default_workspace_id=None):
                 "size_bytes": artifact.size_bytes,
                 "output_group": artifact.output_group,
                 "format": artifact.format,
+                **describe_artifact(artifact),
                 "validation": artifact.validation,
             }
             for artifact in artifacts
@@ -1048,7 +1052,9 @@ TOOL_DEFINITIONS = [
         "name": "get_artifacts",
         "description": (
             "List validated artifacts for a run with file_id, canonical path, size, "
-            "and output group."
+            "output group, a description of what the file is for, and whether "
+            "read_text_file can read it. For a file that is not readable, say what "
+            "it should contain and that you have not opened it."
         ),
         "inputSchema": {
             "type": "object",

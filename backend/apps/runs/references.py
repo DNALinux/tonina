@@ -1,10 +1,16 @@
-"""Reference citations shown for runs, derived from the used skills."""
+"""Reference citations shown for runs: Tonina, the used skills, OmicsContainers."""
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
 from django.conf import settings
+
+# Keep in step with CITATION.cff when a new version is released.
+TONINA_CITATION = (
+    "Bassi, S., Sutan, J., & González, V. (2026). Tonina (Version v0.9.1) "
+    "[Computer software]. https://doi.org/10.5281/zenodo.25733735"
+)
 
 OMICSCONTAINERS_CITATION = (
     "Bassi, S., González, V., Rozenberg, G. Y., Nair, D. S., Yang, T., "
@@ -135,7 +141,7 @@ def citation_blocks_for_skill(skill_name: str) -> list[str]:
 
 
 def references_for_steps(steps) -> list[dict]:
-    references: list[dict] = []
+    references: list[dict] = [{"name": "Tonina", "citation": TONINA_CITATION}]
     seen_skills: set[str] = set()
     seen_blocks: set[str] = set()
     used_skill = False

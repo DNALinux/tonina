@@ -6,6 +6,12 @@ from apps.catalogs import services as catalogs
 from apps.workspaces.services import create_workspace
 
 
+@pytest.fixture(autouse=True)
+def no_run_reply_watcher(monkeypatch):
+    """Requests start a background check for ended runs; tests call it themselves."""
+    monkeypatch.setattr("apps.chat.run_replies.ensure_watching", lambda: None)
+
+
 @pytest.fixture
 def workspace_root(tmp_path, settings):
     root = tmp_path / "workspaces"

@@ -13,6 +13,7 @@ class PlanSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "workspace_id",
+            "conversation_id",
             "goal",
             "status",
             "steps",
@@ -60,6 +61,7 @@ class PlanSerializer(serializers.ModelSerializer):
             "steps_completed": completed,
             "current_step": active.step_key if active else "",
             "current_step_status": active.status if active else "",
+            "reply_status": run.reply_status,
         }
 
 
@@ -138,6 +140,7 @@ class RunSerializer(serializers.ModelSerializer):
             "cancel_requested",
             "error",
             "failure_stage",
+            "reply_status",
             "provenance",
             "steps",
             "references",

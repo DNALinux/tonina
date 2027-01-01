@@ -27,6 +27,20 @@ simulated in the UI.
   the review dialog does not edit them.
 - **Plan cards appear after a turn completes** (conversation-scoped refetch); no
   live `plan.proposed` streaming event during a turn.
+- **Automatic replies after a run** cover plans that came from a chat. The
+  assistant gets the status, commands, checks, the end of each log and a list of
+  the result files with what each one is for. It does not get the files: it can
+  read text ones, but it cannot open formats such as `.rds`, `.h5ad` or `.bam`,
+  and it does not look at plots. FastQC is the only tool whose results are also
+  read from its archive.
+- **An automatic reply can still misread a result.** The report holds the facts and
+  the assistant is told to copy numbers and not to guess causes, but the wording
+  is the model's. The run page has the commands, logs and files to check it.
+- **An automatic reply uses the assistant model once per run**, and more if it
+  reads files. Turn it off per workspace in Settings → General. A reply cut off by
+  a restart is tried once more.
+- **The automatic reply is told to only read and report.** That is an
+  instruction to the assistant, not a restriction on its tools.
 - **All Tonina skills are available by default** (`DNALINUX_ENABLED_SKILLS=*`);
   a deployment may restrict them to a subset. Arbitrary skill scripts are never
   executed: catalog adapters use reviewed implementations, and the Seurat

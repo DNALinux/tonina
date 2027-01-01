@@ -41,6 +41,7 @@ class MessageSerializer(serializers.ModelSerializer):
             "model",
             "usage",
             "error",
+            "metadata",
             "created_at",
         ]
         read_only_fields = fields

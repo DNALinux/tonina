@@ -1,32 +1,11 @@
-import asyncio
-
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.http import Http404
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .models import Conversation
-from .services import (
-    ChatBusy,
-    _safe_error,
-    start_turn_sync,
-    stream_turn,
-)
-
-
-# Turns run independently of a single WebSocket connection so navigating away
-# or reconnecting does not abort the assistant mid-tool-call. The task is
-# keyed by conversation id in this single-process ASGI server so a reconnect
-# can still stop the active turn.
-_active_tasks: dict[str, asyncio.Task] = {}
-
-
-def _active_task(conversation_id: str) -> asyncio.Task | None:
-    task = _active_tasks.get(conversation_id)
-    if task is not None and task.done():
-        _active_tasks.pop(conversation_id, None)
-        return None
-    return task
+from .services import ChatBusy, _safe_error, start_turn_sync
+from .turns import active_task, group_name, start_task, stream_to_chat
 
 
 class ChatConsumer(AsyncJsonWebsocketConsumer):
@@ -43,8 +22,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=4403)
             return
 
-        self.group_name = f"chat_{self.conversation_id}"
-        self.task: asyncio.Task | None = None
+        self.group_name = group_name(self.conversation_id)
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         await self.accept()
         await self.send_json(
@@ -68,19 +46,12 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
     async def receive_json(self, content, **kwargs):
         kind = content.get("type")
         if kind == "message.send":
-            if self._busy():
-                await self._error("chat_busy", "A response is already being generated.")
-                return
-            text = str(content.get("content", ""))
-            self._start_task(text, False)
+            await self._start(str(content.get("content", "")), False)
         elif kind == "message.regenerate":
-            if self._busy():
-                await self._error("chat_busy", "A response is already being generated.")
-                return
-            self._start_task(None, True)
+            await self._start(None, True)
         elif kind == "message.stop":
-            task = _active_task(self.conversation_id)
-            if task is not None and not task.done():
+            task = active_task(self.conversation_id)
+            if task is not None:
                 task.cancel()
                 await self.send_json({"type": "message.stopping"})
         elif kind == "ping":
@@ -88,19 +59,11 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         else:
             await self._error("unknown_type", "Unsupported message type.")
 
-    def _busy(self) -> bool:
-        return _active_task(self.conversation_id) is not None
-
-    def _start_task(self, content: str | None, regenerate: bool) -> None:
-        task = asyncio.create_task(self._run(content, regenerate))
-        self.task = task
-        _active_tasks[self.conversation_id] = task
-
-        def _cleanup(done: asyncio.Task) -> None:
-            if _active_tasks.get(self.conversation_id) is done:
-                _active_tasks.pop(self.conversation_id, None)
-
-        task.add_done_callback(_cleanup)
+    async def _start(self, content: str | None, regenerate: bool) -> None:
+        if active_task(self.conversation_id) is not None:
+            await self._error("chat_busy", "A response is already being generated.")
+            return
+        start_task(self.conversation_id, self._run(content, regenerate))
 
     async def _run(self, content, regenerate: bool):
         try:
@@ -116,67 +79,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         except Exception as exc:  # noqa: BLE001
             await self._error("chat_error", _safe_error(exc))
             return
-
-        await self._broadcast(
-            {
-                "type": "message.started",
-                "conversation_id": ctx["conversation_id"],
-                "user_message": ctx["user_message"],
-                "assistant_message_id": ctx["assistant_message_id"],
-                "title": ctx["title"],
-                "regenerate": ctx["regenerate"],
-            }
-        )
-
-        try:
-            async for event in stream_turn(ctx):
-                if event["type"] == "delta":
-                    await self._broadcast(
-                        {
-                            "type": "message.delta",
-                            "message_id": ctx["assistant_message_id"],
-                            "delta": event["delta"],
-                        }
-                    )
-                elif event["type"] == "tool":
-                    await self._broadcast(
-                        {
-                            "type": "message.tool",
-                            "message_id": ctx["assistant_message_id"],
-                            "tool": event.get("tool"),
-                            "tool_status": event.get("status"),
-                            "preview": event.get("preview"),
-                        }
-                    )
-                elif event["type"] == "completed":
-                    await self._broadcast(
-                        {"type": "message.completed", "message": event["message"]}
-                    )
-                elif event["type"] == "stopped":
-                    await self._broadcast(
-                        {"type": "message.stopped", "message": event["message"]}
-                    )
-                elif event["type"] == "error":
-                    await self._broadcast(
-                        {
-                            "type": "message.failed",
-                            "message": event["message"],
-                            "error": event["error"],
-                        }
-                    )
-        except asyncio.CancelledError:
-            # stream_turn finalizes the cancelled message and yields "stopped"
-            # before re-raising.
-            pass
-        except Exception as exc:  # noqa: BLE001
-            await self._broadcast(
-                {"type": "error", "code": "chat_error", "message": _safe_error(exc)}
-            )
-
-    async def _broadcast(self, payload: dict):
-        await self.channel_layer.group_send(
-            self.group_name, {"type": "chat.event", "payload": payload}
-        )
+        await stream_to_chat(ctx)
 
     async def chat_event(self, event):
         await self.send_json(event["payload"])

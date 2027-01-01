@@ -16,6 +16,7 @@ from apps.catalogs.services import allowed_for, turn_on_hint
 from apps.files.models import WorkspaceFile
 from apps.tool_catalog.models import ToolVersion
 from apps.tool_catalog.services import current_revision
+from apps.workspaces.services import replies_after_runs
 from services.storage import storage
 
 from . import adapters
@@ -582,6 +583,11 @@ def approve_plan(plan, user):
             workspace=plan.workspace,
             user=user,
             status=AnalysisRun.Status.QUEUED,
+            reply_status=(
+                AnalysisRun.Reply.PENDING
+                if plan.conversation_id and replies_after_runs(plan.workspace)
+                else AnalysisRun.Reply.NONE
+            ),
             provenance={
                 "plan_id": str(plan.id),
                 "goal": plan.goal,

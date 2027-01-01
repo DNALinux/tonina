@@ -11,6 +11,8 @@ export interface WorkspaceSettings {
   cpu: number;
   wall_time_seconds: number;
   agent_instructions: string;
+  /** Missing in workspaces from before the setting; it is on by default. */
+  reply_after_runs?: boolean;
 }
 
 export interface Workspace {
@@ -81,7 +83,16 @@ export interface ChatMessage {
   model?: string;
   usage?: Record<string, unknown>;
   error?: string;
+  metadata?: RunReportMetadata | Record<string, never>;
   created_at: string;
+}
+
+/** On the "system" message that holds the report of a run for the assistant. */
+export interface RunReportMetadata {
+  kind?: "run_report";
+  run_id: string;
+  goal?: string;
+  status?: RunStatus;
 }
 
 export interface SendTurnResponse {
@@ -204,6 +215,9 @@ export interface PlanStep {
   network: boolean;
 }
 
+/** The assistant's automatic reply in the chat when the run ends. */
+export type ReplyStatus = "" | "pending" | "started" | "done";
+
 export interface PlanRunSummary {
   id: string;
   status: RunStatus;
@@ -215,11 +229,14 @@ export interface PlanRunSummary {
   steps_completed: number;
   current_step: string;
   current_step_status: string;
+  /** Empty when the assistant will not reply to this run. */
+  reply_status: ReplyStatus;
 }
 
 export interface AnalysisPlan {
   id: string;
   workspace_id: string;
+  conversation_id: string | null;
   goal: string;
   status: "proposed" | "approved" | "rejected";
   steps: PlanStep[];

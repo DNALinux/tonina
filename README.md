@@ -579,6 +579,8 @@ Citation metadata is also available in [`CITATION.cff`](CITATION.cff).
 
 Tonina is licensed under the [GNU General Public License v3 (GPL-3.0)](LICENSE). See the LICENSE file for details.
 
+The Biopython skills are adapted from [Scientific Agent Skills](https://github.com/K-Dense-AI/scientific-agent-skills), copyright (c) 2025 K-Dense Inc., under the [MIT License](skills/hermes/biopython/LICENSE-K-Dense.txt).
+
 ## Contributing
 
 We welcome contributions! To add a new skill or improve existing documentation:

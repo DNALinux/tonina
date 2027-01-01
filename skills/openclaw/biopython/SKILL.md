@@ -163,7 +163,7 @@ except HTTPError as e:
 ### Step 1- Read and parse FASTA files with Bio.SeqIO
 
 ```bash
-podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i -v "$(pwd)":/ftmp -w /ftmp dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import SeqIO
 
 # Read sequences from FASTA file
@@ -177,7 +177,7 @@ EOF
 ### Step 1: Format Conversion (GenBank to FASTA)
 
 ```bash
-podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i -v "$(pwd)":/ftmp -w /ftmp dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import SeqIO
 
 # Convert GenBank to FASTA
@@ -281,7 +281,7 @@ EOF
 ### Step 1: Parse protein structures and Calculate distance between alpha carbons with Bio.PDB
 
 ```bash
-podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i -v "$(pwd)":/ftmp -w /ftmp dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio.PDB import PDBParser
 
 # Parse structure
@@ -302,7 +302,7 @@ Use `MMCIFParser` for mmCIF files. Structures follow the SMCRA hierarchy: Struct
 ### Step 1: Read and visualize tree with Bio.Phylo
 
 ```bash
-podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i -v "$(pwd)":/ftmp -w /ftmp dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import Phylo
 
 # Read and visualize tree
@@ -378,7 +378,7 @@ EOF
 ### Pattern 2: Sequence Analysis Pipeline
 
 ```bash
-podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i -v "$(pwd)":/ftmp -w /ftmp dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import SeqIO
 from Bio.SeqUtils import gc_fraction
 
@@ -423,7 +423,7 @@ EOF
 ### Pattern 4: Build Phylogenetic Tree from Sequences
 
 ```bash
-podman run --rm -i dnalinux/biopython -v "$(pwd)":/ftmp -w /ftmp /biopython/bin/python - << 'EOF'
+podman run --rm -i -v "$(pwd)":/ftmp -w /ftmp dnalinux/biopython /biopython/bin/python - << 'EOF'
 from Bio import AlignIO, Phylo
 from Bio.Phylo.TreeConstruction import DistanceCalculator, DistanceTreeConstructor
 
@@ -505,3 +505,7 @@ K-Dense Inc. (2026).
 https://github.com/K-Dense-AI/scientific-agent-skills/tree/main/skills/biopython
 
 Peter J. A. Cock, Tiago Antao, Jeffrey T. Chang, Brad A. Chapman, Cymon J. Cox, Andrew Dalke, Iddo Friedberg, Thomas Hamelryck, Frank Kauff, Bartek Wilczyński, Michiel J. L. de Hoon: Biopython: freely available Python tools for computational molecular biology and bioinformatics. Bioinformatics 25 (11), 1422–1423 (2009). https://doi.org/10.1093/bioinformatics/btp163
+
+## Credits
+
+Adapted from the [Biopython skill](https://github.com/K-Dense-AI/scientific-agent-skills/tree/main/skills/biopython) of Scientific Agent Skills. Copyright (c) 2025 K-Dense Inc., used under the MIT License. The full notice is in [LICENSE-K-Dense.txt](LICENSE-K-Dense.txt).

@@ -18,8 +18,8 @@ repository-code: "https://github.com/DNALinux/tonina"
 url: "https://github.com/DNALinux/tonina"
 doi: 10.5281/zenodo.25733735
 license: GPL-3.0-only
-version: v0.9.0
-date-released: "2026-12-28"
+version: v0.9.1
+date-released: "2026-12-31"
 keywords:
   - bioinformatics
   - ai-agents

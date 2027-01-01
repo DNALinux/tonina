@@ -601,7 +601,9 @@ def test_markdown_export_has_the_same_content_as_the_full_pdf(
         (Message.Role.USER, "Residues near HEM?\nIn sample_1"),
         (Message.Role.ASSISTANT, answer),
     ):
-        Message.objects.create(conversation=conversation, role=role, content=content)
+        Message.objects.create(
+            conversation=conversation, role=role, content=content, model="hermes-agent"
+        )
     _seed_result(conversation, workspace, user)
     _add_script(conversation)
 
@@ -616,6 +618,7 @@ def test_markdown_export_has_the_same_content_as_the_full_pdf(
     for part in (
         "# Test Workspace\n",
         "> Residues near HEM?  \n> In sample_1\n",
+        "### Answer · DNALinux-tonina · 20",
         f"\n\n{answer}\n\n",
         "### Result 1: QC the RNA-seq reads\n",
         "Container: `docker.io/biocontainers/fastqc:0.13.0 (sha256:",
@@ -625,6 +628,7 @@ def test_markdown_export_has_the_same_content_as_the_full_pdf(
         "**\\[1] DNALinux Tonina**",
     ):
         assert part in text
+    assert "hermes-agent" not in text
     assert "Tonina script" not in text
     assert "Result graphics" not in text
 

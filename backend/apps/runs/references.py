@@ -8,7 +8,8 @@ from django.conf import settings
 
 # Keep in step with CITATION.cff when a new version is released.
 TONINA_CITATION = (
-    "Bassi, S., Sutan, J., & González, V. (2026). Tonina (Version v0.9.1) "
+    "Bassi, S., Sutan, J., & González, V. (2026). "
+    "Tonina: The DNALinux AI Workspace for Bioinformatics (Version v0.9.1) "
     "[Computer software]. https://doi.org/10.5281/zenodo.25733735"
 )
 

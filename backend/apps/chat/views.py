@@ -1,3 +1,5 @@
+from functools import partial
+
 from django.db.models import Count, IntegerField, OuterRef, Q, Subquery
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -8,6 +10,10 @@ from rest_framework.views import APIView
 from apps.workspaces.services import workspace_for_user
 
 from .export import export_conversation_pdf
+from .export_markdown import (
+    export_conversation_markdown,
+    export_conversation_markdown_zip,
+)
 from .models import Conversation, Message
 from .serializers import (
     ConversationCreateSerializer,
@@ -113,10 +119,17 @@ class ConversationMessagesView(APIView):
 
 
 class ConversationExportView(APIView):
-    """Export one conversation. PDF is the first supported format."""
+    """Export one conversation as Markdown or PDF.
+
+    The short PDF leaves out the scripts of the tools. The zip has the Markdown
+    file and the images.
+    """
 
     EXPORTERS = {
         "pdf": export_conversation_pdf,
+        "pdf-short": partial(export_conversation_pdf, short=True),
+        "markdown": export_conversation_markdown,
+        "markdown-zip": export_conversation_markdown_zip,
     }
 
     def get(self, request, workspace_id, conversation_id):

@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, Download, FileText } from "lucide-react";
+import {
+  ChevronDown,
+  Download,
+  FileArchive,
+  FileCode,
+  FileText,
+} from "lucide-react";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
 import { cn } from "../lib/cn";
@@ -9,9 +15,27 @@ import { Spinner } from "./ui/Spinner";
 const EXPORT_FORMATS = [
   {
     id: "pdf",
-    label: "PDF document",
-    description: "Prompts, answers, results, and figures",
+    label: "PDF (full)",
+    description: "With the scripts that some tools run",
     icon: FileText,
+  },
+  {
+    id: "pdf-short",
+    label: "PDF (short)",
+    description: "The same, without those scripts",
+    icon: FileText,
+  },
+  {
+    id: "markdown",
+    label: "Markdown (text only)",
+    description: "The figures are listed, without the images",
+    icon: FileCode,
+  },
+  {
+    id: "markdown-zip",
+    label: "Markdown (text + images)",
+    description: "Zip file, with the images in a folder",
+    icon: FileArchive,
   },
 ] as const;
 

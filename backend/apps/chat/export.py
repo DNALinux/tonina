@@ -1,7 +1,7 @@
 """Conversation export: structured export data and PDF rendering.
 
-The export data model is format-agnostic so additional exporters (Markdown,
-HTML, JSON, ...) can be registered later without changing collection logic.
+The export data does not depend on the format. The Markdown exporter, in
+export_markdown.py, uses the same data.
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import io
 import re
 import shlex
 import textwrap
+from itertools import zip_longest
 from pathlib import Path
 
 from django.utils import timezone
@@ -63,6 +64,14 @@ def _register_fonts() -> tuple[str, str, str, bool]:
             pdfmetrics.registerFont(TTFont("DNALinuxSans", str(regular)))
             pdfmetrics.registerFont(TTFont("DNALinuxSans-Bold", str(bold)))
             pdfmetrics.registerFont(TTFont("DNALinuxMono", str(mono)))
+            # Without this, text marked as bold is drawn with the normal font.
+            pdfmetrics.registerFontFamily(
+                "DNALinuxSans",
+                normal="DNALinuxSans",
+                bold="DNALinuxSans-Bold",
+                italic="DNALinuxSans",
+                boldItalic="DNALinuxSans-Bold",
+            )
             return "DNALinuxSans", "DNALinuxSans-Bold", "DNALinuxMono", True
         except Exception:  # noqa: BLE001 - fall back to built-in fonts
             pass
@@ -70,6 +79,9 @@ def _register_fonts() -> tuple[str, str, str, bool]:
 
 
 SANS, SANS_BOLD, MONO, UNICODE_FONTS = _register_fonts()
+
+# Who wrote the answers. The name saved with them is the one of the chat service.
+ASSISTANT_NAME = "DNALinux-tonina"
 
 _STATUS_LABELS = {
     Message.Status.STREAMING: "In progress",
@@ -144,14 +156,19 @@ def _encode_result_image(workspace, path: str) -> str | None:
         return None
 
 
+def _container(repository: str, tag: str, digest: str) -> str:
+    """The container image; the digest is its exact version, tags can move."""
+    return f"{repository}:{tag} ({digest})" if digest else f"{repository}:{tag}"
+
+
 def _run_report_line(message: Message) -> str:
     """One line in place of the report the assistant received about a run."""
     outcome = str(message.metadata.get("status", "")).replace("_", " ")
     return f"Run {outcome or 'ended'}: {message.metadata.get('goal', '')}"
 
 
-def build_conversation_export(conversation) -> dict:
-    """Collect everything the PDF needs for one conversation."""
+def build_conversation_export(conversation, *, images: bool = True) -> dict:
+    """Collect everything an export needs for one conversation."""
     from apps.runs.adapters import step_command
     from apps.runs.models import AnalysisPlan
     from apps.runs.references import references_for_steps
@@ -217,6 +234,15 @@ def build_conversation_export(conversation) -> dict:
                     "error": step.error,
                     "failure_stage": step.failure_stage,
                     "command": step_command(step),
+                    "container": (
+                        _container(
+                            step.tool_version.image_repository,
+                            step.image_tag or step.tool_version.image_tag,
+                            step.image_digest,
+                        )
+                        if step.started_at
+                        else ""
+                    ),
                     "validation_summary": _validation_summary(step.validation),
                 }
                 for step in steps
@@ -245,7 +271,11 @@ def build_conversation_export(conversation) -> dict:
                         "goal": plan.goal,
                         "run_id": str(run.id),
                         "run_short_id": str(run.id)[:8],
-                        "image_base64": _encode_result_image(workspace, artifact.path),
+                        "image_base64": (
+                            _encode_result_image(workspace, artifact.path)
+                            if images
+                            else None
+                        ),
                     }
                 )
             run_reference_numbers: list[int] = []
@@ -301,7 +331,7 @@ def build_conversation_export(conversation) -> dict:
 
     figure_workflows = (
         FigureWorkflow.objects.filter(conversation=conversation)
-        .prefetch_related("runs")
+        .prefetch_related("runs__revision")
         .order_by("created_at", "id")
     )
     for workflow in figure_workflows:
@@ -333,7 +363,14 @@ def build_conversation_export(conversation) -> dict:
                         "run_id": str(run.id),
                         "run_short_id": str(run.id)[:8],
                         "workflow_id": str(workflow.id),
-                        "image_base64": _encode_result_image(workspace, path),
+                        "container": _container(
+                            run.revision.image_repository,
+                            run.revision.image_tag,
+                            run.image_digest or run.revision.image_digest,
+                        ),
+                        "image_base64": (
+                            _encode_result_image(workspace, path) if images else None
+                        ),
                     }
                 )
 
@@ -365,10 +402,16 @@ def build_conversation_export(conversation) -> dict:
 INLINE_CODE_FONT = MONO
 
 
-def _escape(text: str) -> str:
+def _printable(text: str) -> str:
+    """Text for a code box, which shows it as it is."""
     if not UNICODE_FONTS:
         text = text.encode("cp1252", errors="replace").decode("cp1252")
-    return html.escape(text, quote=False)
+    return text
+
+
+def _escape(text: str) -> str:
+    """Text for a paragraph, which reads tags such as <b>."""
+    return html.escape(_printable(text), quote=False)
 
 
 def _inline(text: str) -> str:
@@ -381,15 +424,33 @@ def _inline(text: str) -> str:
 
     escaped = re.sub(r"`([^`]+)`", stash_code, escaped)
     escaped = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", r"\1 (\2)", escaped)
-    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", escaped)
-    escaped = re.sub(r"__([^_]+)__", r"<b>\1</b>", escaped)
-    escaped = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<i>\1</i>", escaped)
+    # Like the chat: "2 ** 3" and "run__1__R1" are not bold.
+    escaped = re.sub(r"\*\*(?!\s)(.+?)(?<!\s)\*\*(?!\*)", r"<b>\1</b>", escaped)
+    escaped = re.sub(r"(?<!\w)__(?!\s)(.+?)(?<!\s)__(?!\w)", r"<b>\1</b>", escaped)
+    # Only whole bold parts inside, because tags that cross stop the export.
+    escaped = re.sub(
+        r"(?<!\*)\*((?:[^*\n<]|<b>[^<]*</b>)+)\*(?!\*)", r"<i>\1</i>", escaped
+    )
     for index, code in enumerate(code_spans):
         escaped = escaped.replace(
             f"\x00CODE{index}\x00",
             f'<font name="{INLINE_CODE_FONT}">{code}</font>',
         )
     return escaped
+
+
+# A longer argument is the script of a tool, not something the user chose.
+_MAX_ARGUMENT_LINES = 5
+
+
+def _without_scripts(command: list[str]) -> list[str]:
+    """The command with a short text in place of each script inside it."""
+    return [
+        f"<Tonina script, {lines} lines>"
+        if (lines := len(argument.strip().splitlines())) > _MAX_ARGUMENT_LINES
+        else argument
+        for argument in command
+    ]
 
 
 def _wrap_code(text: str, width: int = 96) -> str:
@@ -512,7 +573,132 @@ def _styles() -> dict[str, ParagraphStyle]:
     }
 
 
-def _markdown_flowables(text: str, styles: dict[str, ParagraphStyle]) -> list:
+# A taller row is cut into several, because a row cannot be larger than a page.
+_MAX_ROW_HEIGHT = 500
+
+
+def _table_cells(line: str) -> list[str]:
+    row = line.strip().removeprefix("|")
+    if row.endswith("|") and not row.endswith("\\|"):
+        row = row[:-1]
+    # A "|" that is part of the text is written as "\|".
+    return [
+        cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", row)
+    ]
+
+
+def _table_alignments(lines: list[str], index: int) -> list[str] | None:
+    """The alignment of each column, if a Markdown table starts at this line."""
+    if index + 1 >= len(lines) or not all("|" in line for line in lines[index : index + 2]):
+        return None
+    marks = _table_cells(lines[index + 1])
+    if len(marks) != len(_table_cells(lines[index])):
+        return None
+    if not all(re.fullmatch(r":?-+:?", mark) for mark in marks):
+        return None
+    return [
+        "LEFT" if not mark.endswith(":") else "CENTER" if mark.startswith(":") else "RIGHT"
+        for mark in marks
+    ]
+
+
+def _table_flowable(
+    rows: list[list[str]],
+    alignments: list[str],
+    styles: dict[str, ParagraphStyle],
+    max_width: float,
+):
+    """A table as wide as its text needs, up to the width of the page."""
+    columns = range(len(alignments))
+    share = max_width / len(alignments)
+    # Use smaller text only if the words do not fit. A word that takes more than
+    # a third of the page, such as a path, is broken instead.
+    for size, longest_word in (
+        *((size, limit) for size in (8.5, 7.5, 6.5, 5.5) for limit in (max_width, max_width / 3)),
+        (5.5, share),
+    ):
+        padding = size / 2
+        cell_styles = [
+            [
+                ParagraphStyle(
+                    "Cell",
+                    parent=styles["Body"],
+                    fontName=font,
+                    fontSize=size,
+                    leading=size * 1.35,
+                    alignment={"LEFT": 0, "CENTER": 1, "RIGHT": 2}[alignment],
+                    spaceAfter=0,
+                )
+                for alignment in alignments
+            ]
+            for font in (SANS_BOLD, SANS)
+        ]
+        cells = [
+            [
+                Paragraph(_inline(row[column]), cell_styles[number > 0][column])
+                for column in columns
+            ]
+            for number, row in enumerate(rows)
+        ]
+        # One point more, so that rounding does not break a line that fits.
+        needed = [
+            max(min(row[column].minWidth() + 1 + 2 * padding, longest_word) for row in cells)
+            for column in columns
+        ]
+        if sum(needed) <= max_width + 0.01:
+            break
+
+    wanted = []
+    for column in columns:
+        widest = 0
+        for row in cells:
+            row[column].wrap(10_000, 10_000)
+            widest = max(widest, *row[column].getActualLineWidths0(), 0)
+        wanted.append(max(widest + 1 + 2 * padding, needed[column]))
+    missing = sum(wanted) - sum(needed)
+    given = min(1, (max_width - sum(needed)) / missing) if missing else 0
+    widths = [low + (high - low) * given for low, high in zip(needed, wanted)]
+    header_height = max(
+        cell.wrap(width - 2 * padding, 10_000)[1] for cell, width in zip(cells[0], widths)
+    )
+    short_rows = []
+    for row in cells:
+        parts = []
+        for cell, width in zip(row, widths):
+            inner = width - 2 * padding
+            cell.wrap(inner, 10_000)
+            parts.append([cell])
+            while len(cut := parts[-1][-1].split(inner, _MAX_ROW_HEIGHT)) == 2:
+                parts[-1][-1:] = cut
+        short_rows += zip_longest(*parts, fillvalue="")
+    table = Table(
+        short_rows,
+        colWidths=widths,
+        # Repeat the header on each page, unless the rows would not fit below it.
+        repeatRows=1 if header_height < 150 else 0,
+        hAlign="LEFT",
+        spaceBefore=3,
+        spaceAfter=8,
+    )
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+                ("LEFTPADDING", (0, 0), (-1, -1), padding),
+                ("RIGHTPADDING", (0, 0), (-1, -1), padding),
+                ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ]
+        )
+    )
+    return table
+
+
+def _markdown_flowables(
+    text: str, styles: dict[str, ParagraphStyle], max_width: float
+) -> list:
     flowables: list = []
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     paragraph_lines: list[str] = []
@@ -537,7 +723,9 @@ def _markdown_flowables(text: str, styles: dict[str, ParagraphStyle]) -> list:
                 index += 1
             index += 1  # closing fence (or end of text)
             flowables.append(
-                Preformatted(_wrap_code(_escape("\n".join(code_lines))), styles["Code"])
+                Preformatted(
+                    _wrap_code(_printable("\n".join(code_lines))), styles["Code"]
+                )
             )
             continue
 
@@ -572,6 +760,7 @@ def _markdown_flowables(text: str, styles: dict[str, ParagraphStyle]) -> list:
                 and lines[index].strip()
                 and not re.match(r"^\s*([-*+]|\d+[.)])\s+", lines[index])
                 and not lines[index].strip().startswith(("#", "```", ">"))
+                and _table_alignments(lines, index) is None
             ):
                 item_lines.append(lines[index].strip())
                 index += 1
@@ -595,6 +784,7 @@ def _markdown_flowables(text: str, styles: dict[str, ParagraphStyle]) -> list:
                 and lines[index].strip()
                 and not re.match(r"^\s*([-*+]|\d+[.)])\s+", lines[index])
                 and not lines[index].strip().startswith(("#", "```", ">"))
+                and _table_alignments(lines, index) is None
             ):
                 item_lines.append(lines[index].strip())
                 index += 1
@@ -616,6 +806,21 @@ def _markdown_flowables(text: str, styles: dict[str, ParagraphStyle]) -> list:
             flowables.append(
                 Paragraph(_inline(" ".join(quote_lines)), styles["Quote"])
             )
+            continue
+
+        alignments = _table_alignments(lines, index)
+        if alignments:
+            flush_paragraph()
+            rows = [_table_cells(line)]
+            index += 2
+            while index < len(lines) and not re.match(
+                r"\s*($|#{1,4}\s|```|>|[-*+]\s|\d+[.)]\s)", lines[index]
+            ):
+                # Like the chat: add cells that are missing, leave out extra ones.
+                row = _table_cells(lines[index]) + [""] * len(alignments)
+                rows.append(row[: len(alignments)])
+                index += 1
+            flowables.append(_table_flowable(rows, alignments, styles, max_width))
             continue
 
         paragraph_lines.append(line)
@@ -681,8 +886,11 @@ def _result_image_flowable(graphic: dict, max_width: float, max_height: float):
         return None
 
 
-def render_pdf(data: dict, *, compress: bool = True) -> bytes:
-    """Render the export data as a PDF document."""
+def render_pdf(data: dict, *, compress: bool = True, short: bool = False) -> bytes:
+    """Render the export data as a PDF document.
+
+    The short version leaves out the scripts that are inside some commands.
+    """
     buffer = io.BytesIO()
     styles = _styles()
     page_width, _page_height = A4
@@ -776,14 +984,15 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
             story.append(Spacer(1, 6))
         else:
             meta = (
-                f"Answer · {message.get('model') or 'assistant'} · "
-                f"{_format_dt(message['created_at'])}"
+                f"Answer · {ASSISTANT_NAME} · {_format_dt(message['created_at'])}"
             )
             if message["status"] != Message.Status.COMPLETE:
                 meta += f" · {message['status_label']}"
             story.append(Paragraph(_escape(meta), styles["Label"]))
             if message["content"].strip():
-                story.extend(_markdown_flowables(message["content"], styles))
+                story.extend(
+                    _markdown_flowables(message["content"], styles, content_width)
+                )
             else:
                 story.append(
                     Paragraph(
@@ -901,14 +1110,29 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
                         bulletText="•",
                     )
                 )
+                if step.get("container"):
+                    story.append(
+                        Paragraph(_escape(f"Container: {step['container']}"), styles["Meta"])
+                    )
                 if step.get("command"):
+                    command = step["command"]
+                    if short:
+                        command = _without_scripts(command)
                     story.append(Paragraph("Command", styles["Label"]))
                     story.append(
                         Preformatted(
-                            _wrap_code(_escape(shlex.join(step["command"]))),
+                            _wrap_code(_printable(shlex.join(command))),
                             styles["Code"],
                         )
                     )
+                    if command != step["command"]:
+                        story.append(
+                            Paragraph(
+                                "The script is left out here. The complete command is "
+                                "in the full PDF and on the Runs page.",
+                                styles["Meta"],
+                            )
+                        )
             if run["artifacts"]:
                 story.append(
                     Paragraph(
@@ -1001,6 +1225,12 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
             story.append(
                 Paragraph(_escape(" · ".join(meta_bits)), styles["Meta"])
             )
+            if graphic.get("container"):
+                story.append(
+                    Paragraph(
+                        _escape(f"Container: {graphic['container']}"), styles["Meta"]
+                    )
+                )
             flowable = _result_image_flowable(
                 graphic, content_width, max_image_height
             )
@@ -1033,13 +1263,21 @@ def render_pdf(data: dict, *, compress: bool = True) -> bytes:
     return buffer.getvalue()
 
 
-def export_filename(conversation) -> str:
+def export_filename(
+    conversation, *, short: bool = False, extension: str = "pdf"
+) -> str:
     """Name the file after the workspace; the ID tells its conversations apart."""
     slug = slugify(conversation.workspace.name)[:80].strip("-") or "conversation"
-    return f"{slug}-{str(conversation.id)[:8]}.pdf"
+    return f"{slug}-{str(conversation.id)[:8]}{'-short' if short else ''}.{extension}"
 
 
-def export_conversation_pdf(conversation) -> tuple[bytes, str, str]:
+def export_conversation_pdf(
+    conversation, *, short: bool = False
+) -> tuple[bytes, str, str]:
     """Return (content, content_type, filename) for a PDF export."""
     data = build_conversation_export(conversation)
-    return render_pdf(data), "application/pdf", export_filename(conversation)
+    return (
+        render_pdf(data, short=short),
+        "application/pdf",
+        export_filename(conversation, short=short),
+    )

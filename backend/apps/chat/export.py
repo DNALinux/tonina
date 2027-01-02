@@ -80,6 +80,9 @@ def _register_fonts() -> tuple[str, str, str, bool]:
 
 SANS, SANS_BOLD, MONO, UNICODE_FONTS = _register_fonts()
 
+# Who wrote the answers. The name saved with them is the one of the chat service.
+ASSISTANT_NAME = "DNALinux-tonina"
+
 _STATUS_LABELS = {
     Message.Status.STREAMING: "In progress",
     Message.Status.COMPLETE: "Complete",
@@ -981,8 +984,7 @@ def render_pdf(data: dict, *, compress: bool = True, short: bool = False) -> byt
             story.append(Spacer(1, 6))
         else:
             meta = (
-                f"Answer · {message.get('model') or 'assistant'} · "
-                f"{_format_dt(message['created_at'])}"
+                f"Answer · {ASSISTANT_NAME} · {_format_dt(message['created_at'])}"
             )
             if message["status"] != Message.Status.COMPLETE:
                 meta += f" · {message['status_label']}"

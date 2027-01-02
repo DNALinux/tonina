@@ -17,6 +17,7 @@ from pathlib import PurePosixPath
 from django.utils.text import slugify
 
 from .export import (
+    ASSISTANT_NAME,
     _format_bytes,
     _format_dt,
     _format_parameters,
@@ -26,9 +27,6 @@ from .export import (
 from .models import Message
 
 logger = logging.getLogger(__name__)
-
-# Who wrote the answers. The name saved with them is the one of the chat service.
-_ASSISTANT = "DNALinux-tonina"
 
 
 _ADDRESS = re.compile(r"(?<![A-Za-z])((?:https?://|www\.)[^\s<]+)")
@@ -119,7 +117,7 @@ def _message_blocks(message: dict) -> list[str]:
         ]
     if message["role"] == Message.Role.SYSTEM:
         return [f"**{_line(message['content'])}** · {when}"]
-    meta = ["Answer", _ASSISTANT, when]
+    meta = ["Answer", ASSISTANT_NAME, when]
     if message["status"] != Message.Status.COMPLETE:
         meta.append(_line(message["status_label"]))
     blocks = [f"### {_details(meta)}"]

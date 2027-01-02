@@ -231,6 +231,7 @@ def test_render_pdf_includes_text_when_uncompressed(conversation, workspace, use
         role=Message.Role.ASSISTANT,
         content="Unique answer marker",
         status=Message.Status.COMPLETE,
+        model="hermes-agent",
     )
     _seed_result(conversation, workspace, user)
 
@@ -243,6 +244,7 @@ def test_render_pdf_includes_text_when_uncompressed(conversation, workspace, use
         b"Conversation: Export check",
         b"Unique prompt marker",
         b"Unique answer marker",
+        b"DNALinux-tonina",
         b"QC the RNA-seq reads",
         b"results/fastqc/report.html",
         b"Command",
@@ -257,6 +259,7 @@ def test_render_pdf_includes_text_when_uncompressed(conversation, workspace, use
         b"10.5281/zenodo.25403044",
     ):
         assert expected in pdf
+    assert b"hermes-agent" not in pdf
     # Metadata, heading, and footer.
     assert pdf.count(b"Test Workspace") >= 3
 
